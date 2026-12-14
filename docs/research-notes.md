@@ -1408,3 +1408,97 @@ Z6II C 1.70 对照（直接）：mas/sla 均无 "waveform/波形" 相关字符�
 5. **DRAW 消息注入重入**：在 DRAW_SLOT 钩子里再调 `DRAW_DISPATCH` 注入矩形属重入，切页时争用。已放弃该路线。
 
 **当前状态与未解决**：最新版本照搬 Z7II `histogram.c` 的 `gui_depth`/`before_live`/`after_live`/`update_if_due`/`update_histogram`（painter 交换+submit），painter 在 Blank 模式画空白矩形（`0x1052bc55` 在直方图矩形 `HISTOGRAM_CONTROL+4+idx*8` 上画背景+边框），Show 模式回退原生。真机仍报**卡顿且显示原厂直方图**，说明 painter 交换+submit 这条链在 Z6II 上仍会卡，且自定义 painter 未被采用；根因尚未定位（候选：submit 重入、`0x105254ab` 与 GUI 更新周期的竞争、painter 交换时机）。下一步需在真机/更细的日志中定位 submit 卡点，或改走 RAM 拷贝 painter + 重定向。本轮仅静态/QEMU 证据，未真机验证空白矩形。
+
+
+### 2026-12-14 Z6II C1.70 直方图复核与 histogram-page2-v1
+
+本条更新前文结论。输入 `modules/Z6_2_0170/3_eg1850_mas_01700.raw` SHA-256 `7b85aa96ea25d6b23481627313082476619ccb4dd3634a585de4ed896d350071`。Python Capstone 5.0.7，`Cs(CS_ARCH_ARM,CS_MODE_THUMB).disasm(raw[va-0x10020000:][:size],va)`。
+
+- 原厂 `0x10525b8a` 引用 `0x10525d94` 中的 `0xc202bf40`，读取 +0x19e。`0x10525b96..0x10525c1e` 对 page 2/3 分别测试 bit 2/3、6/7 或 10/11。`0x444` 仅选 page 2，与 Z7II 原生页相符。未捕获真机切页快照。
+- 上版 waveform-v1（9387563f80e69c9b）没有隐藏掩码，且只在 page 3 画框。成品 `movw/movt` 拼出偶数地址 0x10623dac 和 0x1054eb70 后 BLX 寄存器，错误切到 ARM。原厂 0x105249ac、0x105abf50 均 Thumb BL。四次入队共用同一消息及 payload，无完成后回收保证，原厂 0x105abf42..62 有配套同步调用。旧安装标记 0x48475331 已包含 0x100，不能判断安装。上述问题不能单独证明真机花屏原因。也没有证据证明原厂覆盖了所有自绘、或先前 painter 从未执行。
+- 新版恢复 Blank 在 GUI 更新期间隐藏九个掩码，返回时逐项恢复原值。只有横屏照片 LCD、更新前后两个快照连续两轮为 2 且菜单/GUI 检查通过才画框。原厂 0x10524928 取四个半字 xywh，转成端点，调用 0x1052bc54，r2=0。参考 0x10524a1c、0x10524a5c、0x10524be4 使用 0x2f4、0x2da 与末尾 0x1063acc1(0)。没有替换 painter、强制 widget submit 或手工入队。
+- `python3 z62_extensions/tools/build.py --waveform --output artifacts/histogram-page2-v1/Z62APP.BIN`，4584 B，SHA-256 `8f5b84425e365cde7fb1f874b175ad76cfc7c8e7bfa14cca194775e1387a78fe`。Unicorn 2.1.4 将整个 BIN 映射至 0x200000，Thumb 文件偏移 0x1f8 的 wrapper 桩测配置加载、原厂 GUI、菜单和绘图，9 次序列覆盖 Show、Blank、2→3、3、2/3 不一致及重入 page 2，检查掩码、返回值及绘图次数通过。另跑偏移 0x65e 和真实 0x10524928，模拟布局、复制、底层绘制与结束调用。得到 (475,269)-(675,370) 与四条 2 px 边，非零布局、越界、反向坐标无调用。结果仅为参数和控制流验证。GUI 更新返回后目标图层是否仍可画、边框颜色、刷新性能和 DISP 稳定性待真机确认。
+
+### 2026-12-14 histogram-scale-v1
+
+用户实测 page2-v1 进入直方图页花屏且原柱仍在。撤下 GUI 返回后绘图。触发页随条件变化，尚不能区分绘制时机、提交或其他调用影响。
+
+同一 C1.70 输入与上述 Capstone、Unicorn 版本。0x105249ce 调 0x10620f8c(3)，跳表 0x10620fb0 指向 0x10621200 读取 0xc202bd08+0x34。0x10524ab4..c0 按无符号乘除计算柱高，为零跳过柱，0x10524af6 继续边框。Unicorn 执行原厂 0x105249a5，布局 0、visible=1、bins 1..256，模拟布局函数、复制、底层矩形和结束调用。scale=100/0xffffffff 时色号 1 的柱分别 100/0 次，均有 1 背景、3 网格、4 边框。仅证明绘制函数读取该值时的效果。
+
+`python3 z62_extensions/tools/build.py --waveform --output artifacts/histogram-scale-v1/Z62APP.BIN`，4264 B，SHA-256 `83bb0d88aaf94d389163399800bd8eff59a9c88b54963e493b0b86f8447ffc60`。Blank 仅在照片 LCD 两快照为 2 且原值非零时临时替换缩放，原厂返回后仅在值未变时恢复。未改 masks、bins、painter。原厂可能先刷新缩放或异步读取，其他读取方也可能看到临时值。菜单切换、真实绘制时序与稳定性未验证。
+
+### 2026-12-14 histogram-painter-v1
+
+scale-v1 真机无花屏、无卡顿，仍为原厂直方图。不能据此判断缩放值是否被覆盖。复核 Z7II rotation.c:115–134，原厂页在画家入口决定替代或回退，区别于扩展页主动 submit。复用 map_addresses.py 的 /tmp/z7_z6_map.json 结果，0x10521c38 → 0x105249a4、0x10620b9d → 0x10623dad、0x10528f2d → 0x1052bc55。
+
+同一 Z6II C1.70 输入及 Capstone 5.0.7。0x105250ec 和 0x10528eee 两处经 0x1073e300 写 widget+0x4c。0x10487114 检查 +0x44，0x10487118 读 +0x4c，0x10487120 BLX r2，r0=widget、r1=可选后续回调，随后清 +0x44。新版在 GUI 更新前后仅当回调匹配原厂时换为自定义回调，Show 或退出页面时仅还原自有回调。没有强制 submit、改代码页或分派外绘制。
+
+`python3 z62_extensions/tools/build.py --waveform --output artifacts/histogram-painter-v1/Z62APP.BIN`，4648 B，SHA-256 63c2f2e646673ab3ee38b8f606e8d6b4b5c517832660bd0d2412b6fa0f5a8ba9。Unicorn 2.1.4 用 tools.qemu_module_image.convert 校验 CRC 并重定位到 0xd1000000，执行模块偏移 0x1b8，GUI 桩转入原厂 0x104870e2，模拟单个可见且待刷新的 widget、配置加载、布局、原画家、下层绘制。七次序列覆盖 Show、Blank、分派前强制恢复原画家、离页、稳定 page 3、返回及 Show。Blank 两次输出外框 (475,269)-(675,370) 及内框 (477,271)-(673,368)，其余均走原画家。分派前重写时，当帧仍为原图，GUI 返回后重设无法追补。未验证真机注册频率、实际图层、切换稳定性。
+
+### 2026-12-14 histogram-trace-v1
+
+painter-v1 真机始终为原厂直方图，不能断定回调被重写。沿用原绘制逻辑，在打开二级菜单时显示本次启动累计计数，十六进制 F 饱和。Show 行依次为 GUI 更新、Blank 更新、Blank 下见过的页号位图、当前页 2、页 2 且上一页也是 2、页 2 且照片、页 2 且 scene 0、页 2 且 LCD 位。Blank 行依次为选中有效对象、成功替换、已是自定义、其他回调、回调入口、可见且条件通过、布局 0、绘制返回。前四项更新前后都采样，不代表帧数。
+
+同一 C1.70、Capstone 5.0.7 复核 0x10639c5a 调用复制标签。`python3 z62_extensions/tools/build.py --waveform --output artifacts/histogram-trace-v1/Z62APP.BIN`，5032 B，SHA-256 335eb23d6b6e7ef01f322627524af7b2dcccda2d3c49f7e6f310e6330935b0eb。Unicorn 2.1.4 用 convert 重定位到 0xd1000000，模块偏移 0xdc0，计数预填 0..15，在标签入口得到槽 260/261 和 01234567/89ABCDEF。真机标签可见性与诊断数据待验证。
+
+### 2026-12-14 histogram-trace-v2
+
+trace-v1 真机 Show FFFFFFFF、Blank FFF0F000。回调命中至少 15 次，未通过可见性等联合条件。不能判定回调仅在清除时命中，或被反复恢复。v2 保留回退条件，逐次只统计首个失败项。Show 八位为入口、当前页位图、上一页位图、Blank 未启用、对象不匹配、不可见、当前页非 2、上一页非 2。Blank 八位为非照片、非 LCD 场景、无 LCD 输出、非零布局、几何无效、更新后为原厂、更新后仍自定义、绘制返回。第六七位仅统计更新前确认自定义且更新后仍符合页条件、对象相同的情况。
+
+`python3 z62_extensions/tools/build.py --waveform --output artifacts/histogram-trace-v2/Z62APP.BIN`，5160 B，SHA-256 7dd3d36d48f7798c2d77d56867b61f056c87a55a871039c48e46042997577f4f。Unicorn 2.1.4 经 convert 校验及重定位至 0xd1000000，执行偏移 0x1b8、控件回调与 0xe20，模拟可见/不可见及 GUI 重写/保留，标签输出 24400100、00000111。原厂 GUI 和绘图为桩，真机原因待 v2 数据确认。
+
+### 2026-12-14 histogram-clear-v1
+
+trace-v2 真机 F4400F00 / 00000F00。当前与上一页位图均为 4，至少 15 次可见字段为零，符合原厂 0x10524a48 清除分支。同一对象在 GUI 更新前为自定义、更新后为原厂至少 15 次。计数未逐帧配对，不能断言具体注册指令和重新采样顺序。
+
+`python3 z62_extensions/tools/build.py --waveform --output artifacts/histogram-clear-v1/Z62APP.BIN`，5160 B，SHA-256 16c2b0f1bf3088108d64221a0bba937fd1a65ed852fb018146eb0a7e7c03ada3。完成原厂清除后仅在 GUI 更新内同对象同页临时调整 scale，更新结束时比较并恢复。Show 八位为入口、符合清除、GUI 内同对象、原值零或占位值、替换成功、竞争失败、恢复成功、值已变化。Blank 第六七位沿用 v2，其余保留。
+
+同一 C1.70 与 Unicorn 2.1.4，convert 重定位至 0xd1000000，偏移 0x1b8。GUI 桩构造清除、重置回调、可见绘制，运行原厂 0x105249a5，模拟底层绘图与清除助手。输入 bins 1..256，Blank 保留原缩放 100 时零柱，重新采样为 200 时 100 柱且保留新值，Show 100 柱。均保留 4 边、3 网格、1 背景。实际 GUI 顺序与同任务执行假设尚待真机核实。
+
+**真机反馈**　用户确认 `histogram-clear-v1` 在 Blank 下只剩框架。保留 `artifacts/histogram-clear-v1/Z62APP.BIN` 作为空框基线。这个结果验证了原厂框架可单独保留。切回 Show、连续 DISP 切页稳定性及自定义图形仍需独立验证。
+
+### histogram-steps-v1 五级阶梯
+
+沿用 clear-v1 清除时机。Blank 临时将 0xc202bd3c 设为 100003，替换 0xc202cacc 起的 256 个 u32，按原厂分组得到五级阶梯。GUI 返回后仅恢复仍等于测试值的字段。Blank 行前两位分别统计全部恢复、发现至少一项已变化的轮次。逐项比较不能保证整组同步，也不能识别恰好相同的新值。
+
+`python3 z62_extensions/tools/build.py --waveform --output artifacts/histogram-steps-v1/Z62APP.BIN`，5416 B，SHA-256 83fc2e4e10c994bc00dfba4d4878dcd5837b943fcdf839211ffee53d43a90c4f。同一 C1.70 输入、Unicorn 2.1.4、convert 基址 0xd1000000，执行模块偏移 0x1b8 与原厂 0x105249a5，GUI 顺序和底层显示使用桩。正常时柱高 10/30/50/70/90 各 20 列。Show 和离页保留原始数据。模拟重采样将 scale 改为 200，第 5 号 bin 改为 888，返回时两者均保留，但当帧 100 列均满高。
+
+**真机反馈**　用户确认四项均通过。Blank 显示五级阶梯，移动相机时图案固定且无闪烁，切回 Show 恢复实时直方图，连续按 DISP 切页正常。保留 `histogram-steps-v1` 作为单列高度绘制基线。同列多个独立亮度点和实时二维波形尚未验证。
+
+### histogram-curves-v1 悬空双曲线
+
+Z6II C1.70，同一 mas 和 Capstone 5.0.7。0x106384f4 读取显示尺寸并以 0x106f2444 查色，0x103c81a6 转换目标地址，0x106381ce 按每像素 4 字节写矩形。Blank 只在布局 0、720×480、原位 (475,269)–(675,370) 且原厂清除回调返回后绘制。使用 0x10524929 画背景、边框和上下两条静态曲线。暂时把 0xc181f8b0 的右下角改为 (477,271)，限制后续原厂重绘。GUI 返回后仅在值仍匹配时恢复。Show 行依次为回调、清除、同对象、布局、尺寸、坐标、绘制返回、缩小成功。Blank 前两位为恢复成功和坐标被改写，第六七位为更新后原厂和自定义回调。
+
+`python3 z62_extensions/tools/build.py --waveform --output artifacts/histogram-curves-v1/Z62APP.BIN`，5544 B，SHA-256 129613cdb496ddb9e776ae75732863f9bc09b81af2dbfc89ef4f411796625959。Unicorn 2.1.4，convert 基址 0xd1000000，模块偏移 0x1b8。模拟 GUI 清除和重绘次序、清除助手、LCD 尺寸、地址转换、复制、布局与结束调用，执行原厂画家、查色及矩形像素写入，缓冲区 0xc2200000。Blank 共 135 个矩形，原厂后续 5 个均在左上角 2×2 内。x=479..670 各有两段 4 px 白线，框外像素不变。Show 和 page 3 对照恢复坐标，均仅有原厂绘制。未验证真机是否换缓冲、裁剪、残影或卡顿，尚无实时取景采样。
+
+**真机反馈**　用户确认 histogram-curves-v1 双曲线正常显示。保留为二维绘制基线。尚未单独确认长时间刷新与切页表现。
+
+### waveform-frame-probe-v1 取景帧描述符
+
+沿用上述 Z6II C1.70 输入、Capstone 5.0.7 与 map_addresses.py 结果。0x103e3df4 计算 route 0 根 0xc1d697dc。0x103e54d0..0x103e550c 按 root+0x74 的索引，以 root+0xf8+0x88*i 写入描述符，回调字段 +0x84。0x103e4408 后 r5 指向描述符，读取 +0x18/+0x1c、+0xe/+0x10 等字段，0x103e4546 调用 0x104da112。八槽数量和格式判定参考 Z7II waveform.c，索引不保证为最近已完成帧。
+
+`python3 z62_extensions/tools/build.py --waveform --output artifacts/waveform-frame-probe-v1/Z62APP.BIN`，5544 B，SHA-256 f107aed65e1ce33b5492d238df968862544343c4f012b761bfe9130274d825bd。每行从左到右为槽 0..7，按位累计。Show 位 1/2/4/8 分别为首字 1、格式 2、几何条件、平面间距条件。Blank 位 1/2/4/8 分别为疑似 Thumb 回调、单轮四项均满足、该轮两次索引读数均指向本槽、见过该索引。只读描述符，不解引用图像地址。Unicorn 2.1.4 convert 重定位至 0xd1000000，运行偏移 0x1b8 与 0xf78，模拟 GUI、矩形函数及槽 0/2/7 合格、槽 1 仅首字合格、索引 2，输出 F1F0000F / 30F00003，绘制请求 130 次，坐标恢复。真机帧格式、所有权和采样时机待确认。
+
+### waveform-live-v1 亮度波形试验
+
+用户反馈 waveform-frame-probe-v1 两行全 F。八槽曾分别在索引匹配时通过格式、尺寸和间距条件，未证明帧所有权。相同 Z6II C1.70 mas 与 Capstone 5.0.7。0x103e5528 向 0x103e5bd4 传 root+0xc，后者发布指针并递增写索引。0x103e3f7a 出队时清指针。GUI 读取上一写入槽，前后核对描述符、指针和索引，静态表 0x10030000 限制地址范围。该表不保证运行时映射，也没有锁定帧。计时沿用 0x106317d5。参照 Z7II waveform.c 采样 64×64，16..235 映射 32 级，密度分三档。成功后间隔 100ms，失败最短 16ms 重试，超过 400ms 无样本恢复原图。
+
+Show 八位依次累计尝试、队列大小与索引有效、指针匹配、格式与回调、几何与平面间距、地址检查、采样前复核、成功。Wave 前四位为地址拒绝、前复核失败、后复核失败、绘制次数，后四位为最近成功样本最小和最大 Y（各两位十六进制）。
+
+`python3 z62_extensions/tools/build.py --waveform --output artifacts/waveform-live-v1/Z62APP.BIN`，6440 B，SHA-256 2af76d76c3336a98ea2a2f41636505198cbce22e49e240bcd772289c96f1d044。Unicorn 2.1.4，convert 基址 0xd1000000，入口偏移 0x1b8 和菜单 0x1348，原始静态表、模拟 GUI 与矩形接口。索引 0 回绕至槽 7，pitch 80 裁剪 (4,4) 64×64，左右 Y=16/235 输出左下右上各 96 px，50ms 复用，100ms 灰阶 32 行，清指针后 401ms 回退，地址 0x60000000 拒绝，Show 恢复。诊断 44333222 / 100310EB。真机帧可用窗口、亮度范围、切页和刷新负载待测。
+
+### waveform-live-v2 后台采样
+
+v1 真机 Show FF000000 / Wave 00000000。队列大小和索引检查通过，上一写入槽指针未匹配。仅凭这组码无法区分空指针与地址不匹配。同一 C1.70 输入、Capstone 5.0.7。0x103e43e4 调 0x103e428e 仅读取槽，0x103e43f8 调 0x103e3f7a 出队并清指针。尚未证明 GUI 调用时一定已出队。
+
+v2 使用已有 module_config_worker 在 Wave 照片 LCD 第 2 页采样，失败后等待 2 ticks，成功后等待 100 ticks。保留指针及前后复核。GUI 复制已发布的样本，离页后不复用，400 ms 超时回退。Show 沿用 v1。Wave 前四位分别为空指针、非空不匹配、采样前后复核失败、绘制次数，末四位为最近最小和最大亮度。仍未取得帧所有权，轮询可能错过或跨越出队，真机刷新负载与可用窗口待测。
+
+`python3 z62_extensions/tools/build.py --waveform --output artifacts/waveform-live-v2/Z62APP.BIN`，6760 B，SHA-256 cfa4be51d5e9f78fac314e62ed3dfae7ca81fe5a2f81b4b0f3d2ebdcafa9c362。Unicorn 2.1.4，convert 基址 0xd1000000，交替执行 GUI 偏移 0x59c、菜单任务 0xf0c 与标签 0x1488。原厂 GUI、延时及绘制用桩。依次模拟空槽、错误指针、有效帧、出队后绘制和 401 ms 超时，左右暗亮输出左下右上各 96 px，诊断 33111111 / 110110EB，离页、返回、Show 恢复通过。未模拟真实任务调度。`python3 -B -m unittest discover -s tests -p test_qemu_module_image.py` 三项通过。
+
+### waveform-live-v3 出队后帧采样
+
+v2 真机 FF111110 / F0100000。至少 15 次空槽，仅一次进入读取，后复核失败，未发布。不能从计数区分索引变化、清槽、描述符或回调变化。沿用 C1.70 mas 与 Capstone 5.0.7。0x103e4334 按路由取根，0x103e458c 将 r5 写到 root+0x714，0x103e4396..9e 转至 +0x718，0x103e438e..92 可转至 +0x71c。0x103e4566 另有间接调用，不能断言指针留存期间一直拥有亮度面。
+
+v3 先取 +0x714，空时取 +0x718，只接受八个固定槽。按行复核指针，前后检查描述符与回调。先复制 4096 个亮度字节再做密度计算。Show 头三位为尝试、持有指针非空、落在合法槽，后五位沿用 v2。Wave 头三位为两处都空、槽地址不合法、复核失败。未锁定原生帧，不能排除底层缓冲复用。`python3 z62_extensions/tools/build.py --waveform --output artifacts/waveform-live-v3/Z62APP.BIN`，6824 B，SHA-256 3dca11987a85466ffefeaa39b43e4fca3d5cb0fa33f65780d3ba724b70369c6e。Unicorn 2.1.4，convert 基址 0xd1000000，GUI 偏移 0x618、任务 0xf40、菜单 0x14bc。模拟队列为空、指针无效、读取第 32 行时清指针、两种保存位置分别成功、过期回退及切页，输出 54333332 / 111110EB。真实帧有效期与内容待确认。
+
+**真机反馈**　用户确认 `waveform-live-v3` 在照片模式已显示波形。保留该模块作为视频模式开发前的对照。此反馈未单独验证波形亮度标定和刷新率。

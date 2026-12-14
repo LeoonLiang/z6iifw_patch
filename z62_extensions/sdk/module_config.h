@@ -97,6 +97,7 @@ static z62_u32 module_config_open_raw(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
 
 #if Z62_WITH_WAVEFORM
 z62_u32 histogram_mode(void);
+z62_u32 histogram_sample_worker(void);
 z62_u32 histogram_set_mode(z62_u32 blank);
 #define MODULE_CONFIG_HISTOGRAM_ROW ((Z62_WITH_LOADED_INDICATOR ? 1u : 0u) + 1u)
 static struct z62_native_menu module_config_hist_page;
@@ -121,6 +122,15 @@ static const struct z62_native_menu_item module_config_hist_items[]={
 static z62_u32 module_config_open_hist(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
 {
     (void)a; (void)b; (void)c; (void)d;
+    extern volatile z62_u32 histogram_trace[16];
+    char show[16]="Show  00000000";
+    char blank[16]="Wave  00000000";
+    for (unsigned i=0;i<8;++i) {
+        show[6+i]="0123456789ABCDEF"[histogram_trace[i]&15u];
+        blank[6+i]="0123456789ABCDEF"[histogram_trace[i+8]&15u];
+    }
+    z62_menu_set_label(5,show);
+    z62_menu_set_label(6,blank);
     module_config_hist_page.selected=histogram_mode() ? 1u : 0u;
     return z62_native_menu_show(&module_config_hist_page);
 }
@@ -161,7 +171,7 @@ static void module_config_worker(void *ignored)
 #if Z62_WITH_WAVEFORM
             if(!module_config_hist_ready) {
                 z62_menu_set_label(5,"Show");
-                z62_menu_set_label(6,"Blank");
+                z62_menu_set_label(6,"Wave");
             }
             if(!module_config_hist_ready &&
                z62_native_menu_prepare(&module_config_hist_page,0,
@@ -189,7 +199,11 @@ static void module_config_worker(void *ignored)
                 module_config_installed=1;
             }
         }
-        MODULE_CONFIG_CALL(0x103dec95u,void,z62_u32)(module_config_installed ? 100u : 10u);
+        z62_u32 delay_ticks=module_config_installed ? 100u : 10u;
+#if Z62_WITH_WAVEFORM
+        if (module_config_installed) delay_ticks=histogram_sample_worker();
+#endif
+        MODULE_CONFIG_CALL(0x103dec95u,void,z62_u32)(delay_ticks);
     }
 }
 
