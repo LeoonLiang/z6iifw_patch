@@ -1540,3 +1540,16 @@ v3 先取 +0x714，空时取 +0x718，只接受八个固定槽。按行复核指
 - 副端占用区 `0xc19d6740`（主核别名 `0x419d6740`）的 peer 头为 `protocol=0x36324550`、`version=1`、`bytes=0x40`、`mailbox=0xc19d67c0`；mailbox 偏移 +0x80 处为 `0x01700062`、`0x36454b4f`，即副端 `slave_probe` 模块入口返回 0 且写入成功。
 
 结论：主端从 XQD 卡加载 `Z62APP.BIN` 后按槽位发送 `Z62SLV.BIN`，经共享窗口完成传输，副端校验 CRC、重定位并执行模块，双端请求/响应和 peer 邮箱在本 QEMU 模型中成立。运行地址是本次模拟分配结果，不可固化；真机缓存一致性、真实任务调度和完整签名固件包（`build_package.py --dual`）未在此次测试中覆盖。
+
+### 双端签名固件包构建（2026-12-15）
+
+使用用户提供的 K8（临时写入 gitignore 的 `artifacts/dual-e6-v1/sig_z6ii.json`，未入库）、`key.json` 和官方 `Z6_2_0170.bin`，运行：
+
+```sh
+python3 z62_extensions/tools/build_package.py \
+  --stock-package .../Z6_2_0170.bin --key .../key.json \
+  --sig artifacts/dual-e6-v1/sig_z6ii.json --dual \
+  --output artifacts/dual-e6-v1/Z6_2_0170_dual.bin
+```
+
+产物 `Z6_2_0170_dual.bin` 49,007,028 B，SHA-256 `71885e40c83754db247b2ce2992da336370e48a8ffd9d398476d7adb17fd3184`。`roundtrip_verified=true`、`only_master_changed=false`；重新解密后模块表为 5 项，主模块 `eg1850_mas_01700`（偏移 0x8e0f4，长 0x24f50ba）与 `master.bin` 逐字节一致，副模块 `eg1850_sla_01700`（偏移 0x264fdb6，长 0x86cbee）与 `slave.bin` 逐字节一致；模块 CRC、包 CRC、K8 签名和解密回读均通过。未真机刷写验证。
