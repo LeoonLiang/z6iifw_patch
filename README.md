@@ -23,8 +23,13 @@
 | 解除录像时长限制 | 按存储卡容量计算普通录像可用时长 | [模块使用说明](docs/module-usage.md#解除录像时长限制) |
 | 固化视频方向 | 将开档时的机身姿态写入 MOV/MP4 视频轨元数据 | [模块使用说明](docs/module-usage.md#固化视频方向) |
 | 12bit / 10bit RAW 视频 | 连续 RAW 录制为 ZRV v13；12bit 为推荐模式，10bit 有性能限制 | [RAW 视频使用说明](docs/module-usage.md#raw-视频) |
+| 实时亮度波形图 | 在照片和视频模式下，用后屏查看画面各位置的明暗分布 | [波形图使用说明](docs/waveform.md) |
 
-详细的安装、配置和使用步骤见[模块使用说明](docs/module-usage.md)。本次发布模块包含以上四项稳定功能及 RAW 视频功能；建议 RAW 视频使用 12bit 模式，10bit 性能说明和转码步骤见[RAW 视频章节](docs/module-usage.md#raw-视频)。
+全功能模块包含表中所有功能。安装和设置见[模块使用说明](docs/module-usage.md)。RAW 视频建议使用 12bit，10bit 性能说明和转码步骤见[RAW 视频章节](docs/module-usage.md#raw-视频)。
+
+### 实时亮度波形图
+
+在「设定菜单 → Histogram display」选择 `Wave`，返回拍摄画面，按 **DISP** 切到原厂直方图页。波形从左到右对应画面位置，越靠上表示越亮。选择 `Show` 可恢复原厂直方图。详见[波形图读法与使用示例](docs/waveform.md)。
 
 ### 加载状态提示
 

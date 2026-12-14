@@ -1776,9 +1776,16 @@ static u32 color_detail_update(u32 a,u32 b,u32 c,u32 d)
 }
 
 #if Z62_PORTRAIT_LIVE_PROBE_HOOK || Z62_PORTRAIT_LIVE_INVALIDATE_PROBE_HOOK
+#if Z62_WITH_WAVEFORM
+static u32 hist_gui_update(u32 a,u32 b,u32 c,u32 d);
+#endif
 static u32 portrait_live_probe(u32 a,u32 b,u32 c,u32 d)
 {
+#if Z62_WITH_WAVEFORM
+    u32 result=hist_gui_update(a,b,c,d);
+#else
     u32 result=CALL(LIVE_UPDATE_STOCK,u32,u32,u32,u32,u32)(a,b,c,d);
+#endif
     u32 output=WORD(DISPLAY_OUTPUTS)&7u, orientation=orientation_read();
     u32 old_output=__atomic_exchange_n(&portrait_live_probe_output,output,__ATOMIC_ACQ_REL);
     u32 old_orientation=__atomic_exchange_n(&portrait_live_probe_orientation,orientation,__ATOMIC_ACQ_REL);

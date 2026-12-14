@@ -92,8 +92,12 @@ z62_u32 z62_main(const struct z62_api *api)
     if (result) return result;
 #endif
 #if Z62_WITH_WAVEFORM
+#if Z62_WITH_PORTRAIT && !Z62_PORTRAIT_NO_HOOKS && !Z62_PORTRAIT_LIVE_HOOK && (Z62_PORTRAIT_LIVE_PROBE_HOOK || Z62_PORTRAIT_LIVE_INVALIDATE_PROBE_HOOK)
+    if (WORD(LIVE_UPDATE)!=(z62_u32)portrait_live_probe) return 5;
+#else
     if (!histogram_monitor_ready()) return 5;
     histogram_monitor_install();
+#endif
 #endif
 #if Z62_WITH_RAW12
     z62_u32 raw12_result=raw12_install();

@@ -24,19 +24,18 @@
 #define HIST_SMALL HIST_XY(477u,271u)
 
 static volatile z62_u32 hist_blank_active, hist_updating, hist_in_gui, hist_small;
-volatile z62_u32 histogram_trace[16];
 
 #define WAVE_ROOT 0xc1d697dcu
+#define WAVE_MODE WORD(0xc253dab8u)
+static int wave_mode_matches(unsigned session)
+{
+    return (session&1u) && WAVE_MODE==((session>>1)&1u);
+}
 static unsigned char wave_plot[2][32][64];
 static unsigned wave_bank, wave_tick, wave_lock, wave_enabled, wave_generation;
 static unsigned char wave_display[32][64];
 static unsigned wave_x[64];
 static unsigned char wave_luma[64][64];
-
-static void wave_count(unsigned i)
-{
-    if (histogram_trace[i]<15) ++histogram_trace[i];
-}
 
 static int wave_span(unsigned address,unsigned bytes)
 {
@@ -57,54 +56,41 @@ static int wave_stable(unsigned holder,unsigned frame,const unsigned *snapshot,u
 
 static int wave_sample(void)
 {
-    wave_count(0);
     unsigned holder=WAVE_ROOT+0x714, frame=WORD(holder);
     if (!frame) {
         holder=WAVE_ROOT+0x718;
         frame=WORD(holder);
     }
-    if (!frame) { wave_count(8); return 0; }
-    wave_count(1);
+    if (!frame) return 0;
     unsigned offset=frame-(WAVE_ROOT+0xf8);
-    if (offset>=8*0x88 || offset%0x88) { wave_count(9); return 0; }
-    wave_count(2);
+    if (offset>=8*0x88 || offset%0x88) return 0;
     unsigned s[8];
     for (unsigned i=0;i<8;++i) s[i]=WORD(frame+4*i);
     unsigned callback=WORD(frame+0x84);
     if (s[0]!=1 || (s[1]&65535)!=2 || !(callback&1) || callback<0x10020000u || callback>=0x12000000u) return 0;
-    wave_count(3);
     unsigned pitch=s[1]>>16,rows=s[3]&65535,width=s[3]>>16,height=s[4]&65535;
     unsigned left=s[4]>>16,top=s[5]&65535,y=s[6],uv=s[7];
     if (width<64 || height<64 || pitch>4096 || rows>4096 || left+width>(s[2]>>16) ||
         left+width>pitch || top+height>rows || uv<=y || uv-y<pitch*rows) return 0;
-    wave_count(4);
     if (!wave_span(y,pitch*rows)) return 0;
-    wave_count(5);
     for (unsigned x=0;x<64;++x) wave_x[x]=left+((2*x+1)*width>>7);
-    if (!wave_stable(holder,frame,s,callback)) { wave_count(10); return 0; }
-    wave_count(6);
+    if (!wave_stable(holder,frame,s,callback)) return 0;
     for (unsigned row=0;row<64;++row) {
-        if (WORD(holder)!=frame) { wave_count(10); return 0; }
+        if (WORD(holder)!=frame) return 0;
         unsigned line=y+(top+((2*row+1)*height>>7))*pitch;
         for (unsigned x=0;x<64;++x) wave_luma[row][x]=HIST_BYTE(line+wave_x[x]);
     }
-    if (!wave_stable(holder,frame,s,callback)) { wave_count(10); return 0; }
+    if (!wave_stable(holder,frame,s,callback)) return 0;
     unsigned char (*plot)[64]=wave_plot[wave_bank^1];
     for (unsigned l=0;l<32;++l)
         for (unsigned x=0;x<64;++x) plot[l][x]=0;
-    unsigned lo=255,hi=0;
     for (unsigned row=0;row<64;++row) {
         for (unsigned x=0;x<64;++x) {
             unsigned v=wave_luma[row][x];
-            if (v<lo) lo=v;
-            if (v>hi) hi=v;
             unsigned level=v<=16 ? 0 : v>=235 ? 31 : (v-16)*31/219;
             ++plot[level][x];
         }
     }
-    histogram_trace[12]=lo>>4; histogram_trace[13]=lo&15;
-    histogram_trace[14]=hi>>4; histogram_trace[15]=hi&15;
-    wave_count(7);
     return 1;
 }
 
@@ -113,13 +99,13 @@ static int hist_lcd_page(void);
 z62_u32 histogram_sample_worker(void)
 {
     unsigned session=__atomic_load_n(&wave_enabled,__ATOMIC_ACQUIRE);
-    if (!(session&1u) || !hist_lcd_page()) return 50;
+    if (!wave_mode_matches(session) || !hist_lcd_page()) return 50;
     unsigned now=CALL(0x106317d5u,z62_u32,void)();
     if (!now) return 10;
     if (session==wave_generation && wave_tick && now-wave_tick<100) return 100-(now-wave_tick);
     if (!wave_sample()) return 2;
     if (__atomic_exchange_n(&wave_lock,1,__ATOMIC_ACQUIRE)) return 2;
-    if (__atomic_load_n(&wave_enabled,__ATOMIC_ACQUIRE)==session && hist_lcd_page()) {
+    if (__atomic_load_n(&wave_enabled,__ATOMIC_ACQUIRE)==session && wave_mode_matches(session) && hist_lcd_page()) {
         wave_generation=session;
         wave_bank^=1;
         wave_tick=now;
@@ -135,7 +121,7 @@ static int wave_ready(void)
 #endif
     unsigned now=CALL(0x106317d5u,z62_u32,void)();
     if (!now || __atomic_exchange_n(&wave_lock,1,__ATOMIC_ACQUIRE)) return 0;
-    int ready=wave_generation==__atomic_load_n(&wave_enabled,__ATOMIC_ACQUIRE) &&
+    int ready=wave_mode_matches(wave_generation) && wave_generation==__atomic_load_n(&wave_enabled,__ATOMIC_ACQUIRE) &&
               wave_tick && now-wave_tick<=400;
     if (ready) {
         for (unsigned l=0;l<32;++l)
@@ -159,7 +145,7 @@ z62_u32 histogram_set_mode(z62_u32 blank)
 
 static int hist_lcd_page(void)
 {
-    return WORD(0xc253dab8u)==0 && HIST_BYTE(0xc181dabdu)==0 &&
+    return WAVE_MODE<=1u && HIST_BYTE(0xc181dabdu)==0 &&
            (WORD(0xc181d3ccu)&1u) && HIST_BYTE(0xc202bf40u+0x19e)==2 &&
            HIST_BYTE(0xc202c2c4u+0x19e)==2;
 }
@@ -189,7 +175,6 @@ static void wave_draw(void)
         }
     }
     CALL(0x1063acc1u,void,z62_u32)(0);
-    wave_count(11);
 }
 
 static z62_u32 hist_panel_paint(z62_u32 obj,z62_u32 next,z62_u32 c,z62_u32 d)
@@ -231,7 +216,10 @@ static z62_u32 hist_gui_update(z62_u32 a, z62_u32 b, z62_u32 c, z62_u32 d)
     hist_blank_active=histogram_mode();
     z62_u32 obj=hist_select_painter(hist_blank_active && hist_lcd_page());
     unsigned session=__atomic_load_n(&wave_enabled,__ATOMIC_RELAXED);
-    if ((session&1u)!=(obj!=0)) __atomic_store_n(&wave_enabled,session+1,__ATOMIC_RELEASE);
+    unsigned mode=WAVE_MODE;
+    unsigned state=obj && mode<=1u ? 1u+2u*mode : 0u;
+    if ((session&3u)!=state)
+        __atomic_store_n(&wave_enabled,((session&~3u)+4u)|state,__ATOMIC_RELEASE);
     hist_in_gui=obj;
     z62_u32 result=original(a,b,c,d);
     hist_in_gui=0;

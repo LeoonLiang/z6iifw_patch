@@ -1502,3 +1502,15 @@ v2 真机 FF111110 / F0100000。至少 15 次空槽，仅一次进入读取，�
 v3 先取 +0x714，空时取 +0x718，只接受八个固定槽。按行复核指针，前后检查描述符与回调。先复制 4096 个亮度字节再做密度计算。Show 头三位为尝试、持有指针非空、落在合法槽，后五位沿用 v2。Wave 头三位为两处都空、槽地址不合法、复核失败。未锁定原生帧，不能排除底层缓冲复用。`python3 z62_extensions/tools/build.py --waveform --output artifacts/waveform-live-v3/Z62APP.BIN`，6824 B，SHA-256 3dca11987a85466ffefeaa39b43e4fca3d5cb0fa33f65780d3ba724b70369c6e。Unicorn 2.1.4，convert 基址 0xd1000000，GUI 偏移 0x618、任务 0xf40、菜单 0x14bc。模拟队列为空、指针无效、读取第 32 行时清指针、两种保存位置分别成功、过期回退及切页，输出 54333332 / 111110EB。真实帧有效期与内容待确认。
 
 **真机反馈**　用户确认 `waveform-live-v3` 在照片模式已显示波形。保留该模块作为视频模式开发前的对照。此反馈未单独验证波形亮度标定和刷新率。
+
+### waveform-video-v1 照片与视频 LCD 波形
+
+照片真机基线为 e252d73。Z6II C1.70 沿用 portrait_menu.c 的 0xc253dab8 模式字，照片 0、视频 1。参照 Z7II histogram.c 的 histogram_waveform_view，视频待机和录像都允许原厂 page 2。保留原有 LCD 布局、帧检查与超时回退，切换模式时改变采样代次，避免复用旧波形。实际录像帧源和坐标是否相同尚待真机核实。
+
+`python3 z62_extensions/tools/build.py --waveform --output artifacts/waveform-video-v1/Z62APP.BIN`，6888 B，SHA-256 1b816af2f15f2d4e7d43e911da7d5d29cd4600ca124ec72dbf7efdda81eb0c0b。Unicorn 2.1.4，convert 基址 0xd1000000，GUI 偏移 0x63c、任务 0xf90。模拟 720×404 裁剪帧，模式 0→1→0→1，明暗分区反转。首次断言错误假定按横坐标绘制，改为按坐标排序后验证各模式新样本、旧样本失效、退出 DISP、其他模式及 Show 均通过。未模拟实际编码或录像任务。test_qemu_module_image.py 三项通过。
+
+### 全量汇总测试模块
+
+用户反馈 waveform-video-v1 视频模式正常。全量版移除波形计数及菜单诊断数字，保留 Show / Wave。竖屏刷新和波形使用同一 0xc1821b6c 槽，release 由 portrait_live_probe 调用 hist_gui_update 再调用原厂更新。RAW OFF 移到相对文本槽 7，避开第三行 Histogram display。按 docs/building.md 全量命令构建 release/Z62APP.BIN，36980 B，SHA-256 8fd44cbef7e7433be3651f51883e79c8e48434181e915236b268daeb9aa14135。Unicorn 2.1.4 重定位至 0xd1000000，按 manifest 符号调用 portrait_live_probe 与 histogram_sample_worker，模拟原厂接口，照片与视频明暗分区、单次 GUI 更新和方向检查、Show 恢复通过。未实测全量启动、RAW 录像和竖屏切换。
+
+**真机反馈**　用户确认上述全量模块汇总测试正常。使用说明见[实时亮度波形图](waveform.md)。

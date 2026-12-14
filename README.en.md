@@ -23,8 +23,13 @@ Modifying firmware and running native modules can cause freezes, data loss, or f
 | Recording duration limit removal | Calculates normal-movie recording time from card capacity | [Module guide](docs/module-usage.en.md#recording-duration-limit-removal) |
 | Video orientation metadata | Records camera orientation at file creation in MOV/MP4 track metadata | [Module guide](docs/module-usage.en.md#video-orientation-metadata) |
 | 12-bit / 10-bit RAW video | Records continuous RAW to ZRV v13; 12-bit is recommended, while 10-bit has performance limitations | [RAW video guide](docs/module-usage.en.md#raw-video) |
+| Live luminance waveform | Check brightness across the frame on the rear LCD in photo and movie modes | [Waveform guide](docs/waveform.en.md) |
 
-See the [module guide](docs/module-usage.en.md) for installation, configuration, and usage. The release module includes the four features above plus RAW video. Use 12-bit RAW when possible; see the [RAW video section](docs/module-usage.en.md#raw-video) for 10-bit limitations and conversion instructions.
+The full module includes all features listed above. See the [module guide](docs/module-usage.en.md) for installation and setup. Use 12-bit RAW when possible. The [RAW video section](docs/module-usage.en.md#raw-video) covers 10-bit limitations and conversion.
+
+### Live luminance waveform
+
+Select **Setup menu → Histogram display → Wave**, return to live view, and press **DISP** until you reach the histogram page. Horizontal position follows the image from left to right. Brighter areas appear higher on the plot. Select `Show` to restore the Nikon histogram. See the [waveform guide](docs/waveform.en.md) for examples.
 
 ### Load status indicator
 

@@ -18,6 +18,11 @@
 #endif
 #if Z62_RAW12_VIDEO && Z62_WITH_MODULE_CONFIG
 #define MODULE_CONFIG_RAW_MENU_ROW (Z62_WITH_LOADED_INDICATOR ? 1u : 0u)
+#if Z62_WITH_WAVEFORM && Z62_WITH_LOADED_INDICATOR
+#define MODULE_CONFIG_RAW_OFF_SLOT 7u
+#else
+#define MODULE_CONFIG_RAW_OFF_SLOT 2u
+#endif
 #endif
 
 #if Z62_WITH_MODULE_CONFIG
@@ -82,7 +87,7 @@ static z62_u32 module_config_raw_10(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
 { (void)a;(void)b;(void)c;(void)d;return module_config_raw_apply(1,10); }
 
 static const struct z62_native_menu_item module_config_raw_items[]={
-    {Z62_MENU_SLOT+2u,0x2f60u,module_config_raw_off},
+    {Z62_MENU_SLOT+MODULE_CONFIG_RAW_OFF_SLOT,0x2f60u,module_config_raw_off},
     {Z62_MENU_SLOT+3u,0x2f61u,module_config_raw_12},
     {Z62_MENU_SLOT+4u,0x2f62u,module_config_raw_10}
 };
@@ -122,15 +127,6 @@ static const struct z62_native_menu_item module_config_hist_items[]={
 static z62_u32 module_config_open_hist(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
 {
     (void)a; (void)b; (void)c; (void)d;
-    extern volatile z62_u32 histogram_trace[16];
-    char show[16]="Show  00000000";
-    char blank[16]="Wave  00000000";
-    for (unsigned i=0;i<8;++i) {
-        show[6+i]="0123456789ABCDEF"[histogram_trace[i]&15u];
-        blank[6+i]="0123456789ABCDEF"[histogram_trace[i+8]&15u];
-    }
-    z62_menu_set_label(5,show);
-    z62_menu_set_label(6,blank);
     module_config_hist_page.selected=histogram_mode() ? 1u : 0u;
     return z62_native_menu_show(&module_config_hist_page);
 }
@@ -156,7 +152,7 @@ static void module_config_worker(void *ignored)
         if(!module_config_installed) {
 #if Z62_RAW12_VIDEO
             if(!module_config_raw_ready) {
-                z62_menu_set_label(2,"OFF");
+                z62_menu_set_label(MODULE_CONFIG_RAW_OFF_SLOT,"OFF");
                 z62_menu_set_label(3,"12-bit");
                 z62_menu_set_label(4,"10-bit");
             }
