@@ -1526,3 +1526,17 @@ v3 先取 +0x714，空时取 +0x718，只接受八个固定槽。按行复核指
 **移植文件**：`z62_extensions/host/{dual_host.h,dual_master.h,slave_entry.S,slave_startup.c,slave_loader.c,slave_loader.h}`、`z62_extensions/sdk/{slave.h,slave_peer.h}`、`z62_extensions/plugins/slave_probe.c`。`host.c` 在 `Z62_DUAL_HOST` 下加载成功后按槽位发送 `Z62SLV.BIN`。`build_host.py` 增加 `--dual`（默认不变，非双端 master 哈希仍为 `632df40e82277403d75d726e75193515ebf4f2dd83058faf6a72eb9addcd384b`）；`module.py` 增加 `--slave`（cortex-a7，`Z62S` 魔数）；新增 `build_slave.py`；`build_package.py` 增加 `--dual` 同时改主、副成员并校验回读差异集合。
 
 **验证**：`artifacts/dual-e6-v1/check.py` 用两套独立 Unicorn 2.1.4 内存模拟主端 worker、副端服务入口和加载任务，文件头经 peer 窗口复制。正常 `Z62SLV.BIN` 副端返回状态 0 且发布 peer 头（`0x01700062`/`0x36454b4f`）；翻转第 100 字节后 CRC 拒绝返回 2 且 image 清零。构建产物在 `artifacts/dual-e6-v1/{master.bin,slave.bin,Z62SLV.BIN}`。真机固件签名、副端缓存一致性、真实任务调度和协作协议均未验证。
+
+### 双端 host 固件 QEMU 验证（2026-12-15）
+
+在 `other_researches/qemu-expeed` 中用 `.runtime/qemu-9.1.0/build/qemu-system-arm` 启动新生成的双端 host 镜像，未改动仓库内 `out/eg1850_mas_01700`、`out/eg1850_sla_01700`。输入：`artifacts/dual-e6-v1/master.bin` SHA-256 `8c2366cf9c291b99c6ee1e6ed6a36949ba6e09574821ec133249855af08c859b`，`slave.bin` SHA-256 `2214bfe5b4beb7c9d8bcdf8a584a35f9eab2ee6ddde6ee854a3f4dab1f31949a`（均为 0x10020000 起的主/副固件原始镜像，含末尾 CRC）。临时把 `run_emulator.sh` 的两处镜像路径改为这两个文件后执行，测试结束已删除临时脚本，输出留在 `out/dual_e6_test/`。
+
+无卡启动：`CARD=0 ... --settle 25`，虚拟 35 s 内主、副核均到 idle，输出 `z6ii: slave cluster up from out/dual_e6_test/flash_sla.img`、`VTIME-END`，退出码 0。
+
+带卡双端加载：用 `scripts/emu/make_sd_image.py` 生成 1 GiB FAT32 XQD 卡，`mcopy` 写入根目录 `Z62APP.BIN`（最小主端模块 128 B，`artifacts/dual-e6-v1/Z62APP_MIN.BIN`）与 `Z62SLV.BIN`（`artifacts/dual-e6-v1/Z62SLV.BIN`，196 B，SHA-256 `32eefc2380d8ceda3c33a97ec10630a7666f9b42fe188f14bd57fa8b6d444f5e`）。`CARD=1 settle=40`，在虚拟 45 s 通过主核别名读取快照：
+
+- 副端状态区 `0xc1017de0`（主核别名 `0x41017de0`）：`request=0x42d0b800`、`status=0`（`Z62_SLAVE_LOADED`）、`image=0xc19d6740`。
+- 主端传输结构 `0xc2d0b800`：`result=1`（`Z62_TRANSFER_DONE`）、`file_size=196`、`slot=0`（A: XQD），头魔数 `Z62S`。
+- 副端占用区 `0xc19d6740`（主核别名 `0x419d6740`）的 peer 头为 `protocol=0x36324550`、`version=1`、`bytes=0x40`、`mailbox=0xc19d67c0`；mailbox 偏移 +0x80 处为 `0x01700062`、`0x36454b4f`，即副端 `slave_probe` 模块入口返回 0 且写入成功。
+
+结论：主端从 XQD 卡加载 `Z62APP.BIN` 后按槽位发送 `Z62SLV.BIN`，经共享窗口完成传输，副端校验 CRC、重定位并执行模块，双端请求/响应和 peer 邮箱在本 QEMU 模型中成立。运行地址是本次模拟分配结果，不可固化；真机缓存一致性、真实任务调度和完整签名固件包（`build_package.py --dual`）未在此次测试中覆盖。
