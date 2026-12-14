@@ -43,6 +43,7 @@ ffprobe -v error -select_streams v:0 \
 | Magic Lantern 架构对照 | 已核实双源缓冲、帧槽状态、DMA、连续帧组写入和真实写速估算等机制 | 佳能无损压缩依赖原厂硬件 JPEG/RAW 路径，不能直接照搬地址或码流标记 |
 | 尼康原厂 RAW 无损压缩 | 原厂 RAW block、真实 12bit NEF 作业和长度链已定位；参照 Z7II movie_raw 定位原厂完整封装 `0x103b79e8` 与异步入队封装 `0x103b7bc0`；**真机单帧 NEF 压缩已验收（`artifacts/camera-nef-pass/`），连续 RAW 视频亦已真机打通（22 帧 ZRV 全部解码成功，证据 `artifacts/camera-video-pass/`）；已定位原厂 raster DMA（`0x1038c384`）并实现 DMA 采集＋样本校验防撕裂** | 直启路径真机多轮未成功；async 真机已打通，QEMU 无法验收原生路径；DMA 采集版待真机验证采集率与撕裂消除，多任务流水线与色彩校准待做；详见[研究笔记](research-notes.md) |
 | PTP 与固件研究 | 保留 PTP、固件解密、K8 恢复和 QEMU 研究的详细过程 | 不作为终端安装依赖；[研究笔记](research-notes.md) 与[第三方仓库说明](third-party-repos.md) |
+| 直方图原位自定义显示（空白矩形/波形图） | 已定位原生直方图 widget 的可见性掩码、绘制矩形表、painter 与 submit 机制；用 `map_addresses.py` 完成 Z7II→Z6II 地址映射；确认 Z6II 固件只读（无 writable alias），Z7II 内联入口补丁不可移植 | 空白矩形仍未真机画出；DISP 切页卡顿已用 `LAST_DISPLAY_SNAPSHOT` 过渡保护解决，但 painter 交换+submit 在真机仍卡顿，待定位根因；[研究笔记](research-notes.md) |
 
 ## 构建与验证
 

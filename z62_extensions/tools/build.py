@@ -41,6 +41,8 @@ def main():
                         help='enable the experimental normal-movie duration extension')
     parser.add_argument('--video-rotation', action='store_true',
                         help='write the latched camera orientation into MOV/MP4 track metadata')
+    parser.add_argument('--waveform', action='store_true',
+                        help='photo-LCD display monitor overlay with a histogram/waveform menu toggle (experimental)')
     parser.add_argument('--raw12-video', action='store_true',
                         help='continuous RAW video: async NEF encode to ZRV v13 with audio and four-slot preview capture')
     parser.add_argument('--raw12-video-write-chunk', type=int, choices=(1048576, 2097152), default=2097152,
@@ -89,7 +91,7 @@ def main():
     if args.portrait_popup_diag and not (args.raw12_video and args.portrait_live_invalidate_probe_hook):
         parser.error('--portrait-popup-diag requires RAW video and the live invalidation probe')
 
-    if not (args.portrait or args.evf or args.movie or args.video_rotation or args.nef_dump or args.write_bench or args.focus_probe or args.raw12_video or args.raw_menu_test or args.menu_page_diag or args.menu_snapshot_diag or args.menu_sdk_test or not args.no_module_config):
+    if not (args.portrait or args.evf or args.movie or args.video_rotation or args.waveform or args.nef_dump or args.write_bench or args.focus_probe or args.raw12_video or args.raw_menu_test or args.menu_page_diag or args.menu_snapshot_diag or args.menu_sdk_test or not args.no_module_config):
         parser.error('select at least one feature')
     if (args.nef_dump+args.write_bench+args.raw12_video+args.menu_page_diag+args.menu_snapshot_diag)>1:
         parser.error('RAW12 video, NEF dump, write-bench and menu diagnostics are mutually exclusive')
@@ -140,6 +142,7 @@ def main():
                          portrait_live_invalidate_probe_hook=portrait and args.portrait_live_invalidate_probe_hook,
                          evf=args.evf, movie=args.movie,
                          video_rotation=args.video_rotation,
+                         waveform=args.waveform,
                          raw12_video=args.raw12_video, raw_menu_test=args.raw_menu_test,
                          raw12_video_source_trace=args.raw12_video_source_trace,
                          raw12_video_write_bench=args.raw12_video_write_bench,
@@ -170,6 +173,7 @@ def main():
                f'Z62_RAW12_MENU_TEST={int(args.raw_menu_test)}',
                f'Z62_WITH_MOVIE={int(args.movie)}',
                f'Z62_WITH_MOVIE_ROTATION={int(args.video_rotation)}',
+               f'Z62_WITH_WAVEFORM={int(args.waveform)}',
                f'Z62_WITH_RAW12_HOOK_ONLY={int(raw12_hook)}',
                f'Z62_RAW12_SINGLE_EXPORT={int(raw12_export)}',
                f'Z62_RAW12_VIDEO={int(args.raw12_video or args.raw_menu_test)}',

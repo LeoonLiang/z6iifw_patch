@@ -41,7 +41,7 @@ def code_matches(source, target, address):
             common = []
             for hit in hits:
                 length = 0
-                while length < 96 and block[length] == target[hit-BASE+length]:
+                while length < 96 and hit-BASE+length < len(target) and block[length] == target[hit-BASE+length]:
                     length += 1
                 common.append(length)
             return size, hits, common

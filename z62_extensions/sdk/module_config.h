@@ -13,8 +13,10 @@
 #endif
 #define MODULE_CONFIG_CALL(a,r,...) ((r (*)(__VA_ARGS__))(a))
 
-#if Z62_RAW12_VIDEO && Z62_WITH_MODULE_CONFIG
+#if Z62_WITH_MODULE_CONFIG && (Z62_RAW12_VIDEO || Z62_WITH_WAVEFORM)
 #include "native_menu.h"
+#endif
+#if Z62_RAW12_VIDEO && Z62_WITH_MODULE_CONFIG
 #define MODULE_CONFIG_RAW_MENU_ROW (Z62_WITH_LOADED_INDICATOR ? 1u : 0u)
 #endif
 
@@ -93,6 +95,42 @@ static z62_u32 module_config_open_raw(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
 }
 #endif
 
+#if Z62_WITH_WAVEFORM
+z62_u32 histogram_mode(void);
+z62_u32 histogram_set_mode(z62_u32 blank);
+#define MODULE_CONFIG_HISTOGRAM_ROW ((Z62_WITH_LOADED_INDICATOR ? 1u : 0u) + 1u)
+static struct z62_native_menu module_config_hist_page;
+static z62_u32 module_config_hist_ready;
+
+static z62_u32 module_config_hist_apply(z62_u32 blank)
+{
+    if (histogram_set_mode(blank)) return 1;
+    module_config_menu.rows[MODULE_CONFIG_HISTOGRAM_ROW][5]=blank ? 0xd1u : 0xd2u;
+    return 0;
+}
+static z62_u32 module_config_hist_show(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
+{ (void)a; (void)b; (void)c; (void)d; return module_config_hist_apply(0); }
+static z62_u32 module_config_hist_blank(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
+{ (void)a; (void)b; (void)c; (void)d; return module_config_hist_apply(1); }
+
+static const struct z62_native_menu_item module_config_hist_items[]={
+    {Z62_MENU_SLOT+5u,0x2f63u,module_config_hist_show},
+    {Z62_MENU_SLOT+6u,0x2f64u,module_config_hist_blank}
+};
+
+static z62_u32 module_config_open_hist(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
+{
+    (void)a; (void)b; (void)c; (void)d;
+    module_config_hist_page.selected=histogram_mode() ? 1u : 0u;
+    return z62_native_menu_show(&module_config_hist_page);
+}
+
+static z62_u32 module_config_hist_value(void)
+{
+    return histogram_mode() ? 0xd1u : 0xd2u;
+}
+#endif
+
 #if !Z62_RAW12_VIDEO || Z62_WITH_LOADED_INDICATOR
 static z62_u32 module_config_callback(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
 {
@@ -119,29 +157,32 @@ static void module_config_worker(void *ignored)
                 continue;
             }
             module_config_raw_ready=1;
-#if Z62_WITH_LOADED_INDICATOR
-            const struct z62_menu_row rows[2]={
-                {"hacked by imjiong",module_config_callback,0xd7},
-                {"RAW video recording",module_config_open_raw,module_config_raw_value()}
-            };
-            const z62_u32 count=2;
-#else
-            const struct z62_menu_row rows[1]={
-                {"RAW video recording",module_config_open_raw,module_config_raw_value()}
-            };
-            const z62_u32 count=1;
 #endif
-#else
-#if Z62_WITH_LOADED_INDICATOR
-            const struct z62_menu_row rows[2]={
-                {"hacked by imjiong",module_config_callback,0xd7},
-                {"Module config: ready",module_config_callback,0xd7}
-            };
-            const z62_u32 count=2;
-#else
-            const struct z62_menu_row rows[1]={{"Module config: ready",module_config_callback,0xd7}};
-            const z62_u32 count=1;
+#if Z62_WITH_WAVEFORM
+            if(!module_config_hist_ready) {
+                z62_menu_set_label(5,"Show");
+                z62_menu_set_label(6,"Blank");
+            }
+            if(!module_config_hist_ready &&
+               z62_native_menu_prepare(&module_config_hist_page,0,
+                                       module_config_hist_items,2)) {
+                MODULE_CONFIG_CALL(0x103dec95u,void,z62_u32)(10u);
+                continue;
+            }
+            module_config_hist_ready=1;
 #endif
+            struct z62_menu_row rows[3];
+            z62_u32 count=0;
+#if Z62_WITH_LOADED_INDICATOR
+            rows[count++]=(struct z62_menu_row){"hacked by imjiong",module_config_callback,0xd7};
+#endif
+#if Z62_RAW12_VIDEO
+            rows[count++]=(struct z62_menu_row){"RAW video recording",module_config_open_raw,module_config_raw_value()};
+#else
+            rows[count++]=(struct z62_menu_row){"Module config: ready",module_config_callback,0xd7};
+#endif
+#if Z62_WITH_WAVEFORM
+            rows[count++]=(struct z62_menu_row){"Histogram display",module_config_open_hist,module_config_hist_value()};
 #endif
             if(!z62_menu_prepare_rows(&module_config_menu,rows,count)) {
                 z62_menu_publish_rows(&module_config_menu,count);

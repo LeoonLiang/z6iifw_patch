@@ -18,6 +18,9 @@
 #ifndef Z62_WITH_RAW12_HOOK_ONLY
 #define Z62_WITH_RAW12_HOOK_ONLY 0
 #endif
+#ifndef Z62_WITH_WAVEFORM
+#define Z62_WITH_WAVEFORM 0
+#endif
 #ifndef Z62_EVF_PORTRAIT
 #define Z62_EVF_PORTRAIT Z62_WITH_PORTRAIT
 #endif
@@ -46,7 +49,7 @@
 #define Z62_RAW12_MENU_TEST 0
 #endif
 #ifndef Z62_MENU_EXTRA_ROWS
-#define Z62_MENU_EXTRA_ROWS 2
+#define Z62_MENU_EXTRA_ROWS (Z62_WITH_WAVEFORM ? 3 : 2)
 #endif
 #if Z62_WITH_MOVIE
 #include "movie_limit.h"
@@ -70,6 +73,9 @@ static void portrait_popup_export_step(void);
 #if Z62_WITH_PORTRAIT
 #include "portrait_menu.c"
 #endif
+#if Z62_WITH_WAVEFORM
+#include "waveform_monitor.c"
+#endif
 
 z62_u32 z62_main(const struct z62_api *api)
 {
@@ -84,6 +90,10 @@ z62_u32 z62_main(const struct z62_api *api)
     if (!histogram_horizon_ready(api)) return 3;
     z62_u32 result=portrait_init(api);
     if (result) return result;
+#endif
+#if Z62_WITH_WAVEFORM
+    if (!histogram_monitor_ready()) return 5;
+    histogram_monitor_install();
 #endif
 #if Z62_WITH_RAW12
     z62_u32 raw12_result=raw12_install();
