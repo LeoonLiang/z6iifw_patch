@@ -1,5 +1,8 @@
 /* SPDX-License-Identifier: MIT */
 #include "platform.h"
+#ifdef Z62_DUAL_HOST
+#include "dual_host.h"
+#endif
 
 #define HEADER 64u
 #define MAX_FILE 1048576u
@@ -121,6 +124,10 @@ static u32 load(u8 **retained, u32 *module_result, const char *path)
     return LOADED;
 }
 
+#ifdef Z62_DUAL_HOST
+#include "dual_master.h"
+#endif
+
 static void worker(void *task)
 {
     (void)task;
@@ -130,7 +137,13 @@ static void worker(void *task)
         const volatile u8 *app=(const volatile u8 *)0xc1811e50;
         if(app[0]==1 && app[16]==3 && app[24]==2) {
             status=load(&image,&result,"B:\\Z62APP.BIN");
+#ifdef Z62_DUAL_HOST
+            u32 slot=status!=NO_FILE;
+#endif
             if(status==NO_FILE) status=load(&image,&result,"A:\\Z62APP.BIN");
+#ifdef Z62_DUAL_HOST
+            if(status==LOADED) start_slave_module(slot);
+#endif
             struct state *s=current();
             if(s) { s->status=status; s->module_result=result; }
             if(status!=NO_FILE) break;

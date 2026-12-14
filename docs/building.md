@@ -12,7 +12,10 @@
 | 可配置 SD 模块 `Z62APP.BIN` | `z62_extensions/tools/build.py` | 无 |
 | 固定加载器升级包 `Z6_2_0170_loader.bin` | `tools/build_loader_firmware.py` | 官方 C 1.70 更新包，无 K8 输入 |
 | 从源码重建加载器升级包 | `z62_extensions/tools/build_package.py` | 官方 C 1.70 更新包、解密表、K8 |
+| 双端实验加载器升级包 | `z62_extensions/tools/build_package.py --dual` | 官方 C 1.70 更新包、解密表、K8 |
 | 单独的加载器主模块 | `z62_extensions/tools/build_host.py` | 从官方更新包解出的原始主模块 |
+| 副端加载器主模块 | `z62_extensions/tools/build_slave.py` | 从官方更新包解出的原始副模块 |
+| 副端可重定位模块 `Z62SLV.BIN` | `z62_extensions/tools/module.py --slave` | 无 |
 
 `build.py` 每次只生成一个 `Z62APP.BIN` 和一个同名 `.json` 配置清单。切换功能时使用 `--force` 替换这两个文件，不再为 LCD-only、movie-only、diagnostics 等配置保留独立预编译副本。
 
@@ -222,6 +225,27 @@ artifacts/eg1850_mas_01700_loader.bin      # 更新包内的主模块，不是�
 6. 重新解密产物，验证目录、CRC、签名及所有非目标成员逐字节不变。
 
 报告中的 `roundtrip_verified: true` 只代表容器回读验证通过；`camera_verified` 仍为 `false`，不能用构建报告替代真机测试。
+
+### 实验：双端加载器升级包
+
+第二颗 EXPEED 6 的双端加载仍在实验阶段。`--dual` 会同时修改主模块 `eg1850_mas_` 和副模块 `eg1850_sla_`，让主端在加载完 SD 模块后按槽位发送 `Z62SLV.BIN`：
+
+```sh
+python z62_extensions/tools/build_package.py \
+  --stock-package /path/to/Z6_2_0170.bin \
+  --key /path/to/key.json \
+  --sig /path/to/sig_z6ii.json \
+  --dual --output artifacts/Z6_2_0170_dual.bin
+```
+
+配套的副端模块用 `module.py --slave` 生成，与双端 host 无关、不可被单端加载器加载：
+
+```sh
+python z62_extensions/tools/module.py z62_extensions/plugins/slave_probe.c \
+  --slave --output artifacts/dual-e6-v1/Z62SLV.BIN
+```
+
+双端地址映射、副端内存差异和模拟验证见[研究笔记](research-notes.md)。该路径尚未真机验证，不能替代固定单端加载器。
 
 ### 可选：单独构建加载器主模块
 

@@ -97,10 +97,11 @@ def from_elf(data):
                         symbols={k: v for k, v in symbols.items() if k and not k.startswith('$')})
 
 
-def build(source, defines=()):
+def build(source, defines=(), *, slave=False):
     with tempfile.TemporaryDirectory(prefix='z62-native-module-') as folder:
         obj, elf = Path(folder) / 'module.o', Path(folder) / 'module.elf'
-        command = [tool('clang'), '--target=arm-none-eabi', '-mcpu=cortex-a9', '-mthumb',
+        cpu = 'cortex-a7' if slave else 'cortex-a9'
+        command = [tool('clang'), '--target=arm-none-eabi', '-mcpu='+cpu, '-mthumb',
                    '-mfloat-abi=soft', '-Os', '-fPIC', '-fvisibility=hidden',
                    '-ffreestanding', '-fno-builtin', '-fno-unwind-tables',
                    '-fno-asynchronous-unwind-tables', '-fno-stack-protector',
@@ -110,7 +111,11 @@ def build(source, defines=()):
         subprocess.run(command, check=True)
         subprocess.run([tool('arm-none-eabi-ld'), '-T', str(ROOT / 'sdk/module.ld'),
                         '--emit-relocs', '--no-undefined', str(obj), '-o', str(elf)], check=True)
-        return from_elf(elf.read_bytes())
+        packed, report = from_elf(elf.read_bytes())
+        if slave:
+            packed = seal(b'Z62S' + packed[4:])
+            report['engine'] = 'slave'
+        return packed, report
 
 
 def main():
@@ -118,10 +123,11 @@ def main():
     parser.add_argument('source', type=Path)
     parser.add_argument('--output', required=True, type=Path)
     parser.add_argument('--force', action='store_true')
+    parser.add_argument('--slave', action='store_true', help='Build Z62S for the second EXPEED 6')
     args = parser.parse_args()
     if args.output.exists() and not args.force:
         raise ValueError('Output already exists; use --force to replace it')
-    module, report = build(args.source)
+    module, report = build(args.source, slave=args.slave)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_bytes(module)
     print(json.dumps(report, indent=2))

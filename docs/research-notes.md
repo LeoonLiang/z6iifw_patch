@@ -1514,3 +1514,15 @@ v3 先取 +0x714，空时取 +0x718，只接受八个固定槽。按行复核指
 用户反馈 waveform-video-v1 视频模式正常。全量版移除波形计数及菜单诊断数字，保留 Show / Wave。竖屏刷新和波形使用同一 0xc1821b6c 槽，release 由 portrait_live_probe 调用 hist_gui_update 再调用原厂更新。RAW OFF 移到相对文本槽 7，避开第三行 Histogram display。按 docs/building.md 全量命令构建 release/Z62APP.BIN，36980 B，SHA-256 8fd44cbef7e7433be3651f51883e79c8e48434181e915236b268daeb9aa14135。Unicorn 2.1.4 重定位至 0xd1000000，按 manifest 符号调用 portrait_live_probe 与 histogram_sample_worker，模拟原厂接口，照片与视频明暗分区、单次 GUI 更新和方向检查、Show 恢复通过。未实测全量启动、RAW 录像和竖屏切换。
 
 **真机反馈**　用户确认上述全量模块汇总测试正常。使用说明见[实时亮度波形图](waveform.md)。
+
+### 第二颗 EXPEED 6 双端加载移植（dual-e6-v1）
+
+目标：把 z7ii-extensions 的第二颗 E6 加载/协作代码迁到 Z6II C 1.70。参考仓库 `other_researches/z7ii-extensions`（MIT，Copyright 2026 JKWTCN），许可证复制到 `z62_extensions/host/LICENSE.z7ii-extensions`。Z7II 副固件 `eg1840_sla_01700.raw` 从 `Z7_2_0170.dec` 按目录偏移 0x8e0d4 提取，SHA-256 `e0d2589cf036bbf8ce6e4c32f5f2bab61fe35e863660bf6a0ee8082d8a64e1bb`（含 CRC），留存于 `modules/Z7_2_0170/`。
+
+**地址映射**：用 `z62_extensions/tools/map_addresses.py` 分主、副两套映射，报告在 `artifacts/dual-e6-v1/master.json` 与 `slave.json`。主端发送 `0x10388667→0x1038aa6f`（24 字节前缀，30 字节公共段）。副端 8 个地址全部 code-mapped：`0x10069db9→0x10069dc1`、`0x10069e07→0x10069e0f`、`0x10036009→0x10036009`、`0x1003c5b4→0x1003c5b4`、`0x1003bc3c→0x1003bc3c`、`0x1003c2f0→0x1003c2f0`、`0x100b5d22→0x100b5d2a`、`0x100b5d27→0x100b5d2f`。副端服务入口 0x100b5d2a 与 Z7II 0x100b5d22 前 4 字节同为 `2de9ff41`。
+
+**副端内存差异**：Z6II 副启动复制表 0x14000 首项为 `(0x1085c054,0xc1000000,0x17dc8)`，0x14090 项 dest `0xc1017e00`（Z7II 为 `0xc1017d80`）。状态区放在该 dest 前 0x20 字节，即 `0xc1017de0`；副本首项 `(src,dest,size)` 与 0xc018 一致，状态区正好紧贴下一段 src 末尾。双端魔数从 `0x5a3732…`/`0x5332375a` 改为 `0x5a3632…`/`0x5332365a`，副端目标从 `0x01700072` 改为 `0x01700062`。QEMU `expeed6_lli.c` 显示两端共享窗口为 `0x40000000↔0xc0000000`（Z7II 主端是 `0xb0000000`），因此主端请求地址按 `0x40000000+(local-0xc0000000)` 换算。
+
+**移植文件**：`z62_extensions/host/{dual_host.h,dual_master.h,slave_entry.S,slave_startup.c,slave_loader.c,slave_loader.h}`、`z62_extensions/sdk/{slave.h,slave_peer.h}`、`z62_extensions/plugins/slave_probe.c`。`host.c` 在 `Z62_DUAL_HOST` 下加载成功后按槽位发送 `Z62SLV.BIN`。`build_host.py` 增加 `--dual`（默认不变，非双端 master 哈希仍为 `632df40e82277403d75d726e75193515ebf4f2dd83058faf6a72eb9addcd384b`）；`module.py` 增加 `--slave`（cortex-a7，`Z62S` 魔数）；新增 `build_slave.py`；`build_package.py` 增加 `--dual` 同时改主、副成员并校验回读差异集合。
+
+**验证**：`artifacts/dual-e6-v1/check.py` 用两套独立 Unicorn 2.1.4 内存模拟主端 worker、副端服务入口和加载任务，文件头经 peer 窗口复制。正常 `Z62SLV.BIN` 副端返回状态 0 且发布 peer 头（`0x01700062`/`0x36454b4f`）；翻转第 100 字节后 CRC 拒绝返回 2 且 image 清零。构建产物在 `artifacts/dual-e6-v1/{master.bin,slave.bin,Z62SLV.BIN}`。真机固件签名、副端缓存一致性、真实任务调度和协作协议均未验证。

@@ -1,6 +1,7 @@
 ENTRY(z62_main)
 SECTIONS {
     . = 0;
+    .z62_peer : { KEEP(*(.z62_peer)) }
     .text : { *(.text .text.*) }
     .rodata : { *(.rodata .rodata.*) }
     .data : { *(.data .data.*) *(.got .got.*) }

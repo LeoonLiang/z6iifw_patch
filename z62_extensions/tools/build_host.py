@@ -62,7 +62,7 @@ def thumb_jump(site, length, target):
     return code + b'\x00\xbf' * ((length-len(code)) // 2)
 
 
-def build_host(stock):
+def build_host(stock, *, dual=False):
     if sha(stock) != STOCK_SHA or BASE + len(stock) - 2 != APPEND or binascii.crc_hqx(stock, 0):
         raise ValueError('Requires the exact original Z6II C 1.70 master')
     original_hook = stock[HOOK_SITE-BASE:HOOK_SITE-BASE+10]
@@ -77,6 +77,7 @@ def build_host(stock):
                         '-mfloat-abi=soft', '-Os', '-ffreestanding', '-fno-builtin',
                         '-fno-unwind-tables', '-fno-asynchronous-unwind-tables',
                         '-fno-stack-protector', '-Wall', '-Wextra', '-Werror',
+                        *(['-DZ62_DUAL_HOST'] if dual else []),
                         '-I', str(ROOT / 'sdk'), '-c', str(ROOT / 'host/host.c'), '-o', str(obj)], check=True)
         subprocess.run([tool('arm-none-eabi-ld'), '-T', str(ROOT / 'host/host.ld'),
                         '--no-undefined', str(entry), str(obj), '-o', str(elf)], check=True)
@@ -100,6 +101,9 @@ def build_host(stock):
                             patched=patched[HOOK_SITE-BASE:HOOK_SITE-BASE+10].hex()),
                   anchor='0xc18aedb8', append=hex(APPEND), symbols=symbols,
                   z7ii_to_z6ii=ADDRESS_MAP, camera_verified=False)
+    if dual:
+        report['dual_host'] = True
+        report['z7ii_to_z6ii'] = {**ADDRESS_MAP, '0x10388667': '0x1038aa6f'}
     return bytes(patched), report
 
 
@@ -108,11 +112,12 @@ def main():
     parser.add_argument('--stock-master', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--force', action='store_true')
+    parser.add_argument('--dual', action='store_true', help='Enable paired Z62SLV.BIN loading')
     args = parser.parse_args()
     manifest = args.output.with_suffix(args.output.suffix + '.json')
     if not args.force and (args.output.exists() or manifest.exists()):
         raise ValueError('Output or manifest already exists; use --force to replace them')
-    candidate, report = build_host(args.stock_master.read_bytes())
+    candidate, report = build_host(args.stock_master.read_bytes(), dual=args.dual)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_bytes(candidate)
     manifest.write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
