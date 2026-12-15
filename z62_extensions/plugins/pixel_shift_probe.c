@@ -15,6 +15,9 @@
 #define Z62_PIXEL_SHIFT_PROBE_SAFE 0
 #endif
 #define PSP_TICK_ADDRESS 0x04266008u
+#ifndef Z62_PIXEL_SHIFT_PROBE_MOVE
+#define Z62_PIXEL_SHIFT_PROBE_MOVE 0
+#endif
 
 /* Z6II C1.70 mappings of the Z7II pixel_shift BodyVR layout. */
 #define PSP_BODY_VR_STATE 0xc1866c38u
@@ -32,6 +35,7 @@
 #define PSP_VR_REQUEST 0xc23b0ae0u
 #define PSP_VR_READ (PSP_VR_REQUEST + 0x28u)
 #define PSP_VR_REQUEST_META 0xc23aa4a0u
+#define PSP_VR_WRITE_DATA (PSP_VR_COMMAND + 0x144u)
 
 #define PSP_FN_BUILD_READ 0x103acd99u
 #define PSP_FN_BUILD_SLOT 0x103ae67fu
@@ -39,6 +43,8 @@
 #define PSP_FN_QUEUE_SLOT 0x103ae237u
 #define PSP_FN_UNLOCK 0x103deb5bu
 #define PSP_FN_READ_TARGET 0x103bb539u
+#define PSP_FN_WRITE_CALLBACK 0x103bb30du
+#define PSP_FN_WRITE_TARGET 0x103b9fd1u
 
 #define PSP_VR_RESPONSE_EVENT 0x04300021u
 #define PSP_VR_TELEMETRY_ADDRESS 0x0fe0u
@@ -79,6 +85,7 @@ struct psp_report {
     z62_u32 addresses[12];
     z62_u32 reserved[4];
     struct psp_sample samples[PSP_SAMPLES];
+    z62_u32 move_status[4];
 };
 
 static const z62_u32 psp_property_ids[PSP_PROPERTIES] = {
@@ -171,21 +178,34 @@ static void psp_read_complete(z62_u32 event, const unsigned char *result)
     __atomic_store_n(&psp_reply, status, __ATOMIC_RELEASE);
 }
 
-static int psp_vr_submit_read(const struct psp_vr_request *message)
+static int psp_vr_submit(const struct psp_vr_request *message)
 {
-    if (message->opcode != 0xf040u || !psp_vr_admission_ready()) return 0;
+    if ((message->opcode != 0xf040u && message->opcode != 0xf1f1u) ||
+        !psp_vr_admission_ready()) return 0;
+    if (message->opcode == 0xf1f1u && !message->payload) return 0;
 
     z62_u32 free = ~0u;
     if (!__atomic_compare_exchange_n((z62_u32 *)(PSP_VR_QUEUE_LOCK + 4u), &free, 0, 0,
                                      __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) return 0;
     int ready = psp_vr_admission_ready();
     if (ready) {
-        z62_u32 packet = PSP_CALL(PSP_FN_BUILD_READ, z62_u32, unsigned, unsigned, unsigned, void *)(
-            (unsigned short)message->length, 1, (unsigned short)message->address, message->output);
-        z62_u32 callback = PSP_WORD(PSP_VR_COMMAND + 0x4cu);
+        z62_u32 channel, kind, packet, callback;
+        if (message->opcode == 0xf040u) {
+            channel = 0x40u;
+            kind = 0x13u;
+            packet = PSP_CALL(PSP_FN_BUILD_READ, z62_u32, unsigned, unsigned, unsigned, void *)(
+                (unsigned short)message->length, 1, (unsigned short)message->address, message->output);
+            callback = PSP_WORD(PSP_VR_COMMAND + 0x4cu);
+        } else {
+            channel = 0x80u;
+            kind = 0x0au;
+            packet = PSP_VR_WRITE_DATA;
+            callback = PSP_FN_WRITE_CALLBACK;
+            psp_copy_bytes((void *)packet, message->payload, 10u);
+        }
         z62_u32 tail = PSP_WORD(PSP_BODY_VR_QUEUE + 4u);
         PSP_CALL(PSP_FN_BUILD_SLOT, void, z62_u32, unsigned, unsigned, z62_u32, z62_u32)(
-            tail, 0x40u, 0x13u, packet, callback);
+            tail, channel, kind, packet, callback);
         z62_u32 empty = 0;
         ready = psp_vr_admission_ready() &&
             __atomic_compare_exchange_n((z62_u32 *)PSP_BODY_VR_CALLBACK, &empty,
@@ -196,18 +216,26 @@ static int psp_vr_submit_read(const struct psp_vr_request *message)
             PSP_HALF(PSP_VR_REQUEST_META + 0x2au) = message->opcode;
             PSP_HALF(PSP_VR_REQUEST_META + 0x2cu) = 0;
             PSP_WORD(PSP_VR_REQUEST_META + 0x30u) = (z62_u32)(__UINTPTR_TYPE__)message->output;
-            PSP_HALF(PSP_VR_READ + 2u) = (unsigned short)message->address;
-            PSP_HALF(PSP_VR_READ + 4u) = (unsigned short)message->length;
-            PSP_HALF(PSP_VR_READ + 8u) = 0;
-            PSP_WORD(PSP_VR_READ + 0x0cu) = (z62_u32)(__UINTPTR_TYPE__)message->output;
-            PSP_WORD(PSP_BODY_VR_STATE + 0x28u) = 0;
-            PSP_WORD(PSP_VR_COMMAND + 0x78u) = PSP_WORD(PSP_VR_WRITE_CONTEXT + 8u) = PSP_FN_READ_TARGET;
+            if (message->opcode == 0xf040u) {
+                PSP_HALF(PSP_VR_READ + 2u) = (unsigned short)message->address;
+                PSP_HALF(PSP_VR_READ + 4u) = (unsigned short)message->length;
+                PSP_HALF(PSP_VR_READ + 8u) = 0;
+                PSP_WORD(PSP_VR_READ + 0x0cu) = (z62_u32)(__UINTPTR_TYPE__)message->output;
+                PSP_WORD(PSP_BODY_VR_STATE + 0x28u) = 0;
+                PSP_WORD(PSP_VR_COMMAND + 0x78u) = PSP_WORD(PSP_VR_WRITE_CONTEXT + 8u) = PSP_FN_READ_TARGET;
+            } else {
+                PSP_WORD(PSP_VR_WRITE_CONTEXT + 8u) = 0;
+                PSP_WORD(PSP_VR_COMMAND + 0x28u) = callback;
+                if (!PSP_WORD(PSP_VR_REQUEST_META + 0x30u))
+                    PSP_WORD(PSP_VR_REQUEST_META + 0x30u) =
+                        PSP_CALL(PSP_FN_WRITE_TARGET, z62_u32, unsigned)(kind);
+            }
             __atomic_store_n(&psp_reply, 0x102u, __ATOMIC_RELAXED);
             PSP_WORD(PSP_BODY_VR_PENDING) = 1;
             __atomic_thread_fence(__ATOMIC_RELEASE);
             PSP_WORD(PSP_BODY_VR_QUEUE + 4u) = tail + 1u;
             if (PSP_BYTE(PSP_BODY_VR_STATE) == 1 &&
-                PSP_CALL(PSP_FN_SUBMIT, int, unsigned, unsigned)(0x40u, 0x13u)) {
+                PSP_CALL(PSP_FN_SUBMIT, int, unsigned, unsigned)(channel, kind)) {
                 PSP_WORD(PSP_BODY_VR_STATE + 0x2cu) = 1;
                 z62_u32 slot = PSP_VR_QUEUE_SLOTS + (tail & 31u) * PSP_VR_QUEUE_SLOT_BYTES;
                 PSP_CALL(PSP_FN_QUEUE_SLOT, int, z62_u32)(slot);
@@ -220,7 +248,7 @@ static int psp_vr_submit_read(const struct psp_vr_request *message)
 
 static z62_u32 psp_vr_exchange(const struct psp_vr_request *message)
 {
-    if (!psp_vr_submit_read(message)) return 0x100u;
+    if (!psp_vr_submit(message)) return 0x100u;
     z62_u32 status = 0x102u;
     for (z62_u32 attempt = 0; attempt < 200u; ++attempt) {
         status = __atomic_load_n(&psp_reply, __ATOMIC_ACQUIRE);
@@ -242,6 +270,17 @@ static __attribute__((unused)) z62_u32 psp_read_position(unsigned char *telemetr
     for (z62_u32 i = 0; i < sizeof(psp_response); ++i) psp_response[i] = 0;
     z62_u32 status = psp_vr_exchange(&request);
     if (!status) psp_copy_bytes(telemetry, psp_response, sizeof(psp_response));
+    return status;
+}
+
+static __attribute__((unused)) z62_u32 psp_send_position(const unsigned char *payload)
+{
+    struct psp_vr_request request;
+    psp_zero(&request, sizeof(request));
+    request.opcode = 0xf1f1u;
+    request.payload = payload;
+    z62_u32 status = psp_vr_exchange(&request);
+    if (status != 0x100u && status != 0x104u) psp_sleep(200);
     return status;
 }
 
@@ -337,6 +376,38 @@ static z62_u32 psp_write_file(int file, const void *buffer, z62_u32 size)
     return 0;
 }
 
+static void psp_fill_sample(z62_u32 index, int read_vr, z62_u32 forced_status)
+{
+    struct psp_sample *record = &psp_report.samples[index];
+    record->tick = psp_tick();
+    for (z62_u32 p = 0; p < PSP_PROPERTIES; ++p) {
+        record->property_values[p][0] = psp_property(psp_property_ids[p], 0);
+        record->property_values[p][1] = psp_property(psp_property_ids[p], 1);
+    }
+    if (read_vr)
+        record->vr_status = psp_report.vr_queue_ready ?
+            psp_read_position(record->telemetry) : 0x201u;
+    else
+        record->vr_status = forced_status;
+    record->d2_cache = PSP_WORD(PSP_VR_D2_CACHE);
+    for (z62_u32 i = 0; i < 8u; ++i)
+        record->vr_state[i] = PSP_WORD(PSP_BODY_VR_STATE + 4u * i);
+    for (z62_u32 i = 0; i < 6u; ++i)
+        record->vr_queue[i] = PSP_WORD(PSP_BODY_VR_QUEUE + 4u * i);
+    record->vr_misc[0] = PSP_WORD(PSP_BODY_VR_PENDING);
+    record->vr_misc[1] = PSP_WORD(PSP_BODY_VR_CALLBACK);
+    record->vr_misc[2] = PSP_WORD(PSP_VR_D4_CACHE);
+    record->vr_misc[3] = PSP_WORD(PSP_VR_WRITE_CONTEXT);
+    record->vr_misc[4] = PSP_WORD(PSP_BODY_VR_STATE + 0x20u);
+    record->vr_misc[5] = PSP_WORD(PSP_BODY_VR_STATE + 0x28u);
+    record->vr_misc[6] = PSP_WORD(PSP_BODY_VR_STATE + 0x2cu);
+    record->vr_misc[7] = PSP_WORD(PSP_BODY_VR_STATE + 0x30u);
+    for (z62_u32 i = 0; i < 4u; ++i) {
+        record->d2_settings[i] = PSP_WORD(PSP_VR_D2_SETTINGS + 4u * i);
+        record->d2_cache_words[i] = PSP_WORD(PSP_VR_D2_CACHE + 4u * i);
+    }
+}
+
 static void psp_worker(void *ignored)
 {
     (void)ignored;
@@ -367,38 +438,38 @@ static void psp_worker(void *ignored)
     psp_report.vr_choices_status = 0xffffffffu;
 #endif
 
+#if Z62_PIXEL_SHIFT_PROBE_MOVE
+    psp_fill_sample(0, 1, 0);
+    psp_report.move_status[0] = psp_report.samples[0].vr_status;
+    unsigned char move_payload[10] = {0, 0, 0, 0, 0, 16, 16, 0, 0, 2};
+    move_payload[1] = 5;
+    move_payload[2] = 0;
+    move_payload[3] = 5;
+    move_payload[4] = 0;
+    psp_report.move_status[1] = psp_send_position(move_payload);
+    psp_sleep(500);
+    psp_fill_sample(1, 1, 0);
+    psp_sleep(1000);
+    psp_fill_sample(2, 1, 0);
+    psp_report.move_status[2] = psp_report.samples[2].vr_status;
+    static const unsigned char center_payload[10] = {0, 0, 0, 0, 0, 16, 16, 0, 0, 2};
+    psp_report.move_status[3] = psp_send_position(center_payload);
+    psp_sleep(500);
+    psp_fill_sample(3, 1, 0);
+    for (z62_u32 sample = 4; sample < PSP_SAMPLES; ++sample) {
+        psp_sleep(1000);
+        psp_fill_sample(sample, 1, 0);
+    }
+#else
     for (z62_u32 sample = 0; sample < PSP_SAMPLES; ++sample) {
         if (sample) psp_sleep(PSP_INTERVAL_MS);
-        struct psp_sample *record = &psp_report.samples[sample];
-        record->tick = psp_tick();
-        for (z62_u32 p = 0; p < PSP_PROPERTIES; ++p) {
-            record->property_values[p][0] = psp_property(psp_property_ids[p], 0);
-            record->property_values[p][1] = psp_property(psp_property_ids[p], 1);
-        }
 #if Z62_PIXEL_SHIFT_PROBE_SAFE
-        record->vr_status = 0x202u;
+        psp_fill_sample(sample, 0, 0x202u);
 #else
-        record->vr_status = psp_report.vr_queue_ready ?
-            psp_read_position(record->telemetry) : 0x201u;
+        psp_fill_sample(sample, 1, 0);
 #endif
-        record->d2_cache = PSP_WORD(PSP_VR_D2_CACHE);
-        for (z62_u32 i = 0; i < 8u; ++i)
-            record->vr_state[i] = PSP_WORD(PSP_BODY_VR_STATE + 4u * i);
-        for (z62_u32 i = 0; i < 6u; ++i)
-            record->vr_queue[i] = PSP_WORD(PSP_BODY_VR_QUEUE + 4u * i);
-        record->vr_misc[0] = PSP_WORD(PSP_BODY_VR_PENDING);
-        record->vr_misc[1] = PSP_WORD(PSP_BODY_VR_CALLBACK);
-        record->vr_misc[2] = PSP_WORD(PSP_VR_D4_CACHE);
-        record->vr_misc[3] = PSP_WORD(PSP_VR_WRITE_CONTEXT);
-        record->vr_misc[4] = PSP_WORD(PSP_BODY_VR_STATE + 0x20u);
-        record->vr_misc[5] = PSP_WORD(PSP_BODY_VR_STATE + 0x28u);
-        record->vr_misc[6] = PSP_WORD(PSP_BODY_VR_STATE + 0x2cu);
-        record->vr_misc[7] = PSP_WORD(PSP_BODY_VR_STATE + 0x30u);
-        for (z62_u32 i = 0; i < 4u; ++i) {
-            record->d2_settings[i] = PSP_WORD(PSP_VR_D2_SETTINGS + 4u * i);
-            record->d2_cache_words[i] = PSP_WORD(PSP_VR_D2_CACHE + 4u * i);
-        }
     }
+#endif
 
 #if !Z62_PIXEL_SHIFT_PROBE_SAFE
     psp_restore_vr_context();
@@ -438,5 +509,5 @@ z62_u32 z62_main(const struct z62_api *api)
 }
 
 _Static_assert(sizeof(struct psp_sample) == 280u, "sample layout");
-_Static_assert(sizeof(struct psp_report) == 188u + PSP_SAMPLES * 280u, "report layout");
+_Static_assert(sizeof(struct psp_report) == 188u + PSP_SAMPLES * 280u + 16u, "report layout");
 _Static_assert(sizeof(struct psp_sample) % 4u == 0u, "sample alignment");

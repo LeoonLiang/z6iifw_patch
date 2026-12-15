@@ -38,14 +38,15 @@ def parse(data):
      *rest) = struct.unpack_from("<10I", data, 0)
     if magic != MAGIC or version != VERSION:
         raise ValueError(f"unexpected magic/version: {magic:#x}/{version}")
-    expected = HEADER + sample_count * SAMPLE
-    if size != expected or len(data) < expected:
-        raise ValueError(f"size mismatch: header={size} expected={expected} file={len(data)}")
+    base_size = HEADER + sample_count * SAMPLE
+    if size != len(data) or len(data) < base_size or len(data) > base_size + 16:
+        raise ValueError(f"size mismatch: header={size} base={base_size} file={len(data)}")
     choices = list(struct.unpack_from("<4I", data, 40))
     write_result, close_result, volume, file_index = struct.unpack_from("<4I", data, 56)
     property_ids = list(struct.unpack_from(f"<{PROPERTIES}I", data, 72))
     addresses = list(struct.unpack_from("<12I", data, 124))
     reserved = list(struct.unpack_from("<4I", data, 172))
+    move_status = list(struct.unpack_from("<4I", data, base_size)) if len(data) >= base_size + 16 else [0, 0, 0, 0]
     samples = []
     for index in range(sample_count):
         offset = HEADER + index * SAMPLE
@@ -74,7 +75,7 @@ def parse(data):
         "write_result": write_result, "close_result": close_result,
         "volume": chr(volume) if 32 <= volume < 127 else volume, "file_index": file_index,
         "property_ids": property_ids, "addresses": addresses,
-        "reserved": reserved, "samples": samples,
+        "reserved": reserved, "move_status": move_status, "samples": samples,
     }
 
 
@@ -88,6 +89,9 @@ def print_report(report):
     print("addresses:", " ".join(f"0x{value:08x}" for value in report["addresses"]))
     print("saved_vr_context state28=%#x command78=%#x write_context8=%#x restore=%d" %
           tuple(report["reserved"]))
+    move = report["move_status"]
+    if any(move):
+        print("move_status baseline_read=%#x move_cmd=%#x post_move_read=%#x center_cmd=%#x" % tuple(move))
     previous = None
     for sample in report["samples"]:
         props = tuple(tuple(pair) for pair in sample["property_values"])

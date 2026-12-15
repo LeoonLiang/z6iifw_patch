@@ -69,6 +69,8 @@ def main():
                         help='standalone read-only pixel-shift BodyVR/property diagnostic; writes PSPxxx.BIN')
     parser.add_argument('--pixel-shift-probe-safe', action='store_true',
                         help='standalone pixel-shift diagnostic without BodyVR queue requests or VR writes')
+    parser.add_argument('--pixel-shift-move-probe', action='store_true',
+                        help='standalone pixel-shift D7 small-move/center diagnostic')
     parser.add_argument('--output', type=Path, default=Path('artifacts/Z62APP.BIN'),
                         help='module output path (default: %(default)s)')
     parser.add_argument('--menu-page-diag', action='store_true',
@@ -95,11 +97,12 @@ def main():
     if args.portrait_popup_diag and not (args.raw12_video and args.portrait_live_invalidate_probe_hook):
         parser.error('--portrait-popup-diag requires RAW video and the live invalidation probe')
 
-    if not (args.portrait or args.evf or args.movie or args.video_rotation or args.waveform or args.nef_dump or args.write_bench or args.focus_probe or args.pixel_shift_probe or args.pixel_shift_probe_safe or args.raw12_video or args.raw_menu_test or args.menu_page_diag or args.menu_snapshot_diag or args.menu_sdk_test or not args.no_module_config):
+    if not (args.portrait or args.evf or args.movie or args.video_rotation or args.waveform or args.nef_dump or args.write_bench or args.focus_probe or args.pixel_shift_probe or args.pixel_shift_probe_safe or args.pixel_shift_move_probe or args.raw12_video or args.raw_menu_test or args.menu_page_diag or args.menu_snapshot_diag or args.menu_sdk_test or not args.no_module_config):
         parser.error('select at least one feature')
-    if args.pixel_shift_probe and args.pixel_shift_probe_safe:
-        parser.error('--pixel-shift-probe and --pixel-shift-probe-safe are mutually exclusive')
-    standalone_probe = args.pixel_shift_probe or args.pixel_shift_probe_safe
+    probe_modes = (args.pixel_shift_probe, args.pixel_shift_probe_safe, args.pixel_shift_move_probe)
+    if sum(probe_modes) > 1:
+        parser.error('pixel-shift probe modes are mutually exclusive')
+    standalone_probe = any(probe_modes)
     other_features = (
         args.portrait, args.portrait_no_hooks, args.portrait_draw_hook, args.portrait_nav_hook,
         args.portrait_touch_hook, args.portrait_live_hook, args.portrait_live_probe_hook,
@@ -180,6 +183,7 @@ def main():
                          write_bench=args.write_bench, write_bench_volume=args.write_bench_volume,
                          focus_probe=args.focus_probe, pixel_shift_probe=args.pixel_shift_probe,
                          pixel_shift_probe_safe=args.pixel_shift_probe_safe,
+                         pixel_shift_move_probe=args.pixel_shift_move_probe,
                          menu_page_diag=args.menu_page_diag,
                          menu_snapshot_diag=args.menu_snapshot_diag,
                          menu_sdk_test=args.menu_sdk_test, histogram=False,
@@ -192,8 +196,9 @@ def main():
                'Z62_PORTRAIT_NO_MENU=1',
                f'Z62_WITH_LOADED_INDICATOR={int(loaded_indicator_enabled)}',
                f'Z62_WITH_MODULE_CONFIG={int(module_config_enabled)}',
-               f'Z62_PIXEL_SHIFT_PROBE={int(args.pixel_shift_probe or args.pixel_shift_probe_safe)}',
+               f'Z62_PIXEL_SHIFT_PROBE={int(standalone_probe)}',
                f'Z62_PIXEL_SHIFT_PROBE_SAFE={int(args.pixel_shift_probe_safe)}',
+               f'Z62_PIXEL_SHIFT_PROBE_MOVE={int(args.pixel_shift_move_probe)}',
                f'Z62_MENU_PAGE_DIAG={int(args.menu_page_diag)}',
                f'Z62_MENU_SNAPSHOT_DIAG={int(args.menu_snapshot_diag)}',
                f'Z62_MENU_SDK_TEST={int(args.menu_sdk_test)}',
@@ -265,13 +270,16 @@ def main():
             'dereferences_runtime_pointers': False,
             'writes_menu_memory': False, 'calls_page_navigation': False,
         }
-    if args.pixel_shift_probe or args.pixel_shift_probe_safe:
+    if standalone_probe:
+        description = ('move probe: D7 small move, F040 readback, center'
+                       if args.pixel_shift_move_probe else
+                       'safe mode: no BodyVR requests/writes' if args.pixel_shift_probe_safe
+                       else 'read-only property and BodyVR F040 telemetry probe')
         report['diagnostic'] = {
             'file': 'PSPxxx.BIN', 'magic': '0x31505350', 'version': 1,
             'samples': 10, 'sample_interval_ms': 1000,
-            'description': 'safe mode: no BodyVR requests/writes' if args.pixel_shift_probe_safe
-                           else 'read-only property and BodyVR F040 telemetry probe',
-            'writes_sensor_position': False,
+            'description': description,
+            'writes_sensor_position': args.pixel_shift_move_probe,
             'writes_camera_properties': False,
             'bodyvr_requests': not args.pixel_shift_probe_safe,
         }
