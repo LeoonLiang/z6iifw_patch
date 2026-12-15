@@ -110,6 +110,7 @@ static void mpd_worker(void *ignored)
     }
     __asm__ volatile("dmb sy" ::: "memory");
     mpd_done=1;
+    for(;;) MPD_CALL(0x103dec95u,void,z62_u32)(1000u);
 }
 
 static z62_u32 menu_page_diag_install(void)

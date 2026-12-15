@@ -123,6 +123,7 @@ static void msd_worker(void *ignored)
             MSD_CALL(0x105c1749u,z62_u32,int)(result_file);
         }
     }
+    for(;;) MSD_CALL(0x103dec95u,void,z62_u32)(1000u);
 }
 
 static z62_u32 menu_snapshot_diag_install(void)

@@ -60,6 +60,8 @@ MPD v1 模块只采样固定 RAM 区 `0xC2033520` 的 8 个 halfword，每秒一
 
 不要继续只为等待该表值变化而重复采样。下一步应追 `0x1061DC8C` 的输入来源和返回索引如何用于 lookup、RAM 区的初始化/写入路径，以及原厂 Yes/No 页实际的运行时对象。未经确认的页面指针不能由模块猜测并解引用。
 
+**实际应用与 worker 返回问题（2026-12-15）：** MPD v1 曾实际构建并在真机上运行两次，得到上表两份完整的 `MPD000.RST/.RSS`，因此它属于已实际使用过的诊断模块；但它不在默认 `release/Z62APP.BIN` 中（manifest `menu_page_diag=false`），当前本地 `artifacts/` 也没有保留 `menu-page-diag-v1` 产物。`mpd_worker` 写完文件后原本直接 `return`；与常驻模块的 `for(;;)` worker 不同，T-Kernel 任务入口直接返回属于未验证风险。已改为写入 `mpd_done=1` 后进入 `for(;;) sleep(1000)` 常驻循环，采样格式不变，修改后的模块尚未重新真机验证。
+
 ## Z7II 多页菜单调用链定点对照（2026-12-04）
 
 输入仍为上述两份主模块镜像，SHA-256 分别为 `478caf02dba41fa9144c0c4b6e1a051dc556d40e51a79a308bdd1169efb9dbbe`、`bb83613121f843d65101da936d942acdc513d86dbd3abc26259d0d870d03f5d4`。以仓库 `z62_extensions/tools/map_addresses.py` 的 `code_matches`/`normalized_matches` 做候选搜索（环境 `/Users/floweylyu/Projects/nikon-fw-key-tool/.venv/bin/python`，capstone 5.0.7），再用 `arm-none-eabi-objdump -D -b binary -marm -Mforce-thumb --adjust-vma=0x10020000 --start-address=... --stop-address=...` 核对函数边界。系统 `python3` 未安装 capstone，直接导入映射脚本失败；改用已有虚拟环境，不变更依赖。
@@ -73,6 +75,8 @@ MPD v1 模块只采样固定 RAM 区 `0xC2033520` 的 8 个 halfword，每秒一
 ## MSD v1 固定地址只读快照模块（2026-12-04）
 
 新增独立 `--menu-snapshot-diag --no-module-config` 构建组合，源码 `z62_extensions/sdk/menu_snapshot_diag.h`，交付物 `artifacts/menu-snapshot-diag-v1/Z62APP.BIN`、同名 JSON manifest 和同目录 README。静态依据：`0x1063F4C6` 先从 literal `0x1063F540` 取得 `0xC181C598` 并读取其中的 word，再调用 `0x1047442E`；目前只可称为当前页查找路径使用的全局槽候选，并不保证槽值就是直接页指针。固定读地址还包括旧代码中的 setup 页 `0xB2BBC6C8`（11 words）、setup header `0xC1853E24`（6 words）、索引 RAM 表 `0xC2033520`（8 halfword）。这些地址来自 Z6II C1.70 静态镜像/旧代码，不由采样结果推断页面语义；模块不调用查页/切页函数，不解引用采到的指针、不写菜单内存、不安装菜单，唯一文件写入是卡上的 RST/RSS。RST v1 结构与操作时间线见同目录 README。首次编译因局部零初始化引入未提供的 `__aeabi_memclr8` 而链接失败，改为显式循环初始化后以指定 build.py 选项成功构建；仅构建成功，尚未真机验证。下一步需提供原厂 Yes/No 页明确进入/退出时刻以及 RST/RSS，才可比较页活动前后的固定槽变化；不得将只读采样解释成自定义菜单已显示。
+
+**实际应用状态（2026-12-15）：** MSD v1 只有构建成功记录，文档中没有真机 RST/RSS 样本，当前 `artifacts/` 也未保留 `menu-snapshot-diag-v1` 目录；默认发布 manifest 中 `menu_snapshot_diag=false`，因此 MSD 尚未实际用于真机采集。`msd_worker` 同样原本直接 `return`，已改为报告写完后 `for(;;) sleep(1000)` 常驻；尚未重新真机验证。
 
 ## 当前结论与下一步
 
