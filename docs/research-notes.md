@@ -1667,3 +1667,15 @@ python3 z62_extensions/tools/build_package.py \
 **实现调整：** EI 配置键 `0x5a62001b` 改为保存相对档位编码 `0=Off`、`1..7=第 0..6 个 1/3 档偏移`，并兼容旧版绝对值（100/125/160/200/250/320/400 自动迁移到对应档位）。`z62_extensions/sdk/exposure_index.h` 读取 `0xc256a984` 判定当前视频 ISO：`0x78` 使用 ISO100 组（EI100–EI400，`base_iso=100`），`0xc0` 使用 ISO800 组（EI800–EI3200，`base_iso=800`），其他 ISO 暂不启用 EI。两组采用相同相对档位表：偏移 0 为 EI=原生 ISO（预览 1×），偏移 3（+1 档）为 EI200 / EI1600（预览 2×），偏移 6（+2 档）为 EI400 / EI3200（预览 4×）。因此同一菜单档位从 ISO100 切到 ISO800 时，EI200 自动对应 EI1600。`z62_extensions/sdk/module_config.h` 的 Exposure index 二级菜单固定 8 行，标签随检测到的原生 ISO 组动态刷新为 `EI 100..400` 或 `EI 800..3200`；根行走值与选中项按相对档位保存。ZRV `ZEI1` 仍写 word 28–33，`base_iso` 按实际组写 100 或 800，EI/偏移/增益与组对应。`tools/zrv_to_dng.py` 现接受 base_iso 100/800 两组并校验 EI/偏移/增益组合。
 
 **本地验证：** 全功能构建 `artifacts/ei-v2/Z62APP.BIN` 41,572 字节，SHA-256 `90f51e46041dbf7714c052fdab620c2d5f18457588f653046b219094876cab52`（仅已知 RWX 链接警告）；最小 RAW 构建 19,204 字节通过。Python `zrv_to_dng.py` 与 `tests/test_zrv10.py` 新增 ISO800/EI1600 元数据校验测试，全部 11 项测试通过，`git diff --check` 通过。**尚未真机验证**，需确认：ISO800 下菜单标签切换、EI1600 相对 EI800 预览变亮 1 档、ISO100 与 ISO800 切换时旧配置迁移和标签刷新、ZRV 头写 `base_iso=800 / EI=1600 / offset_thirds=3 / gain=8192`，以及非 ISO100/800 时 EI 不生效且预览增益恢复。Rust 转换器仍需后续支持 base_iso 800 的 ZEI1 校验。
+
+
+### EI 实时取景常驻指示与非法 ISO 警告（2026-12-15，实验，待真机）
+
+新增 `z62_extensions/plugins/ei_indicator.c`，在 `hist_gui_update()` 调用 `framing_guide_update()` 之后执行 `ei_indicator_update()`，随 `--waveform` 构建编入。仅在 EI 配置非 Off、RAW 视频配置开启且处于视频实时取景（与画幅辅助线相同的 app/菜单/回放/快照/scene/output 条件）时显示；照片模式或菜单/回放页面自动清除。
+
+- 左上角小图标：位于视频画面左上区域 `x=16,y=46`，使用 `0x10524929` 矩形绘制 3×5 点阵字体，缩放 2（字宽约 6、字距 8），前景色 `0x2d7`、深色阴影 `0x2e3`（偏移 1px）。显示当前 EI 数值，格式 `EI 200` / `EI 1600`；数值按当前有效原生 ISO 组（ISO100 或 ISO800）与相对档位计算。若当前相机视频 ISO 不是 100/800，显示最近一次有效原生 ISO 组对应的 EI 数值，并触发警告。
+- 右下角警告：检测到当前 ISO 非 ISO100/ISO800（`z62_ei_base_iso()==0`）时，在视频画面右下区域 `x=696,y=418` 用同样点阵字体缩放 3 绘制黄色 `!`（色号 `0x2db`，阴影 `0x2e3`）。状态切换/关闭时用透明色 `0x2ed` 清除旧图标/警告区域。
+- 刷新沿用 100 ms 节流、`0x106387f5` 忙时跳过、`0x1063acc1(0)` 刷新和 `0x10524627` 呈现；`ei_indicator.c` 的固定清除区域为左上 `(14,44,68,16)` 与右下 `(694,416,14,19)`。若与原生 UI 重叠，可调整坐标或增加避让。
+- `z62_extensions/sdk/exposure_index.h` 增加缓存原生 ISO 组（初始 100，检测到 100/800 时更新）与 `z62_ei_display_value()`，用于非法 ISO 时仍显示当前 EI 档位数值。EI 预览增益/元数据仍只在 ISO100/800 下生效。
+
+**本地验证：** 全功能构建 `artifacts/ei-indicator-v1/Z62APP.BIN` 43,172 字节，SHA-256 `36a2743cb5483488f0d94f0cbcb8058f582e9209c53840a149b1d16c2cb97062`（仅已知 RWX 链接警告）；`--raw12-video --waveform --no-loaded-indicator` 与 `--waveform --no-loaded-indicator` 构建通过，11 项 Python 测试通过，`git diff --check` 通过。Unicorn 2.1.4 控制流测试通过：Off 不绘制；ISO100/EI200 绘制左上图标且无警告；100 ms 节流；ISO800 同档位无警告；切到 ISO400 时先清除旧图标并绘制右下黄色 `!`；关闭后清除两处区域。尚未真机验证图标字形、位置、颜色、刷新闪烁以及与画幅辅助线/原生 UI 的叠加影响。

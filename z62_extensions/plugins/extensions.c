@@ -78,6 +78,9 @@ static void portrait_popup_export_step(void);
 #endif
 #if Z62_WITH_WAVEFORM
 #include "framing_guide.c"
+#if Z62_RAW12_VIDEO
+#include "ei_indicator.c"
+#endif
 #include "waveform_monitor.c"
 #endif
 

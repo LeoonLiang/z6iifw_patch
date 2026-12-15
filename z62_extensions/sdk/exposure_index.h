@@ -36,11 +36,13 @@ static inline z62_u32 z62_ei_set_step(z62_u32 step)
     return z62_user_config_set(Z62_EI_CONFIG_KEY,step)==Z62_USER_CONFIG_OK ? 0u : 1u;
 }
 
+static z62_u32 z62_ei_cached_base=100u;
+
 static inline z62_u32 z62_ei_base_iso(void)
 {
     z62_u32 code=*(volatile z62_u32 *)Z62_EI_MOVIE_ISO_WORD;
-    if(code==Z62_EI_MOVIE_ISO_100) return 100u;
-    if(code==Z62_EI_MOVIE_ISO_800) return 800u;
+    if(code==Z62_EI_MOVIE_ISO_100) { z62_ei_cached_base=100u; return 100u; }
+    if(code==Z62_EI_MOVIE_ISO_800) { z62_ei_cached_base=800u; return 800u; }
     return 0u;
 }
 
@@ -60,6 +62,14 @@ static inline z62_u32 z62_ei_active_step(void)
     if(!z62_user_config_get(Z62_RAW12_CONFIG_KEY,1u)) return 0u;
     if(*(volatile z62_u32 *)Z62_EI_SHOOTING_MODE!=1u) return 0u;
     return step;
+}
+
+static inline z62_u32 z62_ei_display_value(void)
+{
+    z62_u32 step=z62_ei_raw_step();
+    if(!step) return 0u;
+    z62_ei_base_iso();
+    return z62_ei_value_for_base(z62_ei_cached_base,step-1u);
 }
 
 static inline z62_u32 z62_ei_active(void)
