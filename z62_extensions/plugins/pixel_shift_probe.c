@@ -412,6 +412,7 @@ static void psp_worker(void *ignored)
     } else {
         psp_report.write_result = 1u;
     }
+    for (;;) psp_sleep(1000);
 }
 
 static z62_u32 psp_install(void)
