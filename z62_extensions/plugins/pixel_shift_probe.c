@@ -572,8 +572,12 @@ static void psp_worker(void *ignored)
     psp_sleep(300);
     psp_fill_sample(0, 1, 0);
     psp_report.sequence_data[24] = psp_report.samples[0].vr_status;
+    static const unsigned char center_payload[10] = {0, 0, 0, 0, 0, 16, 16, 0, 0, 2};
     unsigned char center_telemetry[PSP_VR_TELEMETRY_BYTES];
-    psp_copy_bytes(center_telemetry, psp_report.samples[0].telemetry, sizeof(center_telemetry));
+    psp_report.sequence_data[31] = psp_send_position(center_payload);
+    psp_report.sequence_data[32] = psp_wait_position(0, 0, 0, center_telemetry) ? 1u : 0u;
+    if (!psp_report.sequence_data[32])
+        psp_copy_bytes(center_telemetry, psp_report.samples[0].telemetry, sizeof(center_telemetry));
     static const int corner_x[4] = {0, 21, 21, 0};
     static const int corner_y[4] = {0, 0, 18, 18};
     for (z62_u32 shot = 0; shot < 4u; ++shot) {
@@ -581,7 +585,7 @@ static void psp_worker(void *ignored)
         psp_make_payload(payload, corner_x[shot], corner_y[shot]);
         psp_report.sequence_data[8u + shot] = psp_send_position(payload);
         unsigned char hold[PSP_VR_TELEMETRY_BYTES];
-        int settled = psp_wait_position(shot ? center_telemetry : 0,
+        int settled = psp_wait_position(center_telemetry,
                                         -4 * corner_x[shot], -4 * corner_y[shot], hold);
         psp_report.sequence_data[12u + shot] = settled ? 1u : 0u;
         psp_fill_sample(1u + shot, 1, 0);
@@ -594,8 +598,22 @@ static void psp_worker(void *ignored)
         psp_report.sequence_data[4u + shot] =
             __atomic_load_n(&psp_release_callbacks, __ATOMIC_ACQUIRE);
         psp_report.sequence_data[16u + shot] = psp_release_event;
+        unsigned char post[PSP_VR_TELEMETRY_BYTES];
+        z62_u32 post_status = 0x100u;
+        for (z62_u32 attempt = 0; attempt < 10u; ++attempt) {
+            post_status = psp_read_position(post);
+            if (!post_status) break;
+            psp_sleep(100);
+        }
+        psp_report.sequence_data[53u + shot] = post_status;
+        if (!post_status) {
+            psp_report.sequence_data[33u + shot] = post[0x22];
+            psp_report.sequence_data[37u + shot] = post[0] | ((z62_u32)post[1] << 8);
+            psp_report.sequence_data[41u + shot] = post[0x24] | ((z62_u32)post[0x25] << 8);
+            psp_report.sequence_data[45u + shot] = post[2] | ((z62_u32)post[3] << 8);
+            psp_report.sequence_data[49u + shot] = post[0x26] | ((z62_u32)post[0x27] << 8);
+        }
     }
-    static const unsigned char center_payload[10] = {0, 0, 0, 0, 0, 16, 16, 0, 0, 2};
     psp_report.sequence_data[25] = psp_send_position(center_payload);
     psp_sleep(500);
     psp_fill_sample(5, 1, 0);

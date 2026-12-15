@@ -22,6 +22,7 @@
 | `tools/qemu_module_image.py` | 本项目（提交 `da0ce94`） | 将 `Z62APP.BIN` 重定位为 qemu-expeed 可加载的 RAM 镜像 |
 | `tools/build_loader_firmware.py` | 本项目（提交 `026bdad`） | 用固定内置 host 和容器参数生成加载器升级包，不需要 K8 |
 | `tools/hmp_send.py` | 本项目 | 通过 TCP 向 QEMU HMP 发送按键或监视器命令 |
+| `tools/measure_pixel_shift.py` | 本项目 | 读取 14-bit packed NEF，按 2×2 Bayer 单元平均、高通去除照明后用亚像素仿射配准测量帧间位移/旋转（需 NumPy） |
 | `decrypt_firmware.py`、`repack_firmware.py` | 本项目早期固件脚本（提交 `2f66d30`，需要 NumPy） | 旧式固件容器解密校验、重打包与重新签名 |
 | `../nikon-fw-key-tool/other_researches/qemu-expeed` | 第三方 `abaeyens/qemu-expeed`（GPL-2.0-or-later；本地有 macOS 构建适配和未提交修改） | 运行 Z6II C1.70 主、副固件的 QEMU 模拟器 |
 | `../nikon-fw-key-tool/other_researches/z7ii-extensions` | 第三方 `JKWTCN/z7ii-extensions`（MIT） | Z7II 双端/波形图/竖屏等实现参考；**Z7II 地址不能直接用于 Z6II** |

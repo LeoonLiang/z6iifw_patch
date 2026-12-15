@@ -149,7 +149,7 @@ python3 z62_extensions/tools/build.py --pixel-shift-capture-probe \
   --output artifacts/pixel-shift-probe-capture/Z62APP.BIN --force
 ```
 
-四张序列探针会按 Z7II 4-shot 网格位置 `(0,0)(21,0)(21,18)(0,18)` 依次 D7 移动、等待 `VR_HOLD` 目标稳定、各调用一次原厂释放拍照，随后回中、D2 恢复 `VR_NORMAL`、恢复原始属性并写报告。报告包含 `sequence_data[64]`（`move_status[8]` 之后），解析脚本会打印每张的释放/回调/移动/稳定状态及中心/D2/属性结果；会拍四张 NEF，尚未真机验证：
+四张序列探针会先发送 D7 回中并等待真正的中心 `VR_HOLD` 作为原点，再按 Z7II 4-shot 网格位置 `(0,0)(21,0)(21,18)(0,18)` 依次 D7 移动、等待目标稳定、各调用一次原厂释放拍照，随后回中、D2 恢复 `VR_NORMAL`、恢复原始属性并写报告。报告包含 `sequence_data[64]`（`move_status[8]` 之后），解析脚本会打印每张的释放/回调/移动/稳定状态及中心/D2/属性结果，并显示 `[31]` 组前回中命令、`[32]` 组前中心 settle、`[33..56]` 四张拍摄后的 F040 report/target/measured/读状态；会拍四张 NEF。拍照后用 `tools/measure_pixel_shift.py` 配准 NEF 检查实际位移，尚未真机验证：
 
 ```sh
 python3 z62_extensions/tools/build.py --pixel-shift-sequence-probe \

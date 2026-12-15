@@ -113,6 +113,17 @@ def print_report(report):
         print("sequence_extra baseline_read=%#x center_cmd=%#x d2_restore=%#x "
               "post_d2_read=%#x post_d2_report=%#x settings_set=%#x settings_restore=%#x" %
               tuple(seq[24:31]))
+        if any(seq[31:57]):
+            print("sequence_center_cmd cmd=%#x settle=%#x" % (seq[31], seq[32]))
+            for shot in range(4):
+                post_status = seq[53 + shot]
+                post_report = seq[33 + shot]
+                target_x = signed16(seq[37 + shot] & 0xffff)
+                measured_x = signed16(seq[41 + shot] & 0xffff)
+                target_y = signed16(seq[45 + shot] & 0xffff)
+                measured_y = signed16(seq[49 + shot] & 0xffff)
+                print(f"sequence_post_capture[{shot}] status={post_status:#x} report={post_report:#x} "
+                      f"target=({target_x}, {target_y}) measured=({measured_x}, {measured_y})")
     previous = None
     for sample in report["samples"]:
         props = tuple(tuple(pair) for pair in sample["property_values"])
