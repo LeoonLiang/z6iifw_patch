@@ -217,12 +217,12 @@ static int psp_vr_submit_read(const struct psp_vr_request *message)
 static z62_u32 psp_vr_exchange(const struct psp_vr_request *message)
 {
     if (!psp_vr_submit_read(message)) return 0x100u;
-    z62_u32 start = psp_tick(), status;
-    do {
+    z62_u32 status = 0x102u;
+    for (z62_u32 attempt = 0; attempt < 200u; ++attempt) {
         status = __atomic_load_n(&psp_reply, __ATOMIC_ACQUIRE);
         if (status != 0x102u) break;
         psp_sleep(10);
-    } while (psp_tick() - start < 5000u);
+    }
     return status;
 }
 
