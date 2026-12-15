@@ -271,7 +271,7 @@ def main():
             'writes_menu_memory': False, 'calls_page_navigation': False,
         }
     if standalone_probe:
-        description = ('move probe: D7 small move, F040 readback, center'
+        description = ('move/prep probe: D7 small move, F040 readback, center, D2 restore, property set/restore'
                        if args.pixel_shift_move_probe else
                        'safe mode: no BodyVR requests/writes' if args.pixel_shift_probe_safe
                        else 'read-only property and BodyVR F040 telemetry probe')

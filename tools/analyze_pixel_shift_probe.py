@@ -39,7 +39,7 @@ def parse(data):
     if magic != MAGIC or version != VERSION:
         raise ValueError(f"unexpected magic/version: {magic:#x}/{version}")
     base_size = HEADER + sample_count * SAMPLE
-    if size != len(data) or len(data) < base_size or len(data) > base_size + 16:
+    if size != len(data) or len(data) < base_size or len(data) > base_size + 32:
         raise ValueError(f"size mismatch: header={size} base={base_size} file={len(data)}")
     choices = list(struct.unpack_from("<4I", data, 40))
     write_result, close_result, volume, file_index = struct.unpack_from("<4I", data, 56)
@@ -47,7 +47,13 @@ def parse(data):
     addresses = list(struct.unpack_from("<12I", data, 124))
     reserved = list(struct.unpack_from("<4I", data, 172))
     has_move_status = len(data) >= base_size + 16
-    move_status = list(struct.unpack_from("<4I", data, base_size)) if has_move_status else [0, 0, 0, 0]
+    if len(data) >= base_size + 32:
+        has_move_status = True
+        move_status = list(struct.unpack_from("<8I", data, base_size))
+    elif has_move_status:
+        move_status = list(struct.unpack_from("<4I", data, base_size)) + [0, 0, 0, 0]
+    else:
+        move_status = [0] * 8
     samples = []
     for index in range(sample_count):
         offset = HEADER + index * SAMPLE
@@ -93,7 +99,9 @@ def print_report(report):
           tuple(report["reserved"]))
     if report["has_move_status"]:
         move = report["move_status"]
-        print("move_status baseline_read=%#x move_cmd=%#x post_move_read=%#x center_cmd=%#x" % tuple(move))
+        print("move_status baseline_read=%#x move_cmd=%#x post_move_read=%#x center_cmd=%#x "
+              "d2_restore=%#x post_restore_read=%#x post_restore_report=%#x settings_bits=%#x" %
+              tuple(move))
     previous = None
     for sample in report["samples"]:
         props = tuple(tuple(pair) for pair in sample["property_values"])

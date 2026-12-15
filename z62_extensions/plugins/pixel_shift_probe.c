@@ -85,7 +85,7 @@ struct psp_report {
     z62_u32 addresses[12];
     z62_u32 reserved[4];
     struct psp_sample samples[PSP_SAMPLES];
-    z62_u32 move_status[4];
+    z62_u32 move_status[8];
 };
 
 static const z62_u32 psp_property_ids[PSP_PROPERTIES] = {
@@ -110,6 +110,8 @@ static struct psp_report psp_report;
 static unsigned char psp_response[PSP_VR_TELEMETRY_BYTES];
 static volatile z62_u32 psp_reply;
 static z62_u32 psp_saved_state28, psp_saved_command78, psp_saved_write_context8;
+static unsigned char psp_d2_selection[2], psp_d2_flags;
+static int psp_d2_valid;
 
 static void psp_copy_bytes(void *destination, const void *source, z62_u32 bytes)
 {
@@ -303,6 +305,32 @@ static __attribute__((unused)) void psp_restore_vr_context(void)
     __atomic_thread_fence(__ATOMIC_SEQ_CST);
 }
 
+static __attribute__((unused)) void psp_snapshot_d2(void)
+{
+    psp_d2_valid = 0;
+    if (PSP_WORD(PSP_VR_D2_CACHE) != 1) return;
+    psp_d2_selection[0] = PSP_BYTE(PSP_VR_D2_CACHE + 4u);
+    psp_d2_selection[1] = PSP_BYTE(PSP_VR_D2_CACHE + 5u);
+    psp_d2_flags = PSP_BYTE(PSP_VR_D2_CACHE + 0x0cu);
+    psp_d2_valid = psp_d2_selection[0] >= 1 && psp_d2_selection[0] <= 3;
+}
+
+static __attribute__((unused)) z62_u32 psp_restore_d2(void)
+{
+    if (!psp_d2_valid) return 0xffffffffu;
+    PSP_CALL(0x103ba0ffu, void, z62_u32, z62_u32)(0x0au, 0x80u);
+    return PSP_CALL(0x10395da9u, z62_u32, const unsigned char *, z62_u32, void *)(
+        psp_d2_selection, psp_d2_flags, 0);
+}
+
+static z62_u32 psp_property(z62_u32 id, int alternate);
+
+static __attribute__((unused)) int psp_set_property(z62_u32 id, z62_u32 value)
+{
+    z62_u32 result = PSP_CALL(0x10637533u, z62_u32, z62_u32, z62_u32)(id, value);
+    return result == 0 && psp_property(id, 0) == value;
+}
+
 static z62_u32 psp_property(z62_u32 id, int alternate)
 {
     if (alternate)
@@ -439,6 +467,7 @@ static void psp_worker(void *ignored)
 #endif
 
 #if Z62_PIXEL_SHIFT_PROBE_MOVE
+    psp_snapshot_d2();
     psp_fill_sample(0, 1, 0);
     psp_report.move_status[0] = psp_report.samples[0].vr_status;
     unsigned char move_payload[10] = {0, 0, 0, 0, 0, 16, 16, 0, 0, 2};
@@ -456,10 +485,35 @@ static void psp_worker(void *ignored)
     psp_report.move_status[3] = psp_send_position(center_payload);
     psp_sleep(500);
     psp_fill_sample(3, 1, 0);
-    for (z62_u32 sample = 4; sample < PSP_SAMPLES; ++sample) {
-        psp_sleep(1000);
-        psp_fill_sample(sample, 1, 0);
-    }
+    psp_report.move_status[4] = psp_restore_d2();
+    psp_sleep(300);
+    psp_fill_sample(4, 1, 0);
+    psp_report.move_status[5] = psp_report.samples[4].vr_status;
+    psp_report.move_status[6] = psp_report.samples[4].telemetry[0x22];
+    psp_sleep(1000);
+    psp_fill_sample(5, 1, 0);
+    psp_sleep(1000);
+    psp_fill_sample(6, 1, 0);
+
+    z62_u32 original_depth = psp_property(0x0507u, 0);
+    z62_u32 original_compression = psp_property(0x0506u, 0);
+    z62_u32 original_silent = psp_property(0x057au, 0);
+    int depth_ok = psp_set_property(0x0507u, 1);
+    int compression_ok = psp_set_property(0x0506u, 0);
+    int silent_ok = psp_set_property(0x057au, 1);
+    psp_report.move_status[7] = (depth_ok ? 1u : 0u) | (compression_ok ? 2u : 0u) |
+                                (silent_ok ? 4u : 0u);
+    psp_sleep(300);
+    psp_fill_sample(7, 1, 0);
+    int depth_restored = psp_set_property(0x0507u, original_depth);
+    int compression_restored = psp_set_property(0x0506u, original_compression);
+    int silent_restored = psp_set_property(0x057au, original_silent);
+    if (depth_restored && compression_restored && silent_restored)
+        psp_report.move_status[7] |= 8u;
+    psp_sleep(300);
+    psp_fill_sample(8, 1, 0);
+    psp_sleep(1000);
+    psp_fill_sample(9, 1, 0);
 #else
     for (z62_u32 sample = 0; sample < PSP_SAMPLES; ++sample) {
         if (sample) psp_sleep(PSP_INTERVAL_MS);
@@ -509,5 +563,5 @@ z62_u32 z62_main(const struct z62_api *api)
 }
 
 _Static_assert(sizeof(struct psp_sample) == 280u, "sample layout");
-_Static_assert(sizeof(struct psp_report) == 188u + PSP_SAMPLES * 280u + 16u, "report layout");
+_Static_assert(sizeof(struct psp_report) == 188u + PSP_SAMPLES * 280u + 32u, "report layout");
 _Static_assert(sizeof(struct psp_sample) % 4u == 0u, "sample alignment");

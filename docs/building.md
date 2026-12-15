@@ -89,7 +89,7 @@ llvm-nm --version
 | `--focus-probe` | 对焦属性和原生绘制诊断，生成 `FOCUSPROP.BIN` | 自动启用 `--portrait` |
 | `--pixel-shift-probe` | 独立只读 BodyVR/拍照属性探针，采样 10 次并写 `PSPxxx.BIN` | 独立构建，不能与其它功能组合；不发移动命令、不拍 NEF |
 | `--pixel-shift-probe-safe` | 同上的排障版：不发送 BodyVR F040、不写 VR 内存 | 独立构建，与 `--pixel-shift-probe`/`--pixel-shift-move-probe` 互斥 |
-| `--pixel-shift-move-probe` | D7 小步移动探针：基线 F040、移动 x=5/y=5、回读、回中、恢复上下文 | 独立构建，互斥；会短暂移动机身防抖机构，尚未真机验证 |
+| `--pixel-shift-move-probe` | 移动/准备探针：基线 F040、D7 移动、回中、D2 恢复正常 VR、设置并恢复 14-bit 未压缩/静音属性、上下文恢复 | 独立构建，互斥；会短暂移动机身防抖机构并临时修改属性，尚未真机验证 |
 | `--no-loaded-indicator` | 关闭非竖屏配置服务中的 `hacked by imjiong` 设定菜单行 | 默认开启 |
 | `--no-module-config` | 关闭非竖屏配置服务菜单行/初始化；SDK 配置读写 API 仍可由其他功能使用 | 默认开启 |
 | `--output PATH` | 指定模块输出路径 | 默认 `artifacts/Z62APP.BIN` |
@@ -133,7 +133,7 @@ python3 z62_extensions/tools/build.py --pixel-shift-probe-safe \
   --output artifacts/pixel-shift-probe-safe/Z62APP.BIN --force
 ```
 
-D7 小步移动探针会先读取 F040 基线，发送 x=5、y=5 的 F1F1/D7 命令，回读 F040，再发送回中命令并恢复 VR 上下文；报告新增 `move_status[4]`（基线读状态、移动命令状态、移动后读状态、回中命令状态）。该模式会短暂移动传感器，尚未真机验证：
+D7 移动/准备探针会先读取 F040 基线，发送 x=5、y=5 的 F1F1/D7 命令，回读 F040，再发送回中命令，调用 D2 恢复链路把 VR 状态恢复为 `VR_NORMAL`，随后临时设置 14-bit、未压缩、静音并读取验证，最后恢复原始属性与 VR 上下文；报告新增 `move_status[8]`（包含基线读状态、移动命令状态、移动后读状态、回中命令状态、D2 restore 返回值、恢复后读状态/report 和属性设置/恢复位掩码）。该模式会短暂移动传感器并临时修改属性，尚未真机验证：
 
 ```sh
 python3 z62_extensions/tools/build.py --pixel-shift-move-probe \
