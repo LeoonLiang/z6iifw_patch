@@ -376,10 +376,21 @@ static z62_u32 pxn_card_previous(struct pxn_cursor *cursor)
     return 0;
 }
 
+static z62_u32 pxn_next_nef(struct pxn_cursor *cursor)
+{
+    char path[96];
+    for (unsigned i = 0; i < 256u; ++i) {
+        z62_u32 id = pxn_card_previous(cursor);
+        if (!id) return 0;
+        if (pxn_nef_path(id, path)) return id;
+    }
+    return 0;
+}
+
 static z62_u32 pxn_card_newest(z62_u32 card)
 {
     struct pxn_cursor cursor = {card, 1000u, 0};
-    return pxn_card_previous(&cursor);
+    return pxn_next_nef(&cursor);
 }
 
 static int pxn_collect_new(z62_u32 card, z62_u32 baseline, z62_u32 ids[4])
@@ -388,7 +399,7 @@ static int pxn_collect_new(z62_u32 card, z62_u32 baseline, z62_u32 ids[4])
     unsigned count = 0;
     int reached = 0;
     for (unsigned i = 0; i < 32u; ++i) {
-        z62_u32 id = pxn_card_previous(&cursor);
+        z62_u32 id = pxn_next_nef(&cursor);
         if (!id) break;
         if (baseline && id == baseline) {
             reached = 1;
