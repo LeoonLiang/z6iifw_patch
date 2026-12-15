@@ -40,35 +40,34 @@
 
 #define EI_IND_TEXT_X 16u
 #define EI_IND_TEXT_Y 46u
-#define EI_IND_TEXT_SCALE 2u
+#define EI_IND_TEXT_SCALE 3u
 #define EI_IND_TEXT_BOX_X 14u
 #define EI_IND_TEXT_BOX_Y 44u
-#define EI_IND_TEXT_BOX_W 68u
-#define EI_IND_TEXT_BOX_H 16u
+#define EI_IND_TEXT_BOX_W 148u
+#define EI_IND_TEXT_BOX_H 28u
+#define EI_IND_BADGE_SIZE 20u
+#define EI_IND_BADGE_INNER 18u
 
-#define EI_IND_WARN_X 696u
-#define EI_IND_WARN_Y 418u
-#define EI_IND_WARN_SCALE 3u
-#define EI_IND_WARN_BOX_X 694u
-#define EI_IND_WARN_BOX_Y 416u
-#define EI_IND_WARN_BOX_W 14u
-#define EI_IND_WARN_BOX_H 19u
-
-static const unsigned char ei_ind_digits[10][5]={
-    {7,5,5,5,7},{2,6,2,2,7},{7,4,7,1,7},{7,4,7,4,7},{5,5,7,4,4},
-    {7,1,7,4,7},{7,1,7,5,7},{7,4,2,2,2},{7,5,7,5,7},{7,5,7,4,7}
+static const unsigned char ei_ind_digits[10][7]={
+    {14,17,17,17,17,17,14},{4,12,4,4,4,4,14},{14,17,16,2,4,8,31},
+    {15,16,16,14,16,16,15},{2,6,10,18,31,2,2},{31,1,1,15,16,16,15},
+    {14,1,1,15,17,17,14},{31,16,2,4,8,8,8},{14,17,17,14,17,17,14},
+    {14,17,17,15,1,1,14}
 };
-static const unsigned char ei_ind_e[5]={7,1,3,1,7};
-static const unsigned char ei_ind_i[5]={7,2,2,2,7};
-static const unsigned char ei_ind_bang[5]={2,2,2,0,2};
-static const unsigned char ei_ind_blank[5]={0,0,0,0,0};
+static const unsigned char ei_ind_e[7]={31,1,1,15,1,1,31};
+static const unsigned char ei_ind_i[7]={31,4,4,4,4,4,31};
+static const unsigned char ei_ind_blank[7]={0,0,0,0,0,0,0};
+
+static const unsigned char ei_ind_circle20_left[20]={7,5,3,2,2,1,1,0,0,0,0,0,0,1,1,2,2,3,5,7};
+static const unsigned char ei_ind_circle20_width[20]={6,10,14,16,16,18,18,20,20,20,20,20,20,18,18,16,16,14,10,6};
+static const unsigned char ei_ind_circle18_left[18]={6,4,3,2,1,1,0,0,0,0,0,0,1,1,2,3,4,6};
+static const unsigned char ei_ind_circle18_width[18]={6,10,12,14,16,16,18,18,18,18,18,18,16,16,14,12,10,6};
 
 static const unsigned char *ei_ind_glyph(char c)
 {
     if(c>='0' && c<='9') return ei_ind_digits[c-'0'];
     if(c=='E') return ei_ind_e;
     if(c=='I') return ei_ind_i;
-    if(c=='!') return ei_ind_bang;
     return ei_ind_blank;
 }
 
@@ -78,17 +77,24 @@ static void ei_ind_tile(unsigned x,unsigned y,unsigned w,unsigned h,z62_u32 ink)
     CALL(EI_IND_TILE,void,const unsigned short *,z62_u32)(rect,ink);
 }
 
+static unsigned ei_ind_text_width(const char *text,unsigned scale)
+{
+    unsigned count=0;
+    while(text[count]) ++count;
+    return count ? (count*6u-1u)*scale : 0u;
+}
+
 static void ei_ind_text_pass(unsigned x,unsigned y,const char *text,unsigned scale,z62_u32 ink)
 {
     for(unsigned i=0;text[i];++i) {
         const unsigned char *glyph=ei_ind_glyph(text[i]);
-        unsigned origin=x+i*4u*scale;
-        for(unsigned row=0;row<5u;++row) {
+        unsigned origin=x+i*6u*scale;
+        for(unsigned row=0;row<7u;++row) {
             unsigned bits=glyph[row];
-            for(unsigned col=0;col<3u;++col) {
+            for(unsigned col=0;col<5u;++col) {
                 if(!(bits&(1u<<col))) continue;
                 unsigned run=1u;
-                while(col+run<3u && (bits&(1u<<(col+run)))) ++run;
+                while(col+run<5u && (bits&(1u<<(col+run)))) ++run;
                 ei_ind_tile(origin+col*scale,y+row*scale,run*scale,scale,ink);
                 col+=run-1u;
             }
@@ -105,6 +111,23 @@ static void ei_ind_text(unsigned x,unsigned y,const char *text,unsigned scale,z6
 static void ei_ind_clear_box(unsigned x,unsigned y,unsigned w,unsigned h)
 {
     ei_ind_tile(x,y,w,h,EI_IND_CLEAR);
+}
+
+static void ei_ind_disk(unsigned x,unsigned y,const unsigned char *left,
+                        const unsigned char *width,unsigned rows,z62_u32 ink)
+{
+    for(unsigned row=0;row<rows;++row) {
+        if(!width[row]) continue;
+        ei_ind_tile(x+left[row],y+row,width[row],1,ink);
+    }
+}
+
+static void ei_ind_badge(unsigned x,unsigned y)
+{
+    ei_ind_disk(x,y,ei_ind_circle20_left,ei_ind_circle20_width,EI_IND_BADGE_SIZE,EI_IND_SHADOW);
+    ei_ind_disk(x+1u,y+1u,ei_ind_circle18_left,ei_ind_circle18_width,EI_IND_BADGE_INNER,EI_IND_WARN);
+    ei_ind_tile(x+1u+8u,y+1u+4u,2u,7u,EI_IND_SHADOW);
+    ei_ind_tile(x+1u+8u,y+1u+12u,2u,2u,EI_IND_SHADOW);
 }
 
 static void ei_ind_format(char *out,unsigned capacity,z62_u32 value)
@@ -159,8 +182,6 @@ void ei_indicator_update(void)
         if(!ei_ind_drawn) return;
         if(CALL(EI_IND_PENDING,z62_u32,void)()) return;
         ei_ind_clear_box(EI_IND_TEXT_BOX_X,EI_IND_TEXT_BOX_Y,EI_IND_TEXT_BOX_W,EI_IND_TEXT_BOX_H);
-        if(ei_ind_drawn_warn)
-            ei_ind_clear_box(EI_IND_WARN_BOX_X,EI_IND_WARN_BOX_Y,EI_IND_WARN_BOX_W,EI_IND_WARN_BOX_H);
         CALL(EI_IND_FLUSH,void,z62_u32)(0);
         CALL(EI_IND_PRESENT,void,void)();
         ei_ind_drawn=0;
@@ -178,13 +199,17 @@ void ei_indicator_update(void)
     if(changed || !ei_ind_drawn) {
         if(ei_ind_drawn)
             ei_ind_clear_box(EI_IND_TEXT_BOX_X,EI_IND_TEXT_BOX_Y,EI_IND_TEXT_BOX_W,EI_IND_TEXT_BOX_H);
-        if(warn || (ei_ind_drawn && ei_ind_drawn_warn))
-            ei_ind_clear_box(EI_IND_WARN_BOX_X,EI_IND_WARN_BOX_Y,EI_IND_WARN_BOX_W,EI_IND_WARN_BOX_H);
     }
     char text[8];
     ei_ind_format(text,sizeof(text),value);
+    unsigned text_width=ei_ind_text_width(text,EI_IND_TEXT_SCALE);
+    unsigned text_height=7u*EI_IND_TEXT_SCALE;
     ei_ind_text(EI_IND_TEXT_X,EI_IND_TEXT_Y,text,EI_IND_TEXT_SCALE,EI_IND_INK);
-    if(warn) ei_ind_text(EI_IND_WARN_X,EI_IND_WARN_Y,"!",EI_IND_WARN_SCALE,EI_IND_WARN);
+    if(warn) {
+        unsigned badge_x=EI_IND_TEXT_X+text_width-2u;
+        unsigned badge_y=EI_IND_TEXT_Y+text_height-EI_IND_BADGE_SIZE;
+        ei_ind_badge(badge_x,badge_y);
+    }
     CALL(EI_IND_FLUSH,void,z62_u32)(0);
     CALL(EI_IND_PRESENT,void,void)();
     ei_ind_drawn=1;
