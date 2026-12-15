@@ -1700,3 +1700,26 @@ python3 z62_extensions/tools/build_package.py \
 - 合成含 `ZEI1`（base_iso=100、EI=400、offset=6、gain=16384）的 ZRV：`zrv-converter --probe` 顶层与 `stream` 的 `exposure_index` 均为 `{ei:400, base_iso:100, offset_thirds:6, exposure_offset_ev:2.0, preview_gain_q12:16384}`，stderr 输出 `曝光指数: EI 400（基础 ISO 100，RAW 欠曝 +2.00 EV，预览增益 4.000×）`；转换 1 帧的 DNG 实测 tag 50730 为 `type=10 count=1 值=6/3`。真实相机卡当时未挂载，未对真机 EI400 文件重复执行 CLI 验证；此前 Python 转换器已核验真机样片元数据一致。
 
 工作区说明：修改前 `zrv_converter` 已存在用户的 probe/丢帧分析未提交改动（`src/probe.rs`、`tests/probe.rs`、CLI/GUI/README 的 probe 部分）；本次 EI 改动与这些内容位于同一批文件，提交时一并纳入，未回退或覆盖原 probe 功能。
+
+
+### 副核 NEON/SIMD 可行性评估（2026-12-15，静态评估，未真机验证）
+
+**结论：** 副核模块可在编译层面启用 NEON（需显式改浮点 ABI/FPU 参数），但当前构建没有启用；运行时是否能执行、是否影响原厂 T-Kernel 任务上下文，必须先用副核探针在 QEMU 和真机确认。可以作为卷积/点积/像素运算加速的候选，但不是“改个开关就自动变快”。
+
+**已验证证据：**
+
+- 当前 `z62_extensions/tools/module.py`（副端 `--slave` 使用 `cortex-a7`）和 `build_slave.py` 均用 `-mfloat-abi=soft`，未指定 `-mfpu`。用 clang 23 实测：在该参数下包含 `<arm_neon.h>` 的代码直接报错 `NEON intrinsics not available with the soft-float ABI. Please use -mfloat-abi=softfp or -mfloat-abi=hard`。
+- 同一测试改为 `--target=arm-none-eabi -mcpu=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=softfp -mthumb -O2 -ffreestanding` 后编译成功，`llvm-objdump` 确认生成 `vld1.8`、`vqadd.u8`、`vst1.8`。`softfp` 可保留现有整数/指针接口的软浮点 ABI，避免直接改 `hard` 带来的调用约定风险。`module.py` 的当前文件/内存上限（1 MiB/4 MiB；loader 允许到 4 MiB/12 MiB）仍需遵守。
+- QEMU 模型 `qemu-expeed` 的 `expeed6.c` 描述两颗 Cortex-A7 核，`z6ii.c` 默认 `cortex-a7`，`target/arm/tcg/cpu32.c` 的 `cortex_a7_initfn()` 设置 `ARM_FEATURE_NEON`。但 `z6ii-fw-lab` 文档明确指出 A7 核型是模拟器实验选择，其本地模型选用 A15 且有 `udiv` 指令证据；实际 Z6II 核型尚未由本项目独立确认。无论 A7/A9/A15，ARMv7-A 硬件通常带 NEON，仍需真机验证。
+- 仓库已有 `z62_extensions/plugins/neon_probe.c`（提交 `fef2dd9`）：读取 CPSR/MIDR/CPACR，尝试清除 ASEDIS、设置 CPACR cp10/cp11 `0xF<<20`，再读取/设置 FPEXC.EN（bit30），执行 `vmov.i16 q0,#3; vadd.i16 q0,q0,q0` 检查结果 `0x00060006`，最后恢复 CPACR/FPEXC，并写 `NEONTEST.BIN`。但它是按主端 `z62.h` ABI 写的，未接入 `build.py`，项目内没有留存真机结果；副核没有文件系统，需要改成通过 peer 共享内存/主端模块回传结果。
+- 按当前字节模式扫描副端 `eg1850_sla_01700.raw`，未找到可靠的 `vmrs/vmsr fpexc` 序列；CPACR 候选 `0x100356ae/0x100356d6` 周围线性反汇编混有疑似数据/错位指令，不能据此断言原厂已开启或未开启 NEON。原厂代码是否保存/恢复 VFP/NEON 上下文没有证据。
+- 当前 `-mcpu=cortex-a7 -mfloat-abi=soft` 已提供整数 DSP 指令（如 `smlad`）；Z7II 的鸟类 AF `bird_dot4.h` 就是用 `smlad` 做双 16-bit MAC，不依赖 CPACR/FPEXC，风险低于 NEON。
+
+**主要风险与条件：**
+
+1. 执行 NEON 前该核必须处于允许状态：CPACR 的 cp10/cp11 允许（`0xF<<20`，ASEDIS 清零）且 FPEXC.EN=1。若模块任务运行在特权模式可在模块内设置；若为用户模式则无法写 CPACR，需要改 `slave_startup.c`/副核 host 在创建任务前开启。
+2. 原厂 T-Kernel 是否在任务切换时保存 D/Q 寄存器和 FPSCR 未知。最安全的做法是只在单一副核任务中使用 NEON，并在模块内部保存/恢复自己使用的 Q/D 寄存器与 FPSCR；启用状态不要长期污染其他任务，切换回普通任务前恢复 CPACR/FPEXC，或至少验证原厂任务不使用 FP/NEON 且不会清除状态。
+3. 需要确认副核中断/调度和双核（若启用）不会覆盖向量寄存器；真机测试要检查相机稳定性、录像/对焦是否受影响。
+4. 性能收益需实测：NEON 适合 8/16-bit 像素、卷积、点积等规则热点；若代码内存带宽受限或模型规模小，收益可能只有数倍而非数量级。HEIC/HEVC 软件编码仍是另一量级问题，NEON 不足以使其变得实用。
+
+**下一步建议：** 先做最小副核 NEON 探针（结果经 peer 写回主端），在 QEMU 与真机获取 CPSR/MIDR/CPACR/FPEXC/向量运算结果；通过后再给副端构建加可选 `--neon`（`-mfpu=neon-vfpv4 -mfloat-abi=softfp`），对热点卷积/点积做 NEON 对照基准，并保留 `smlad` 作为低风险基线。
