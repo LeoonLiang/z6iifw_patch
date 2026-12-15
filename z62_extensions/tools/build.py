@@ -45,6 +45,8 @@ def main():
                         help='photo and movie LCD histogram/waveform menu toggle and video framing guide (1:1, 4:3, 2:1, 2.35:1, 3:1)')
     parser.add_argument('--raw12-video', action='store_true',
                         help='continuous RAW video: async NEF encode to ZRV v13 with audio and four-slot preview capture')
+    parser.add_argument('--pixel-shift', action='store_true',
+                        help='four-shot pixel-shift capture menu using BodyVR D7 shifts (Z6II)')
     parser.add_argument('--raw12-video-write-chunk', type=int, choices=(1048576, 2097152), default=2097152,
                         help='maximum bytes per RAW-video file write call (default: 2097152)')
     parser.add_argument('--raw12-video-mxic-test', action='store_true',
@@ -101,7 +103,7 @@ def main():
     if args.portrait_popup_diag and not (args.raw12_video and args.portrait_live_invalidate_probe_hook):
         parser.error('--portrait-popup-diag requires RAW video and the live invalidation probe')
 
-    if not (args.portrait or args.evf or args.movie or args.video_rotation or args.waveform or args.nef_dump or args.write_bench or args.focus_probe or args.pixel_shift_probe or args.pixel_shift_probe_safe or args.pixel_shift_move_probe or args.pixel_shift_capture_probe or args.pixel_shift_sequence_probe or args.raw12_video or args.raw_menu_test or args.menu_page_diag or args.menu_snapshot_diag or args.menu_sdk_test or not args.no_module_config):
+    if not (args.portrait or args.evf or args.movie or args.video_rotation or args.waveform or args.pixel_shift or args.nef_dump or args.write_bench or args.focus_probe or args.pixel_shift_probe or args.pixel_shift_probe_safe or args.pixel_shift_move_probe or args.pixel_shift_capture_probe or args.pixel_shift_sequence_probe or args.raw12_video or args.raw_menu_test or args.menu_page_diag or args.menu_snapshot_diag or args.menu_sdk_test or not args.no_module_config):
         parser.error('select at least one feature')
     probe_modes = (args.pixel_shift_probe, args.pixel_shift_probe_safe, args.pixel_shift_move_probe, args.pixel_shift_capture_probe, args.pixel_shift_sequence_probe)
     if sum(probe_modes) > 1:
@@ -112,7 +114,7 @@ def main():
         args.portrait_touch_hook, args.portrait_live_hook, args.portrait_live_probe_hook,
         args.portrait_live_invalidate_probe_hook, args.portrait_touch_slot_hook,
         args.portrait_page_hook, args.portrait_menu_refresh_hook, args.evf, args.movie,
-        args.video_rotation, args.waveform, args.raw12_video, args.raw12_video_mxic_test,
+        args.video_rotation, args.waveform, args.pixel_shift, args.raw12_video, args.raw12_video_mxic_test,
         args.raw12_video_hplus_table, args.raw12_video_source_trace, args.raw12_video_write_bench,
         args.raw12_video_queue_trace, args.nef_dump, args.write_bench, args.focus_probe,
         args.menu_page_diag, args.menu_snapshot_diag, args.menu_sdk_test, args.raw_menu_test,
@@ -173,6 +175,7 @@ def main():
                          evf=args.evf, movie=args.movie,
                          video_rotation=args.video_rotation,
                          waveform=args.waveform,
+                         pixel_shift=args.pixel_shift,
                          raw12_video=args.raw12_video, raw_menu_test=args.raw_menu_test,
                          raw12_video_source_trace=args.raw12_video_source_trace,
                          raw12_video_write_bench=args.raw12_video_write_bench,
@@ -214,6 +217,7 @@ def main():
                f'Z62_WITH_MOVIE={int(args.movie)}',
                f'Z62_WITH_MOVIE_ROTATION={int(args.video_rotation)}',
                f'Z62_WITH_WAVEFORM={int(args.waveform)}',
+               f'Z62_WITH_PIXEL_SHIFT={int(args.pixel_shift)}',
                f'Z62_WITH_RAW12_HOOK_ONLY={int(raw12_hook)}',
                f'Z62_RAW12_SINGLE_EXPORT={int(raw12_export)}',
                f'Z62_RAW12_VIDEO={int(args.raw12_video or args.raw_menu_test)}',

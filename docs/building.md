@@ -413,3 +413,12 @@ shasum -a 256 "artifacts/z62fw_patch-$VERSION.zip" \
 任何真机失败都应保留构建参数、模块哈希、操作步骤和恢复结果。QEMU 成功或模块返回 0 不能替代这些检查，一个配置通过也不能推导其他组合全部通过。
 
 **所有成功或失败的复现流程细节统一写入[研究笔记](research-notes.md#可复现验证的记录规范)，包括准确的按键、等待时间、状态读取和文件验收方法；不能只留在对话或终端历史中。** 普通录像的 QEMU 基线流程也已记录在该章节。
+
+正式像素位移功能使用 `--pixel-shift` 编译（可与其它功能组合；单独构建用于首次真机测试）：
+
+```sh
+python3 z62_extensions/tools/build.py --pixel-shift \
+  --output artifacts/pixel-shift-feature/Z62APP.BIN --force
+```
+
+该功能在设定菜单加入 `Pixel shift shooting`，子页提供 `Shoot 4 shots` 和 `Off`。选择 `Shoot 4 shots` 后返回照片实时取景，探针在实时取景持续约 5 秒后自动：临时设置 14-bit 未压缩/静音/单张释放，必要时临时开启 VR；按 `(0,0)/(21,0)/(21,18)/(0,18)` 的 D7 目标拍摄四张 NEF；回中并恢复 D2、VR 和全部原属性。当前不机内合成，也不机内写入 MakerNote 像素位移标签；请用 `tools/pixel_shift_merge.py tag` 与 `merge` 在电脑端处理。该功能尚未真机验证；`--pixel-shift` 与波形图/EI/RAW 视频组合只做编译检查（菜单标签槽位已错开）。
