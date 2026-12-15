@@ -99,8 +99,8 @@ def bilinear(image, x, y):
 def register(reference, target, affine):
     height, width = reference.shape
     cx, cy = width / 2.0, height / 2.0
-    yy, xx = np.mgrid[80:height - 80:2, 80:width - 80:2].astype(np.float32)
-    observed = target[80:height - 80:2, 80:width - 80:2]
+    yy, xx = np.mgrid[80:height - 80, 80:width - 80].astype(np.float32)
+    observed = target[80:height - 80, 80:width - 80]
     params = np.zeros(5, dtype=np.float64)
     residual = None
     for _ in range(20):
@@ -126,8 +126,10 @@ def register(reference, target, affine):
                 gx * dx_scale + gy * dy_scale,
                 gx * dy,
             ])
-        jacobian = np.stack(columns, axis=-1).reshape(-1, len(columns))
-        delta = np.linalg.lstsq(jacobian, residual.ravel(), rcond=None)[0]
+        jacobian = np.stack([column.ravel() for column in columns], axis=1)
+        normal = jacobian.T @ jacobian
+        rhs = jacobian.T @ residual.ravel()
+        delta = np.linalg.solve(normal, rhs)
         params[:len(columns)] += delta
         if np.max(np.abs(delta[:2])) < 1e-5:
             break

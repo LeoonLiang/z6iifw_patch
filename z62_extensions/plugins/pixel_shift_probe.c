@@ -296,6 +296,17 @@ static __attribute__((unused)) z62_u32 psp_send_position(const unsigned char *pa
     return status;
 }
 
+static __attribute__((unused)) z62_u32 psp_send_position_retry(const unsigned char *payload)
+{
+    z62_u32 status = 0x100u;
+    for (z62_u32 attempt = 0; attempt < 50u; ++attempt) {
+        status = psp_send_position(payload);
+        if (status != 0x100u && status != 0x104u) return status;
+        psp_sleep(100);
+    }
+    return status;
+}
+
 static __attribute__((unused)) void psp_snapshot_vr_context(void)
 {
     psp_saved_state28 = PSP_WORD(PSP_BODY_VR_STATE + 0x28u);
@@ -574,7 +585,7 @@ static void psp_worker(void *ignored)
     psp_report.sequence_data[24] = psp_report.samples[0].vr_status;
     static const unsigned char center_payload[10] = {0, 0, 0, 0, 0, 16, 16, 0, 0, 2};
     unsigned char center_telemetry[PSP_VR_TELEMETRY_BYTES];
-    psp_report.sequence_data[31] = psp_send_position(center_payload);
+    psp_report.sequence_data[31] = psp_send_position_retry(center_payload);
     psp_report.sequence_data[32] = psp_wait_position(0, 0, 0, center_telemetry) ? 1u : 0u;
     if (!psp_report.sequence_data[32])
         psp_copy_bytes(center_telemetry, psp_report.samples[0].telemetry, sizeof(center_telemetry));
@@ -583,7 +594,7 @@ static void psp_worker(void *ignored)
     for (z62_u32 shot = 0; shot < 4u; ++shot) {
         unsigned char payload[10];
         psp_make_payload(payload, corner_x[shot], corner_y[shot]);
-        psp_report.sequence_data[8u + shot] = psp_send_position(payload);
+        psp_report.sequence_data[8u + shot] = psp_send_position_retry(payload);
         unsigned char hold[PSP_VR_TELEMETRY_BYTES];
         int settled = psp_wait_position(center_telemetry,
                                         -4 * corner_x[shot], -4 * corner_y[shot], hold);
@@ -614,7 +625,7 @@ static void psp_worker(void *ignored)
             psp_report.sequence_data[49u + shot] = post[0x26] | ((z62_u32)post[0x27] << 8);
         }
     }
-    psp_report.sequence_data[25] = psp_send_position(center_payload);
+    psp_report.sequence_data[25] = psp_send_position_retry(center_payload);
     psp_sleep(500);
     psp_fill_sample(5, 1, 0);
     psp_report.sequence_data[26] = psp_restore_d2();
