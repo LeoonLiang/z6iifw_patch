@@ -11,7 +11,7 @@
 - `Shoot 4 shots`：进入约 5 秒倒计时并拍摄四张；退到实时取景后才开始计时。倒计时中重新进入菜单会重新计时。
 - `Off`：取消已准备或正在进行的任务（正在曝光/写卡时会在下一张前停止并恢复状态）。
 
-开始拍摄时自动临时设置 14-bit 未压缩 NEF、静音拍摄、单张释放，必要时临时开启机身防抖；使用已验证的 D7 角点 `(0,0)/(21,0)/(21,18)/(0,18)`，结束后回中、恢复 D2/VR 上下文并恢复原属性。D7 步长当前约为 X=0.83 px、Y=0.75 px，残余亚像素偏差由电脑端合并工具自动配准修正。请固定相机和使用静止、有纹理的目标。
+开始拍摄时自动临时设置 14-bit 未压缩 NEF、静音拍摄、单张释放，必要时临时开启机身防抖；使用按测量标定的 D7 角点 `(0,0)/(25,0)/(25,24)/(0,24)`，结束后回中、恢复 D2/VR 上下文并恢复原属性。D7 步长按真机测量标定为约 X=0.99 px、Y=1.00 px；残差由电脑端合并工具继续做亚像素配准。请固定相机和使用静止、有纹理的目标。
 
 ### 电脑端
 
@@ -35,7 +35,7 @@ Build `Z62APP.BIN` with `--pixel-shift` and copy it to the card root. In photo l
 - `Shoot 4 shots`: arms a four-shot sequence after returning to live view and a five-second countdown. Re-entering the menu resets the countdown.
 - `Off`: cancels an armed or running sequence; a running exposure is stopped before the next shot and state is restored.
 
-The sequence temporarily selects 14-bit uncompressed NEF, silent photography and single-frame release, enables VR if needed, uses verified D7 corners `(0,0)/(21,0)/(21,18)/(0,18)`, then recenters and restores D2, VR context and all original settings. The current D7 steps are about X=0.83 px and Y=0.75 px; residual subpixel offsets are corrected by the PC merge tool.
+The sequence temporarily selects 14-bit uncompressed NEF, silent photography and single-frame release, enables VR if needed, uses measured D7 corners `(0,0)/(25,0)/(25,24)/(0,24)`, then recenters and restores D2, VR context and all original settings. The calibrated D7 steps are about X=0.99 px and Y=1.00 px; residual subpixel offsets are still corrected by the PC merge tool.
 
 ### PC side
 

@@ -421,4 +421,4 @@ python3 z62_extensions/tools/build.py --pixel-shift \
   --output artifacts/pixel-shift-feature/Z62APP.BIN --force
 ```
 
-该功能在设定菜单加入 `Pixel shift shooting`，子页提供 `Shoot 4 shots` 和 `Off`。选择 `Shoot 4 shots` 后返回照片实时取景，探针在实时取景持续约 5 秒后自动：临时设置 14-bit 未压缩/静音/单张释放，必要时临时开启 VR；按 `(0,0)/(21,0)/(21,18)/(0,18)` 的 D7 目标拍摄四张 NEF；回中并恢复 D2、VR 和全部原属性。当前不机内合成，也不机内写入 MakerNote 像素位移标签；请用 `tools/pixel_shift_merge.py tag` 与 `merge` 在电脑端处理。该功能尚未真机验证；`--pixel-shift` 与波形图/EI/RAW 视频组合只做编译检查（菜单标签槽位已错开）。
+该功能在设定菜单加入 `Pixel shift shooting`，子页提供 `Shoot 4 shots` 和 `Off`。选择 `Shoot 4 shots` 后返回照片实时取景，探针在实时取景持续约 5 秒后自动：临时设置 14-bit 未压缩/静音/单张释放，必要时临时开启 VR；按 `(0,0)/(25,0)/(25,24)/(0,24)` 的 D7 目标拍摄四张 NEF；回中并恢复 D2、VR 和全部原属性。当前不机内合成，也不机内写入 MakerNote 像素位移标签；请用 `tools/pixel_shift_merge.py tag` 与 `merge` 在电脑端处理。该功能尚未真机验证；`--pixel-shift` 与波形图/EI/RAW 视频组合只做编译检查（菜单标签槽位已错开）。

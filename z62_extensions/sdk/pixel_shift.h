@@ -4,8 +4,8 @@
 #include "z62.h"
 
 #define Z62_PIXEL_SHIFT_CONFIG_KEY 0x5a62001cu
-#define Z62_PIXEL_SHIFT_D7_X 21
-#define Z62_PIXEL_SHIFT_D7_Y 18
+#define Z62_PIXEL_SHIFT_D7_X 25
+#define Z62_PIXEL_SHIFT_D7_Y 24
 #define Z62_PIXEL_SHIFT_DELAY_MS 5000u
 
 z62_u32 pixel_shift_install(void);
