@@ -8,7 +8,7 @@
 
 #define PSP_MAGIC 0x31505350u
 #define PSP_VERSION 1u
-#define PSP_SAMPLES 20u
+#define PSP_SAMPLES 10u
 #define PSP_INTERVAL_MS 1000u
 #define PSP_PROPERTIES 13u
 #define PSP_TICK_ADDRESS 0x04266008u
@@ -99,6 +99,7 @@ static unsigned char psp_task_descriptor[28];
 static struct psp_report psp_report;
 static unsigned char psp_response[PSP_VR_TELEMETRY_BYTES];
 static volatile z62_u32 psp_reply;
+static z62_u32 psp_saved_state28, psp_saved_command78, psp_saved_write_context8;
 
 static void psp_copy_bytes(void *destination, const void *source, z62_u32 bytes)
 {
@@ -241,6 +242,25 @@ static z62_u32 psp_read_position(unsigned char *telemetry)
     return status;
 }
 
+static void psp_snapshot_vr_context(void)
+{
+    psp_saved_state28 = PSP_WORD(PSP_BODY_VR_STATE + 0x28u);
+    psp_saved_command78 = PSP_WORD(PSP_VR_COMMAND + 0x78u);
+    psp_saved_write_context8 = PSP_WORD(PSP_VR_WRITE_CONTEXT + 8u);
+}
+
+static void psp_restore_vr_context(void)
+{
+    for (z62_u32 attempt = 0; attempt < 50u && !psp_bus_idle(); ++attempt) psp_sleep(10);
+    if (!PSP_WORD(PSP_BODY_VR_PENDING) &&
+        PSP_WORD(PSP_BODY_VR_CALLBACK) == (z62_u32)(__UINTPTR_TYPE__)psp_read_complete)
+        PSP_WORD(PSP_BODY_VR_CALLBACK) = 0;
+    PSP_WORD(PSP_BODY_VR_STATE + 0x28u) = psp_saved_state28;
+    PSP_WORD(PSP_VR_COMMAND + 0x78u) = psp_saved_command78;
+    PSP_WORD(PSP_VR_WRITE_CONTEXT + 8u) = psp_saved_write_context8;
+    __atomic_thread_fence(__ATOMIC_SEQ_CST);
+}
+
 static z62_u32 psp_property(z62_u32 id, int alternate)
 {
     if (alternate)
@@ -333,6 +353,10 @@ static void psp_worker(void *ignored)
     for (z62_u32 i = 0; i < 12; ++i) psp_report.addresses[i] = addresses[i];
 
     psp_sleep(1500);
+    psp_snapshot_vr_context();
+    psp_report.reserved[0] = psp_saved_state28;
+    psp_report.reserved[1] = psp_saved_command78;
+    psp_report.reserved[2] = psp_saved_write_context8;
     psp_report.vr_queue_ready = psp_vr_queue_ready() ? 1u : 0u;
     psp_read_vr_mode_choices();
 
@@ -365,6 +389,8 @@ static void psp_worker(void *ignored)
         }
     }
 
+    psp_restore_vr_context();
+    psp_report.reserved[3] = 1u;
     char path[16] = {'B', ':', '\\', 'P', 'S', 'P', '0', '0', '0', '.', 'B', 'I', 'N', 0, 0, 0};
     int file = psp_open_unique(path, &psp_report.volume, &psp_report.file_index);
     if (file >= 0) {

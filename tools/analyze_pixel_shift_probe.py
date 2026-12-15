@@ -45,6 +45,7 @@ def parse(data):
     write_result, close_result, volume, file_index = struct.unpack_from("<4I", data, 56)
     property_ids = list(struct.unpack_from(f"<{PROPERTIES}I", data, 72))
     addresses = list(struct.unpack_from("<12I", data, 124))
+    reserved = list(struct.unpack_from("<4I", data, 172))
     samples = []
     for index in range(sample_count):
         offset = HEADER + index * SAMPLE
@@ -72,7 +73,8 @@ def parse(data):
         "vr_queue_ready": vr_ready, "vr_choices": (vr_status, vr_factory, vr_read_only, vr_count, choices),
         "write_result": write_result, "close_result": close_result,
         "volume": chr(volume) if 32 <= volume < 127 else volume, "file_index": file_index,
-        "property_ids": property_ids, "addresses": addresses, "samples": samples,
+        "property_ids": property_ids, "addresses": addresses,
+        "reserved": reserved, "samples": samples,
     }
 
 
@@ -84,6 +86,8 @@ def print_report(report):
     print("volumes:", report["volume"], "file_index:", report["file_index"])
     names = [PROPERTY_NAMES.get(value, f"0x{value:04x}") for value in report["property_ids"]]
     print("addresses:", " ".join(f"0x{value:08x}" for value in report["addresses"]))
+    print("saved_vr_context state28=%#x command78=%#x write_context8=%#x restore=%d" %
+          tuple(report["reserved"]))
     previous = None
     for sample in report["samples"]:
         props = tuple(tuple(pair) for pair in sample["property_values"])
