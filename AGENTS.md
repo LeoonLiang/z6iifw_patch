@@ -55,6 +55,10 @@ python3 tools/analyze_zrv_source.py /path/to/Z62Vxxx.ZRV /path/to/Z62Vxxx.RST
 - 独立 SDK 测试：`python3 z62_extensions/tools/build.py --menu-sdk-test --no-module-config --output artifacts/menu-sdk-qemu-v1/Z62APP.BIN`。RAW 菜单隔离测试：`python3 z62_extensions/tools/build.py --raw-menu-test --no-loaded-indicator --output artifacts/raw-menu-only-qemu-v1/Z62APP.BIN`；后者使用内存状态，不访问卡配置后端、不安装 RAW 采集 hooks，不能证明持久化或录像功能。
 - `tools/qemu_module_image.py` 将 Z62APP 转成 qemu-expeed 的可重定位 RAM 镜像；使用现有 `run_emulator.sh` 的加载/调用入口，不修改原厂固件镜像。原厂调用链与测试边界见 `docs/menu-refresh-qemu.md`。QEMU 通过不等于真机验证。
 
+## 工具与模拟器用法
+
+- 构建、地址映射、固件解密/签名、qemu-expeed 调用和 Unicorn 验证等常用工具的用法、来源及注意事项见 `docs/TOOLS.md`。进行地址映射、升级包构建或 QEMU 测试前先查阅该文档；其中区分了本项目工具、移植自 `JKWTCN/z7ii-extensions`（MIT）的代码和第三方 `abaeyens/qemu-expeed`（GPL-2.0-or-later）模拟器。
+
 ## 修改后的基本验证
 
 - Python 工具修改后运行 `python3 -m py_compile <修改的.py文件>`。
