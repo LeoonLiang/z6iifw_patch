@@ -21,6 +21,8 @@ enum {
 
 #define GUIDE_LCD_W 720u
 #define GUIDE_LCD_H 480u
+#define GUIDE_VIDEO_Y 38u
+#define GUIDE_VIDEO_H 404u
 #define GUIDE_THICKNESS 2u
 #define GUIDE_INK 0x2d7u
 #define GUIDE_CLEAR 0x2edu
@@ -47,7 +49,7 @@ enum {
 
 struct guide_rect { unsigned short x,y,w,h; };
 
-static const struct guide_rect guide_rects[FRAME_GUIDE_MODES][2]={
+static const struct guide_rect guide_rects_photo[FRAME_GUIDE_MODES][2]={
     [FRAME_GUIDE_OFF ]={{0,0,0,0},{0,0,0,0}},
     [FRAME_GUIDE_2_35]={{0,87,GUIDE_LCD_W,GUIDE_THICKNESS},{0,391,GUIDE_LCD_W,GUIDE_THICKNESS}},
     [FRAME_GUIDE_4_3 ]={{40,0,GUIDE_THICKNESS,GUIDE_LCD_H},{678,0,GUIDE_THICKNESS,GUIDE_LCD_H}},
@@ -56,7 +58,16 @@ static const struct guide_rect guide_rects[FRAME_GUIDE_MODES][2]={
     [FRAME_GUIDE_2_1 ]={{0,60,GUIDE_LCD_W,GUIDE_THICKNESS},{0,418,GUIDE_LCD_W,GUIDE_THICKNESS}}
 };
 
-static z62_u32 guide_drawn,guide_drawn_mode,guide_tick;
+static const struct guide_rect guide_rects_video[FRAME_GUIDE_MODES][2]={
+    [FRAME_GUIDE_OFF ]={{0,0,0,0},{0,0,0,0}},
+    [FRAME_GUIDE_2_35]={{0,87,GUIDE_LCD_W,GUIDE_THICKNESS},{0,391,GUIDE_LCD_W,GUIDE_THICKNESS}},
+    [FRAME_GUIDE_4_3 ]={{90,GUIDE_VIDEO_Y,GUIDE_THICKNESS,GUIDE_VIDEO_H},{628,GUIDE_VIDEO_Y,GUIDE_THICKNESS,GUIDE_VIDEO_H}},
+    [FRAME_GUIDE_3_1 ]={{0,120,GUIDE_LCD_W,GUIDE_THICKNESS},{0,358,GUIDE_LCD_W,GUIDE_THICKNESS}},
+    [FRAME_GUIDE_1_1 ]={{158,GUIDE_VIDEO_Y,GUIDE_THICKNESS,GUIDE_VIDEO_H},{560,GUIDE_VIDEO_Y,GUIDE_THICKNESS,GUIDE_VIDEO_H}},
+    [FRAME_GUIDE_2_1 ]={{0,60,GUIDE_LCD_W,GUIDE_THICKNESS},{0,418,GUIDE_LCD_W,GUIDE_THICKNESS}}
+};
+
+static z62_u32 guide_drawn,guide_drawn_mode,guide_drawn_video,guide_tick;
 
 z62_u32 framing_guide_mode(void)
 {
@@ -70,9 +81,10 @@ z62_u32 framing_guide_set_mode(z62_u32 mode)
     return z62_user_config_set(FRAME_GUIDE_CONFIG_KEY,mode)==Z62_USER_CONFIG_OK ? 0u : 1u;
 }
 
-static int guide_live_video(void)
+static int guide_live_view(z62_u32 *video)
 {
-    if(WORD(GUIDE_SHOOTING_MODE)!=1u) return 0;
+    z62_u32 shooting=WORD(GUIDE_SHOOTING_MODE);
+    if(shooting>1u) return 0;
     if(GUIDE_BYTE(GUIDE_APP_CURRENT)!=0u || WORD(GUIDE_APP_ROOTS)!=GUIDE_LIVE_APP) return 0;
     if(WORD(GUIDE_MENU_REQUEST)) return 0;
     unsigned menu=GUIDE_BYTE(GUIDE_MENU_TASK_STATE);
@@ -86,6 +98,7 @@ static int guide_live_video(void)
     }
     if(GUIDE_BYTE(GUIDE_DISPLAY_SCENE)!=0u) return 0;
     if(!(WORD(GUIDE_DISPLAY_OUTPUTS)&1u) || !WORD(GUIDE_DISPLAY_ACTIVE)) return 0;
+    *video=shooting==1u;
     return 1;
 }
 
@@ -95,40 +108,43 @@ static void guide_tile(unsigned x,unsigned y,unsigned w,unsigned h,z62_u32 ink)
     CALL(GUIDE_TILE,void,const unsigned short *,z62_u32)(rect,ink);
 }
 
-static void guide_draw_mode(z62_u32 mode,z62_u32 ink)
+static void guide_draw_mode(z62_u32 mode,z62_u32 video,z62_u32 ink)
 {
+    const struct guide_rect (*rects)[2]=video ? guide_rects_video : guide_rects_photo;
     for(unsigned i=0;i<2u;++i) {
-        const struct guide_rect *rect=&guide_rects[mode][i];
+        const struct guide_rect *rect=&rects[mode][i];
         guide_tile(rect->x,rect->y,rect->w,rect->h,ink);
     }
 }
 
 void framing_guide_update(void)
 {
-    z62_u32 mode=framing_guide_mode();
-    int active=mode!=FRAME_GUIDE_OFF && guide_live_video();
+    z62_u32 mode=framing_guide_mode(),video=0u;
+    int active=mode!=FRAME_GUIDE_OFF && guide_live_view(&video);
     if(!active) {
         if(!guide_drawn) return;
         if(CALL(GUIDE_PENDING,z62_u32,void)()) return;
-        guide_draw_mode(guide_drawn_mode,GUIDE_CLEAR);
+        guide_draw_mode(guide_drawn_mode,guide_drawn_video,GUIDE_CLEAR);
         CALL(GUIDE_FLUSH,void,z62_u32)(0);
         CALL(GUIDE_PRESENT,void,void)();
         guide_drawn=0;
         guide_drawn_mode=FRAME_GUIDE_OFF;
+        guide_drawn_video=0;
         guide_tick=0;
         return;
     }
     if(CALL(GUIDE_PENDING,z62_u32,void)()) return;
     const unsigned short *size=CALL(GUIDE_LCD_SIZE,const unsigned short *,z62_u32)(0);
     if(!size || size[0]!=GUIDE_LCD_W || size[1]!=GUIDE_LCD_H) return;
-    unsigned changed=guide_drawn && guide_drawn_mode!=mode;
+    unsigned changed=guide_drawn && (guide_drawn_mode!=mode || guide_drawn_video!=video);
     z62_u32 now=CALL(GUIDE_TICK,z62_u32,void)();
     if(guide_drawn && !changed && guide_tick && now && now-guide_tick<GUIDE_INTERVAL) return;
-    if(changed) guide_draw_mode(guide_drawn_mode,GUIDE_CLEAR);
-    guide_draw_mode(mode,GUIDE_INK);
+    if(changed) guide_draw_mode(guide_drawn_mode,guide_drawn_video,GUIDE_CLEAR);
+    guide_draw_mode(mode,video,GUIDE_INK);
     CALL(GUIDE_FLUSH,void,z62_u32)(0);
     CALL(GUIDE_PRESENT,void,void)();
     guide_drawn=1;
     guide_drawn_mode=mode;
+    guide_drawn_video=video;
     guide_tick=now;
 }
