@@ -15,6 +15,7 @@ z62_u32 pixel_shift_cancel(void);
 
 /* SPDX-License-Identifier: MIT */
 #include "user_config.h"
+#include "pixel_shift_nef.h"
 
 #define PXS_CALL(address, result, ...) ((result (*)(__VA_ARGS__))(address))
 #define PXS_WORD(address) (*(volatile z62_u32 *)(address))
@@ -511,6 +512,8 @@ static int pxs_run_sequence(void)
 {
     struct pxs_saved_properties saved;
     if (!pxs_vr_queue_ready()) return 0;
+    z62_u32 base_b = pxn_card_newest(1u);
+    z62_u32 base_a = pxn_card_newest(0u);
     pxs_snapshot_vr_context();
     pxs_snapshot_d2();
     if (!pxs_prepare_capture(&saved)) {
@@ -552,6 +555,10 @@ static int pxs_run_sequence(void)
     pxs_sleep(300);
     pxs_restore_properties(&saved);
     pxs_restore_vr_context();
+    if (ok && !pxs_cancel) {
+        pxs_sleep(1500);
+        pxn_tag_four(base_b, base_a);
+    }
     return ok;
 }
 
