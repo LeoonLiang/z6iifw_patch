@@ -40,28 +40,28 @@
 
 #define EI_IND_TEXT_X 16u
 #define EI_IND_TEXT_Y 46u
-#define EI_IND_TEXT_SCALE 3u
+#define EI_IND_TEXT_SCALE 2u
 #define EI_IND_TEXT_BOX_X 14u
 #define EI_IND_TEXT_BOX_Y 44u
-#define EI_IND_TEXT_BOX_W 148u
-#define EI_IND_TEXT_BOX_H 28u
-#define EI_IND_BADGE_SIZE 20u
-#define EI_IND_BADGE_INNER 18u
+#define EI_IND_TEXT_BOX_W 112u
+#define EI_IND_TEXT_BOX_H 26u
+#define EI_IND_BADGE_SIZE 18u
+#define EI_IND_BADGE_INNER 16u
 
 static const unsigned char ei_ind_digits[10][7]={
-    {14,17,17,17,17,17,14},{4,12,4,4,4,4,14},{14,17,16,2,4,8,31},
-    {15,16,16,14,16,16,15},{2,6,10,18,31,2,2},{31,1,1,15,16,16,15},
-    {14,1,1,15,17,17,14},{31,16,2,4,8,8,8},{14,17,17,14,17,17,14},
-    {14,17,17,15,1,1,14}
+    {14,17,17,17,17,17,14},{4,6,4,4,4,4,14},{14,17,16,8,4,2,31},
+    {15,16,16,14,16,16,15},{8,12,10,9,31,8,8},{31,1,1,15,16,16,15},
+    {14,1,1,15,17,17,14},{31,16,8,4,2,2,2},{14,17,17,14,17,17,14},
+    {14,17,17,30,16,16,14}
 };
 static const unsigned char ei_ind_e[7]={31,1,1,15,1,1,31};
 static const unsigned char ei_ind_i[7]={31,4,4,4,4,4,31};
 static const unsigned char ei_ind_blank[7]={0,0,0,0,0,0,0};
 
-static const unsigned char ei_ind_circle20_left[20]={7,5,3,2,2,1,1,0,0,0,0,0,0,1,1,2,2,3,5,7};
-static const unsigned char ei_ind_circle20_width[20]={6,10,14,16,16,18,18,20,20,20,20,20,20,18,18,16,16,14,10,6};
 static const unsigned char ei_ind_circle18_left[18]={6,4,3,2,1,1,0,0,0,0,0,0,1,1,2,3,4,6};
 static const unsigned char ei_ind_circle18_width[18]={6,10,12,14,16,16,18,18,18,18,18,18,16,16,14,12,10,6};
+static const unsigned char ei_ind_circle16_left[16]={5,3,2,1,1,0,0,0,0,0,0,1,1,2,3,5};
+static const unsigned char ei_ind_circle16_width[16]={6,10,12,14,14,16,16,16,16,16,16,14,14,12,10,6};
 
 static const unsigned char *ei_ind_glyph(char c)
 {
@@ -124,10 +124,10 @@ static void ei_ind_disk(unsigned x,unsigned y,const unsigned char *left,
 
 static void ei_ind_badge(unsigned x,unsigned y)
 {
-    ei_ind_disk(x,y,ei_ind_circle20_left,ei_ind_circle20_width,EI_IND_BADGE_SIZE,EI_IND_SHADOW);
-    ei_ind_disk(x+1u,y+1u,ei_ind_circle18_left,ei_ind_circle18_width,EI_IND_BADGE_INNER,EI_IND_WARN);
-    ei_ind_tile(x+1u+8u,y+1u+4u,2u,7u,EI_IND_SHADOW);
-    ei_ind_tile(x+1u+8u,y+1u+12u,2u,2u,EI_IND_SHADOW);
+    ei_ind_disk(x,y,ei_ind_circle18_left,ei_ind_circle18_width,EI_IND_BADGE_SIZE,EI_IND_SHADOW);
+    ei_ind_disk(x+1u,y+1u,ei_ind_circle16_left,ei_ind_circle16_width,EI_IND_BADGE_INNER,EI_IND_WARN);
+    ei_ind_tile(x+1u+7u,y+1u+3u,2u,5u,EI_IND_SHADOW);
+    ei_ind_tile(x+1u+7u,y+1u+9u,2u,2u,EI_IND_SHADOW);
 }
 
 static void ei_ind_format(char *out,unsigned capacity,z62_u32 value)
@@ -206,8 +206,8 @@ void ei_indicator_update(void)
     unsigned text_height=7u*EI_IND_TEXT_SCALE;
     ei_ind_text(EI_IND_TEXT_X,EI_IND_TEXT_Y,text,EI_IND_TEXT_SCALE,EI_IND_INK);
     if(warn) {
-        unsigned badge_x=EI_IND_TEXT_X+text_width-2u;
-        unsigned badge_y=EI_IND_TEXT_Y+text_height-EI_IND_BADGE_SIZE;
+        unsigned badge_x=EI_IND_TEXT_X+text_width+2u;
+        unsigned badge_y=EI_IND_TEXT_Y+text_height-EI_IND_BADGE_SIZE+4u;
         ei_ind_badge(badge_x,badge_y);
     }
     CALL(EI_IND_FLUSH,void,z62_u32)(0);
