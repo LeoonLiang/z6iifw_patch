@@ -16,7 +16,7 @@
   ],
   "black_level": 63,
   "nef_black_level_14": 1008,
-  "black_level_note": "14-bit NEF black level shifted to 12 bits; LiveView requires dark-frame verification",
+  "black_level_note": "INVALID for LiveView/ZRV RAW: user camera testing confirmed the 12-bit black level 63 is wrong and produces incorrect results. Use tools/z62_liveview_color_profile.json (black_level 252) for LiveView/ZRV; the 63 value must not be used for ZRV conversion.",
   "white_level": 4095,
   "as_shot_neutral": [[128, 221], [1, 1], [128, 171]],
   "wb_rb_levels": [1.7265625, 1.3359375, 1.0, 1.0],

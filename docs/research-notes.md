@@ -1553,3 +1553,14 @@ python3 z62_extensions/tools/build_package.py \
 ```
 
 产物 `Z6_2_0170_dual.bin` 49,007,028 B，SHA-256 `71885e40c83754db247b2ce2992da336370e48a8ffd9d398476d7adb17fd3184`。`roundtrip_verified=true`、`only_master_changed=false`；重新解密后模块表为 5 项，主模块 `eg1850_mas_01700`（偏移 0x8e0f4，长 0x24f50ba）与 `master.bin` 逐字节一致，副模块 `eg1850_sla_01700`（偏移 0x264fdb6，长 0x86cbee）与 `slave.bin` 逐字节一致；模块 CRC、包 CRC、K8 签名和解密回读均通过。未真机刷写验证。
+
+### RAW 曝光辅助 Picture Control 与黑电平勘误（2026-12-15）
+
+**黑电平勘误（用户真机反馈）：** `tools/z62_canoe_color_profile.json` 中的 `black_level: 63` 不准确，照该值转换 LiveView/ZRV RAW 的结果不对、不可用。该值来自 14-bit NEF 黑电平右移 4 位（1008→63），不能当作 LiveView RAW 黑电平使用。当前 ZRV 默认配置 `tools/z62_liveview_color_profile.json` 使用 `black_level=252`、`white_level=4095`；项目现有 ZRV 真机样本的最小值约 252–253，也与此一致，但精确暗帧标定仍未单独重做。本次已在 canoe profile 的 `black_level_note` 中标注该值对 LiveView/ZRV 无效，并修正 `docs/building.md` 的转换器说明。证据等级：黑电平 63 失效为用户真机实测反馈，252/4095 来自当前默认配置及既有样本观测。
+
+**RAW 曝光辅助 PC 生成：** 新增 `tools/generate_raw_assist_pc.py`，沿用 NLOG8 的 `Horshack_RawLinear.NCP` 模板（SHA-256 `e941d9fbac71e289beee6a19113551cd9cdc05ace6f975f5aae9227f5d7c73db`），保留 638 字节容器、Neutral 基曲线 `0x03c2`、`output[0x28]=0x80`、锐化/饱和度 0，只替换名称和 256 项 UDC LUT。模板 LUT 输出近似归一化线性 RAW 响应；本生成器把该值作为 `x`（黑位归一化 0..1），生成两版：
+
+- `RAW ASSIST LIN`：`F(x)=x`。`sd/PICCON12.NCP`，638 字节，SHA-256 `a4f64be3186db088dd6f2c502bd6adb27972268c177ea4e7e2b60c1a696d24f5`，报告 `sd/PICCON12.NCP.json`。LUT 端点 12→32767，18% 线性响应约 PC 码值 46、理论视频 Y 约 56。波形高度理论上近似线性对应黑位归一化 RAW 亮度，但预览很暗。
+- `RAW ASSIST FLAT`：`F(x)=log(1+8x)/log(9)`。`sd/PICCON13.NCP`，638 字节，SHA-256 `efd2009ce166152102083906e715ea244b2c58c1c08f444fa0b58e50796992ff`，报告 `sd/PICCON13.NCP.json`。LUT 端点 44→32767，18% 线性响应约 PC 码值 104、理论视频 Y 约 105；白端仍锚定满白 32767，RAW 满量程理论上对应视频 Y=235 和波形第 31 级，但中间高度为对数压缩。
+
+本地已通过 `py_compile`、生成器单调性与白端检查，并独立核对两份 NCP 的长度、魔数、基曲线、`0x28`、LUT 端点、单调性和报告 SHA-256。**尚未真机导入验证，也未验证自定义 PC 与 ZRV RAW 录像、LCD 波形组合。** 两版都只作用于 ISP 后的亮度，不能检测单个 Bayer 通道的 4095 削波；还依赖第三方 RawLinear 对 Neutral TRC 的近似，需要真机用暗帧/灰卡/白阶及 ZRV 解码值标定黑位 252 与白位 4095 的锚点后再采用。

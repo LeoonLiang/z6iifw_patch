@@ -24,6 +24,7 @@
 ## Picture Control
 
 - `generate_nlog8_pc.py`：从 `RawLinear.NCP` 生成实验性的 NLOG8 自定义 Picture Control。
+- `generate_raw_assist_pc.py`：从 `RawLinear.NCP` 生成 RAW 曝光辅助 Picture Control，支持线性 RAW 响应与 Flat/Log 预览两种模式。
 
 ## Ghidra / Java 研究工具
 

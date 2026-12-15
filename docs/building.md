@@ -104,7 +104,7 @@ RAW 配置的二级菜单提供 OFF、12-bit、10bit。10bit 模式在私有采�
 python3 tools/zrv_to_dng.py Z62V000.ZRV --output frame.dng
 ```
 
-转换器只接受 v13。10bit DNG 使用 `WhiteLevel=1023`，默认配置的黑电平从 63 缩放为 15；12bit 仍为 4095/63。`--black-level` 按输出码值覆盖黑电平。当前菜单和 10bit 连续录制仍需真机验收，不能把构建或离线转换通过当作相机验证。
+转换器只接受 v13。10bit DNG 使用 `WhiteLevel=1023`，默认 LiveView 配置的黑电平按位深右移（252→63）；12bit 为黑电平 252、白电平 4095。`--black-level` 按输出码值覆盖黑电平。`tools/z62_canoe_color_profile.json` 的 12bit 黑电平 63 已由真机反馈确认不准确，不适用于 LiveView/ZRV，不要用该值转换 ZRV。当前菜单和 10bit 连续录制仍需真机验收，不能把构建或离线转换通过当作相机验证。
 
 三档写速基准不采集 RAW，只在非录像状态执行：
 
