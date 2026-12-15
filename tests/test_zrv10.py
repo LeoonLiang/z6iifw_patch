@@ -9,9 +9,10 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 from verify_raw_compress import NEF12_CODES, NEF12_LENGTHS
-from zrv_to_dng import (decode_nef, dng_levels, stream_frames, wb_neutral,
+from zrv_to_dng import (decode_nef, dng_levels, read_exposure_index, stream_frames, wb_neutral,
                        write_dng, zrv_effective_bits, ZRV_MAGIC, ZRV_FRAME_MAGIC,
-                       Z62_TARGET, PAGE_BYTES, WB_MAGIC, WB_VERSION)
+                       Z62_TARGET, PAGE_BYTES, WB_MAGIC, WB_VERSION, EI_MAGIC,
+                       EI_HEADER_WORD)
 
 
 def encode_nef(raw, seed=512):
@@ -78,6 +79,20 @@ def synthetic_zrv():
         data.extend(b'NEFTEST!' if encoding == 1 else bytes())
         data.extend(bytes((-len(data)) % PAGE_BYTES))
     return data
+
+
+def tiff_rational_signed(path, wanted_tag):
+    data = path.read_bytes()
+    offset = struct.unpack_from('<I', data, 4)[0]
+    count = struct.unpack_from('<H', data, offset)[0]
+    for index in range(count):
+        entry = offset + 2 + index * 12
+        tag, kind, count, value = struct.unpack_from('<HHII', data, entry)
+        if tag == wanted_tag:
+            if kind != 10 or count != 1:
+                raise AssertionError((kind, count))
+            return struct.unpack_from('<ii', data, value)
+    return None
 
 
 class Zrv10Tests(unittest.TestCase):
@@ -151,6 +166,25 @@ class Zrv10Tests(unittest.TestCase):
             self.assertEqual(tags[50714], 15)
             self.assertEqual(tags[50717], 1023)
             self.assertIn(b'NIKON Z 6_2 RAW10\0', output.read_bytes())
+
+    def test_exposure_index_metadata_and_dng_baseline(self):
+        data = bytearray(PAGE_BYTES)
+        struct.pack_into('<6I', data, EI_HEADER_WORD * 4,
+                         EI_MAGIC, 1, 200, 100, 3, 8192)
+        info = read_exposure_index(data)
+        self.assertEqual(info['ei'], 200)
+        self.assertEqual(info['offset_thirds'], 3)
+        self.assertAlmostEqual(info['exposure_offset_ev'], 1.0)
+        self.assertEqual(info['preview_gain_q12'], 8192)
+        struct.pack_into('<6I', data, EI_HEADER_WORD * 4,
+                         EI_MAGIC, 1, 200, 100, 4, 8192)
+        with self.assertRaisesRegex(ValueError, 'ZEI1'):
+            read_exposure_index(data)
+        raw = np.zeros((16, 16), dtype=np.uint16)
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / 'frame.dng'
+            write_dng(output, raw, baseline_exposure=(1, 1))
+            self.assertEqual(tiff_rational_signed(output, 50730), (1, 1))
 
 
 if __name__ == '__main__':

@@ -3,6 +3,9 @@
 #define Z62_RAW12_HOOK_ONLY_H
 #include "z62.h"
 #include "user_config.h"
+#if Z62_RAW12_VIDEO
+#include "exposure_index.h"
+#endif
 
 #ifndef Z62_RAW12_VIDEO
 #define Z62_RAW12_VIDEO 0
@@ -355,6 +358,9 @@ static void raw12_hook_worker(void *ignored)
     (void)ignored;
     for(;;) {
         ++raw12_hook_worker_iterations;
+#if Z62_RAW12_VIDEO
+        z62_ei_update();
+#endif
         z62_u32 callback=RH_WORD(RH_MIPU_SLOT);
         if(callback!=(z62_u32)raw12_hook_event && raw12_hook_rom_function(callback)) {
             raw12_hook_native=callback;

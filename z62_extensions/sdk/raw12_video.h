@@ -509,7 +509,9 @@ static int rv_open_unique(void)
 
 static z62_u32 rv_wb_sample(struct z62_white_balance *wb)
 {
-    return z62_white_balance_from_regs(wb,RH_WORD(0x20380708u),RH_WORD(0x2038070cu));
+    z62_u32 first=RH_WORD(0x20380708u),second=RH_WORD(0x2038070cu);
+    z62_ei_logical_wb(&first,&second);
+    return z62_white_balance_from_regs(wb,first,second);
 }
 
 static z62_u32 rv_write_header(void)
@@ -542,6 +544,7 @@ static z62_u32 rv_write_header(void)
 #if Z62_RAW12_VIDEO_ZRV13
     if(rv_wb_initial_valid)
         z62_white_balance_write(header+Z62_WHITE_BALANCE_HEADER_WORD,&rv_wb_initial);
+    z62_ei_header_record(header+Z62_EI_HEADER_WORD);
 #endif
     return raw12_export_write(rv_file,header,header_bytes);
 }

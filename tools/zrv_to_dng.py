@@ -7,7 +7,9 @@ Z7II-style Z62 ZRV v13 layout:
     [4] source width  [5] source height  [6] source stride  [7] code bits
     [8] fps numerator  [9] frame step  [10] cfa  [11] frame width
     [12] frame height  [13] crop x  [14] crop y
-    [15] effective bits (0 means 12), [22..27] optional ZWB1 initial gains
+    [15] effective bits (0 means 12), [22..27] optional ZWB1 initial gains,
+    [28..33] optional ZEI1 exposure index (magic, version, EI, base ISO,
+             exposure offset in 1/3 stops, preview gain in Q12)
   per frame, 64-byte packet header (16 LE u32) then payload:
     [0] magic 0x3152465a 'ZFR1'  [1] 64  [2] payload_bytes  [3] ordinal
     [4] address  [5] start_tick  [6] copy_ms  [7] tail_token
@@ -88,7 +90,7 @@ def pack_values(kind, values):
 
 
 def write_dng(path, raw, force=False, profile=None, black_level=None, white_level=None,
-              source_bits=12, as_shot_neutral=None):
+              source_bits=12, as_shot_neutral=None, baseline_exposure=None):
     if path.exists() and not force:
         raise FileExistsError(f'{path} exists; use --force to replace it')
     height, width = raw.shape
@@ -128,6 +130,11 @@ def write_dng(path, raw, force=False, profile=None, black_level=None, white_leve
         if len(neutral) != 3:
             raise ValueError('AsShotNeutral must contain three rational values')
         entries.append((50728, 5, 3, neutral))
+    if baseline_exposure is not None:
+        numerator, denominator = baseline_exposure
+        if not isinstance(numerator, int) or not isinstance(denominator, int) or denominator <= 0:
+            raise ValueError('BaselineExposure must be an integer rational')
+        entries.append((50730, 10, 1, [(numerator, denominator)]))
     entries.sort(key=lambda entry: entry[0])
     prepared = []
     external = bytearray()
@@ -177,6 +184,11 @@ def dng_levels(profile, black_level, effective_bits):
 
 WB_MAGIC = 0x3142575A
 WB_VERSION = 1
+EI_HEADER_WORD = 28
+EI_MAGIC = 0x3149455A
+EI_VERSION = 1
+EI_VALUES = (100, 125, 160, 200, 250, 320, 400)
+EI_GAINS_Q12 = (4096, 5161, 6502, 8192, 10321, 13004, 16384)
 
 
 def wb_neutral(gains, profile=None):
@@ -200,6 +212,24 @@ def wb_neutral(gains, profile=None):
     return tuple(result)
 
 
+def read_exposure_index(data):
+    if len(data) < (EI_HEADER_WORD + 6) * 4:
+        return None
+    record = struct.unpack_from('<6I', data, EI_HEADER_WORD * 4)
+    if record[0] == 0 and any(record[1:]):
+        raise ValueError('Invalid ZEI1 exposure-index metadata')
+    if record[0] == 0:
+        return None
+    magic, version, ei, base_iso, offset_thirds, gain = record
+    if magic != EI_MAGIC or version != EI_VERSION or base_iso != 100 or ei not in EI_VALUES:
+        raise ValueError('Invalid ZEI1 exposure-index metadata')
+    index = EI_VALUES.index(ei)
+    if offset_thirds != index or gain != EI_GAINS_Q12[index]:
+        raise ValueError('Invalid ZEI1 exposure-index metadata')
+    return {'ei': ei, 'base_iso': base_iso, 'offset_thirds': offset_thirds,
+            'exposure_offset_ev': offset_thirds / 3.0, 'preview_gain_q12': gain}
+
+
 def read_wb(record):
     magic, version, r, gr, gb, b = record
     gains = (r, gr, gb, b)
@@ -209,6 +239,7 @@ def read_wb(record):
 
 
 def stream_frames(data, summary, audio=None):
+    summary['exposure_index'] = read_exposure_index(data)
     initial = struct.unpack_from('<6I', data, 22 * 4)
     current_wb = read_wb(initial) if initial[0] == WB_MAGIC else None
     if ((initial[0] == 0 and any(initial[1:])) or initial[0] not in (0, WB_MAGIC)
@@ -392,6 +423,7 @@ def main():
     fps_num, frame_step, cfa = header[8:11]
     width, height, crop_x, crop_y = header[11:15]
     effective_bits = zrv_effective_bits(header)
+    exposure_index = read_exposure_index(data)
     if code_bits != 12 or effective_bits not in (10, 12) or width % 2 or height % 2:
         raise ValueError('Unsupported ZRV geometry or effective bit depth')
 
@@ -421,7 +453,10 @@ def main():
             raise ValueError(f'Frame {ordinal} exceeds its declared {effective_bits}-bit range')
         path = args.output.with_name(f'{args.output.stem}-{ordinal:04d}{args.output.suffix}')
         neutral = wb_neutral(gains, profile) if gains is not None else None
-        write_dng(path, raw, args.force, profile, black_level, white_level, effective_bits, neutral)
+        baseline = ((exposure_index['offset_thirds'], 3)
+                    if exposure_index is not None else None)
+        write_dng(path, raw, args.force, profile, black_level, white_level, effective_bits, neutral,
+                  baseline)
         outputs.append(path)
         ordinals.append(ordinal)
         if args.limit and len(outputs) >= args.limit:
@@ -441,6 +476,7 @@ def main():
         'as_shot_neutral': (wb_neutral(stream_summary['white_balance_initial'], profile)
                             if stream_summary.get('white_balance_initial') else
                             profile.get('as_shot_neutral') if profile else None),
+        'exposure_index': exposure_index,
         'outputs': [str(p) for p in outputs],
         'output_sha256': [hashlib.sha256(p.read_bytes()).hexdigest() for p in outputs],
     }

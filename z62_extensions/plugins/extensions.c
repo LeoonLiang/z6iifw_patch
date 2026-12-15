@@ -48,8 +48,11 @@
 #ifndef Z62_RAW12_MENU_TEST
 #define Z62_RAW12_MENU_TEST 0
 #endif
+#ifndef Z62_RAW12_VIDEO
+#define Z62_RAW12_VIDEO 0
+#endif
 #ifndef Z62_MENU_EXTRA_ROWS
-#define Z62_MENU_EXTRA_ROWS (Z62_WITH_WAVEFORM ? 4 : 2)
+#define Z62_MENU_EXTRA_ROWS ((Z62_WITH_WAVEFORM ? 4 : 2) + (Z62_RAW12_VIDEO ? 1 : 0))
 #endif
 #if Z62_WITH_MOVIE
 #include "movie_limit.h"

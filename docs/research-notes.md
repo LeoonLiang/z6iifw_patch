@@ -1629,3 +1629,27 @@ python3 z62_extensions/tools/build_package.py \
 6. 档位与菜单：只做 ISO100↔EI200 固定一档，还是需要多档（1/3 或 1 档步进）和设定菜单持久化？是否要用独立菜单项与指示？
 
 **建议的下一步（真机前）：** 先按上述问题定语义；随后在 QEMU 中读取/模拟 MIPU 增益寄存器对预览与 RAW 的影响，并准备一个只读诊断模块，在真机上记录拍摄模式/视频待机/录像时 MIPU0 与 FE 相关寄存器、LCD YUV 和 ZRV 的对应关系；确认可写节点和 AWB 覆盖行为后，再做最小 +1 档预览增益原型并逐项检查 ZRV 字节不变、波形偏移、H.264/HDMI/照片副作用。当前尚未修改代码，也未生成 EI 构建产物。
+
+
+### EI 可见曝光指数实现原型（2026-12-15，实验，未真机验证）
+
+按用户规划实现第一版 ARRI 风格评级型 EI，第一阶段固定在相机 ISO100 下使用 EI100–EI400（标准 1/3 档步进：100、125、160、200、250、320、400），菜单默认 `Off`。档位偏移以相机 ISO100 正常曝光为 0 档：EI100 为 0 档，EI200 为 RAW 欠曝 1 档并预览 +1 档，EI400 为 RAW 欠曝 2 档并预览 +2 档；1/3 档预览增益按 `2^(n/3)` 的 Q12 表 `4096/5161/6502/8192/10321/13004/16384` 计算，而不是按标称 EI 数值的线性比值。该映射待用户确认是否与“ISO100 对应 EI200”的预期完全一致；第二原生 ISO（当前按模拟器证据为 ISO800，对应 EI1600）尚未实机确认，也未启用自动切换。
+
+**实现内容：**
+
+- 新增 `z62_extensions/sdk/exposure_index.h`：配置键 `0x5a62001b`，档位与增益表，ZRV 元数据编码。运行条件为 `Z62_RAW12_VIDEO`、RAW 视频配置开启（`0x5a620100` 非 0）、拍摄模式 `0xc253dab8==1`；照片模式、RAW 视频关闭时的普通模式不生效，切出后恢复原始增益。
+- 预览增益通过 MIPU0 RGGB 四通道增益寄存器 `0x20380708/0x2038070c` 同时乘以 EI 系数实现，位置在 RAW 抽头之后，理论上不改变 ZRV RAW 像素。由 `raw12_hook_worker` 每轮调用 `z62_ei_update()` 写入并在模式退出/关闭时恢复原增益；`rv_wb_sample()` 在检测到当前值等于本模块写入的缩放值时返回缩放前的 WB 增益，以减少对 ZWB1 白平衡元数据的影响。该写入属于模拟器推断候选，真机是否会被原厂 AWB 覆盖、是否产生闪烁或是否影响 H.264/HDMI/JPEG 尚未验证。
+- `z62_extensions/sdk/module_config.h` 在 `Z62_RAW12_VIDEO` 构建下新增设定根菜单 `Exposure index` 行与 8 项二级页（`Off`、`EI 100`、`EI 125`、`EI 160`、`EI 200`、`EI 250`、`EI 320`、`EI 400`），使用 8 行原生布局指针 `0x1188282c`。为容纳新增根行，根行数组扩为 5；动态文本槽调整为：根行 0–4、Histogram Show/Wave 5/6、RAW Off 7、RAW 12-bit 8、Framing guide 9–14、EI 子菜单 15–22，原 RAW 10-bit 槽由 4 改为 23（绝对文本 ID 278，仍在推断的 0..299 范围内）。这些新槽位和 8 行菜单布局尚未真机确认。
+- `z62_extensions/sdk/raw12_video.h` 在 ZRV v13 文件头写入可选 `ZEI1` 记录（word 28–33）：`[0] magic 0x3149455a`、`[1] version 1`、`[2] EI`、`[3] base_iso=100`、`[4] raw exposure offset (1/3 档，正数表示 RAW 欠曝、后期需提亮)`、`[5] preview gain Q12`。仅在录制开始时 EI 生效才写入；录制中未逐帧更新。旧文件 word 28–33 为 0 时保持兼容。
+- `tools/zrv_to_dng.py` 读取并校验 ZEI1 元数据，JSON 报告新增 `exposure_index`，并在 DNG 中写入 `BaselineExposure`（tag 50730，SRATIONAL，值为 `offset_thirds/3` EV；按 DNG 约定正值表示提亮）。Rust 转换器因工作区已有未提交改动本次未修改，尚不会解析 ZEI1。
+- `z62_extensions/plugins/extensions.c` 将 `Z62_MENU_EXTRA_ROWS` 在 RAW 视频构建下增加 1，以容纳 EI 根菜单行。
+
+**本地验证：** 全功能构建 `artifacts/ei-v1/Z62APP.BIN`，40,812 字节，SHA-256 `b2a57c935aafc5c2c18ba7a3661ec3622db3fcc497408d5ba57794970140535c`（配置：`--portrait-live-invalidate-probe-hook --movie --video-rotation --raw12-video --waveform`，仅有已知 RWX 链接警告）。另外实际构建通过：`--raw12-video --no-loaded-indicator`、`--raw12-video --no-module-config --no-loaded-indicator`、`--waveform --no-loaded-indicator`、`--raw-menu-test --no-loaded-indicator`。Python 转换器新增 ZEI1 解析、校验和 DNG BaselineExposure 测试；`python3 -m unittest discover -s tests -p 'test_*.py' -q` 共 11 项通过，`git diff --check` 通过。`zrv_to_dng.py` 已通过 `py_compile`。
+
+**未解决/上机风险：**
+
+1. 预览增益写入 MIPU RGGB 寄存器是否被原厂预览任务/AWB 每帧覆盖、写入时隙是否造成单帧亮度跳变或闪烁，需真机确认；若被覆盖或产生闪烁，需改挂原厂写入函数或改用色调/Y2Y 路径。
+2. 需同时观察 LCD 波形是否随 EI 变亮、ZRV RAW 像素是否保持与非 EI 相同（验证 RAW 抽头未受影响）、EI 元数据是否写入 ZRV、DNG BaselineExposure 是否符合预期。
+3. 菜单新增第 5 根行、8 行二级页、绝对文本 ID 270–278 与 RAW 10-bit 槽 23 尚未真机显示/选择/返回测试；此前 6 行页已验证，但 8 行布局仍属首次。
+4. 当前仅按相机 ISO100 设计，未读取/限制相机当前 ISO；若在 ISO800 等设置下选择 EI，元数据 base_iso 与偏移会不正确。第二原生 ISO 的实机确认和 EI800–EI3200/ISO800 映射尚未完成。
+5. `default Off`：需用户在设定菜单选择 EI200 才会进入“ISO100→EI200、RAW 欠曝 1 档、预览 +1 档”工作状态；是否默认 EI200 或增加机内 EI 指示待确认。
