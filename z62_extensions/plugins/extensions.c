@@ -49,7 +49,7 @@
 #define Z62_RAW12_MENU_TEST 0
 #endif
 #ifndef Z62_MENU_EXTRA_ROWS
-#define Z62_MENU_EXTRA_ROWS (Z62_WITH_WAVEFORM ? 3 : 2)
+#define Z62_MENU_EXTRA_ROWS (Z62_WITH_WAVEFORM ? 4 : 2)
 #endif
 #if Z62_WITH_MOVIE
 #include "movie_limit.h"
@@ -74,6 +74,7 @@ static void portrait_popup_export_step(void);
 #include "portrait_menu.c"
 #endif
 #if Z62_WITH_WAVEFORM
+#include "framing_guide.c"
 #include "waveform_monitor.c"
 #endif
 

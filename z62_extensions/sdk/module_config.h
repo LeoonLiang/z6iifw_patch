@@ -18,11 +18,7 @@
 #endif
 #if Z62_RAW12_VIDEO && Z62_WITH_MODULE_CONFIG
 #define MODULE_CONFIG_RAW_MENU_ROW (Z62_WITH_LOADED_INDICATOR ? 1u : 0u)
-#if Z62_WITH_WAVEFORM && Z62_WITH_LOADED_INDICATOR
 #define MODULE_CONFIG_RAW_OFF_SLOT 7u
-#else
-#define MODULE_CONFIG_RAW_OFF_SLOT 2u
-#endif
 #endif
 
 #if Z62_WITH_MODULE_CONFIG
@@ -88,7 +84,7 @@ static z62_u32 module_config_raw_10(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
 
 static const struct z62_native_menu_item module_config_raw_items[]={
     {Z62_MENU_SLOT+MODULE_CONFIG_RAW_OFF_SLOT,0x2f60u,module_config_raw_off},
-    {Z62_MENU_SLOT+3u,0x2f61u,module_config_raw_12},
+    {Z62_MENU_SLOT+8u,0x2f61u,module_config_raw_12},
     {Z62_MENU_SLOT+4u,0x2f62u,module_config_raw_10}
 };
 
@@ -135,6 +131,40 @@ static z62_u32 module_config_hist_value(void)
 {
     return histogram_mode() ? 0xd1u : 0xd2u;
 }
+
+z62_u32 framing_guide_mode(void);
+z62_u32 framing_guide_set_mode(z62_u32 mode);
+#define MODULE_CONFIG_FRAME_GUIDE_ROW ((Z62_WITH_LOADED_INDICATOR ? 1u : 0u) + 2u)
+static struct z62_native_menu module_config_guide_page;
+static z62_u32 module_config_guide_ready;
+
+static z62_u32 module_config_guide_apply(z62_u32 mode)
+{
+    if (framing_guide_set_mode(mode)) return 1;
+    module_config_menu.rows[MODULE_CONFIG_FRAME_GUIDE_ROW][5]=mode ? 0xd2u : 0xd1u;
+    return 0;
+}
+static z62_u32 module_config_guide_off(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
+{ (void)a;(void)b;(void)c;(void)d;return module_config_guide_apply(0); }
+static z62_u32 module_config_guide_235(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
+{ (void)a;(void)b;(void)c;(void)d;return module_config_guide_apply(1); }
+
+static const struct z62_native_menu_item module_config_guide_items[]={
+    {Z62_MENU_SLOT+9u,0x2f65u,module_config_guide_off},
+    {Z62_MENU_SLOT+10u,0x2f66u,module_config_guide_235}
+};
+
+static z62_u32 module_config_open_guide(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
+{
+    (void)a;(void)b;(void)c;(void)d;
+    module_config_guide_page.selected=framing_guide_mode()==1u ? 1u : 0u;
+    return z62_native_menu_show(&module_config_guide_page);
+}
+
+static z62_u32 module_config_guide_value(void)
+{
+    return framing_guide_mode()==1u ? 0xd2u : 0xd1u;
+}
 #endif
 
 #if !Z62_RAW12_VIDEO || Z62_WITH_LOADED_INDICATOR
@@ -153,7 +183,7 @@ static void module_config_worker(void *ignored)
 #if Z62_RAW12_VIDEO
             if(!module_config_raw_ready) {
                 z62_menu_set_label(MODULE_CONFIG_RAW_OFF_SLOT,"OFF");
-                z62_menu_set_label(3,"12-bit");
+                z62_menu_set_label(8,"12-bit");
                 z62_menu_set_label(4,"10-bit");
             }
             if(!module_config_raw_ready &&
@@ -176,8 +206,19 @@ static void module_config_worker(void *ignored)
                 continue;
             }
             module_config_hist_ready=1;
+            if(!module_config_guide_ready) {
+                z62_menu_set_label(9,"Off");
+                z62_menu_set_label(10,"2.35:1");
+            }
+            if(!module_config_guide_ready &&
+               z62_native_menu_prepare(&module_config_guide_page,0,
+                                       module_config_guide_items,2)) {
+                MODULE_CONFIG_CALL(0x103dec95u,void,z62_u32)(10u);
+                continue;
+            }
+            module_config_guide_ready=1;
 #endif
-            struct z62_menu_row rows[3];
+            struct z62_menu_row rows[4];
             z62_u32 count=0;
 #if Z62_WITH_LOADED_INDICATOR
             rows[count++]=(struct z62_menu_row){"hacked by imjiong",module_config_callback,0xd7};
@@ -189,6 +230,7 @@ static void module_config_worker(void *ignored)
 #endif
 #if Z62_WITH_WAVEFORM
             rows[count++]=(struct z62_menu_row){"Histogram display",module_config_open_hist,module_config_hist_value()};
+            rows[count++]=(struct z62_menu_row){"Framing guide",module_config_open_guide,module_config_guide_value()};
 #endif
             if(!z62_menu_prepare_rows(&module_config_menu,rows,count)) {
                 z62_menu_publish_rows(&module_config_menu,count);

@@ -42,7 +42,7 @@ def main():
     parser.add_argument('--video-rotation', action='store_true',
                         help='write the latched camera orientation into MOV/MP4 track metadata')
     parser.add_argument('--waveform', action='store_true',
-                        help='photo and movie LCD histogram/waveform menu toggle')
+                        help='photo and movie LCD histogram/waveform menu toggle and video framing guide')
     parser.add_argument('--raw12-video', action='store_true',
                         help='continuous RAW video: async NEF encode to ZRV v13 with audio and four-slot preview capture')
     parser.add_argument('--raw12-video-write-chunk', type=int, choices=(1048576, 2097152), default=2097152,
