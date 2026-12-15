@@ -67,6 +67,8 @@ def main():
                         help='enable focus diagnostics; implies --portrait')
     parser.add_argument('--pixel-shift-probe', action='store_true',
                         help='standalone read-only pixel-shift BodyVR/property diagnostic; writes PSPxxx.BIN')
+    parser.add_argument('--pixel-shift-probe-safe', action='store_true',
+                        help='standalone pixel-shift diagnostic without BodyVR queue requests or VR writes')
     parser.add_argument('--output', type=Path, default=Path('artifacts/Z62APP.BIN'),
                         help='module output path (default: %(default)s)')
     parser.add_argument('--menu-page-diag', action='store_true',
@@ -93,9 +95,11 @@ def main():
     if args.portrait_popup_diag and not (args.raw12_video and args.portrait_live_invalidate_probe_hook):
         parser.error('--portrait-popup-diag requires RAW video and the live invalidation probe')
 
-    if not (args.portrait or args.evf or args.movie or args.video_rotation or args.waveform or args.nef_dump or args.write_bench or args.focus_probe or args.pixel_shift_probe or args.raw12_video or args.raw_menu_test or args.menu_page_diag or args.menu_snapshot_diag or args.menu_sdk_test or not args.no_module_config):
+    if not (args.portrait or args.evf or args.movie or args.video_rotation or args.waveform or args.nef_dump or args.write_bench or args.focus_probe or args.pixel_shift_probe or args.pixel_shift_probe_safe or args.raw12_video or args.raw_menu_test or args.menu_page_diag or args.menu_snapshot_diag or args.menu_sdk_test or not args.no_module_config):
         parser.error('select at least one feature')
-    standalone_probe = args.pixel_shift_probe
+    if args.pixel_shift_probe and args.pixel_shift_probe_safe:
+        parser.error('--pixel-shift-probe and --pixel-shift-probe-safe are mutually exclusive')
+    standalone_probe = args.pixel_shift_probe or args.pixel_shift_probe_safe
     other_features = (
         args.portrait, args.portrait_no_hooks, args.portrait_draw_hook, args.portrait_nav_hook,
         args.portrait_touch_hook, args.portrait_live_hook, args.portrait_live_probe_hook,
@@ -107,8 +111,8 @@ def main():
         args.menu_page_diag, args.menu_snapshot_diag, args.menu_sdk_test, args.raw_menu_test,
         args.portrait_popup_diag, args.portrait_video_ui_diag,
     )
-    if args.pixel_shift_probe and any(other_features):
-        parser.error('--pixel-shift-probe is a standalone diagnostic and cannot be combined with other features')
+    if standalone_probe and any(other_features):
+        parser.error('pixel-shift probe options are standalone diagnostics and cannot be combined with other features')
     source = ROOT / 'plugins/pixel_shift_probe.c' if standalone_probe else SOURCE
     module_config_enabled = not args.no_module_config and not standalone_probe
     loaded_indicator_enabled = not args.no_loaded_indicator and module_config_enabled
@@ -175,6 +179,7 @@ def main():
                          nef_dump=args.nef_dump,
                          write_bench=args.write_bench, write_bench_volume=args.write_bench_volume,
                          focus_probe=args.focus_probe, pixel_shift_probe=args.pixel_shift_probe,
+                         pixel_shift_probe_safe=args.pixel_shift_probe_safe,
                          menu_page_diag=args.menu_page_diag,
                          menu_snapshot_diag=args.menu_snapshot_diag,
                          menu_sdk_test=args.menu_sdk_test, histogram=False,
@@ -187,7 +192,8 @@ def main():
                'Z62_PORTRAIT_NO_MENU=1',
                f'Z62_WITH_LOADED_INDICATOR={int(loaded_indicator_enabled)}',
                f'Z62_WITH_MODULE_CONFIG={int(module_config_enabled)}',
-               f'Z62_PIXEL_SHIFT_PROBE={int(args.pixel_shift_probe)}',
+               f'Z62_PIXEL_SHIFT_PROBE={int(args.pixel_shift_probe or args.pixel_shift_probe_safe)}',
+               f'Z62_PIXEL_SHIFT_PROBE_SAFE={int(args.pixel_shift_probe_safe)}',
                f'Z62_MENU_PAGE_DIAG={int(args.menu_page_diag)}',
                f'Z62_MENU_SNAPSHOT_DIAG={int(args.menu_snapshot_diag)}',
                f'Z62_MENU_SDK_TEST={int(args.menu_sdk_test)}',
@@ -259,13 +265,15 @@ def main():
             'dereferences_runtime_pointers': False,
             'writes_menu_memory': False, 'calls_page_navigation': False,
         }
-    if args.pixel_shift_probe:
+    if args.pixel_shift_probe or args.pixel_shift_probe_safe:
         report['diagnostic'] = {
             'file': 'PSPxxx.BIN', 'magic': '0x31505350', 'version': 1,
-            'samples': 20, 'sample_interval_ms': 1000,
-            'description': 'read-only property and BodyVR F040 telemetry probe',
+            'samples': 10, 'sample_interval_ms': 1000,
+            'description': 'safe mode: no BodyVR requests/writes' if args.pixel_shift_probe_safe
+                           else 'read-only property and BodyVR F040 telemetry probe',
             'writes_sensor_position': False,
             'writes_camera_properties': False,
+            'bodyvr_requests': not args.pixel_shift_probe_safe,
         }
     manifest.write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
     print(json.dumps(dict(output=str(args.output), configuration=configuration,

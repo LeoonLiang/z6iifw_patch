@@ -11,6 +11,9 @@
 #define PSP_SAMPLES 10u
 #define PSP_INTERVAL_MS 1000u
 #define PSP_PROPERTIES 13u
+#ifndef Z62_PIXEL_SHIFT_PROBE_SAFE
+#define Z62_PIXEL_SHIFT_PROBE_SAFE 0
+#endif
 #define PSP_TICK_ADDRESS 0x04266008u
 
 /* Z6II C1.70 mappings of the Z7II pixel_shift BodyVR layout. */
@@ -227,7 +230,7 @@ static z62_u32 psp_vr_exchange(const struct psp_vr_request *message)
     return status;
 }
 
-static z62_u32 psp_read_position(unsigned char *telemetry)
+static __attribute__((unused)) z62_u32 psp_read_position(unsigned char *telemetry)
 {
     static const struct psp_vr_request request = {
         .opcode = 0xf040u,
@@ -242,14 +245,14 @@ static z62_u32 psp_read_position(unsigned char *telemetry)
     return status;
 }
 
-static void psp_snapshot_vr_context(void)
+static __attribute__((unused)) void psp_snapshot_vr_context(void)
 {
     psp_saved_state28 = PSP_WORD(PSP_BODY_VR_STATE + 0x28u);
     psp_saved_command78 = PSP_WORD(PSP_VR_COMMAND + 0x78u);
     psp_saved_write_context8 = PSP_WORD(PSP_VR_WRITE_CONTEXT + 8u);
 }
 
-static void psp_restore_vr_context(void)
+static __attribute__((unused)) void psp_restore_vr_context(void)
 {
     for (z62_u32 attempt = 0; attempt < 50u && !psp_bus_idle(); ++attempt) psp_sleep(10);
     if (!PSP_WORD(PSP_BODY_VR_PENDING) &&
@@ -268,7 +271,7 @@ static z62_u32 psp_property(z62_u32 id, int alternate)
     return PSP_CALL(0x1063f9e9u, z62_u32, z62_u32)(id);
 }
 
-static void psp_read_vr_mode_choices(void)
+static __attribute__((unused)) void psp_read_vr_mode_choices(void)
 {
     z62_u32 values[4] = {0, 0, 0, 0};
     struct {
@@ -353,12 +356,16 @@ static void psp_worker(void *ignored)
     for (z62_u32 i = 0; i < 12; ++i) psp_report.addresses[i] = addresses[i];
 
     psp_sleep(1500);
+    psp_report.vr_queue_ready = psp_vr_queue_ready() ? 1u : 0u;
+#if !Z62_PIXEL_SHIFT_PROBE_SAFE
     psp_snapshot_vr_context();
     psp_report.reserved[0] = psp_saved_state28;
     psp_report.reserved[1] = psp_saved_command78;
     psp_report.reserved[2] = psp_saved_write_context8;
-    psp_report.vr_queue_ready = psp_vr_queue_ready() ? 1u : 0u;
     psp_read_vr_mode_choices();
+#else
+    psp_report.vr_choices_status = 0xffffffffu;
+#endif
 
     for (z62_u32 sample = 0; sample < PSP_SAMPLES; ++sample) {
         if (sample) psp_sleep(PSP_INTERVAL_MS);
@@ -368,8 +375,12 @@ static void psp_worker(void *ignored)
             record->property_values[p][0] = psp_property(psp_property_ids[p], 0);
             record->property_values[p][1] = psp_property(psp_property_ids[p], 1);
         }
+#if Z62_PIXEL_SHIFT_PROBE_SAFE
+        record->vr_status = 0x202u;
+#else
         record->vr_status = psp_report.vr_queue_ready ?
             psp_read_position(record->telemetry) : 0x201u;
+#endif
         record->d2_cache = PSP_WORD(PSP_VR_D2_CACHE);
         for (z62_u32 i = 0; i < 8u; ++i)
             record->vr_state[i] = PSP_WORD(PSP_BODY_VR_STATE + 4u * i);
@@ -389,8 +400,10 @@ static void psp_worker(void *ignored)
         }
     }
 
+#if !Z62_PIXEL_SHIFT_PROBE_SAFE
     psp_restore_vr_context();
     psp_report.reserved[3] = 1u;
+#endif
     char path[16] = {'B', ':', '\\', 'P', 'S', 'P', '0', '0', '0', '.', 'B', 'I', 'N', 0, 0, 0};
     int file = psp_open_unique(path, &psp_report.volume, &psp_report.file_index);
     if (file >= 0) {
