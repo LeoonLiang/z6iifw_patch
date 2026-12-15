@@ -6,12 +6,17 @@
 #define Z62_PIXEL_SHIFT_CONFIG_KEY 0x5a62001cu
 #define Z62_PIXEL_SHIFT_D7_X 25
 #define Z62_PIXEL_SHIFT_D7_Y 24
+#define Z62_PIXEL_SHIFT_HALF_X 13
+#define Z62_PIXEL_SHIFT_HALF_Y 12
 #define Z62_PIXEL_SHIFT_DELAY_MS 5000u
+#define Z62_PIXEL_SHIFT_MAX_SHOTS 16u
 
 z62_u32 pixel_shift_install(void);
 z62_u32 pixel_shift_state(void);
-z62_u32 pixel_shift_arm(void);
+z62_u32 pixel_shift_arm(z62_u32 shots);
+z62_u32 pixel_shift_armed_shots(void);
 z62_u32 pixel_shift_cancel(void);
+z62_u32 pixel_shift_close_menu(void);
 
 /* SPDX-License-Identifier: MIT */
 #include "user_config.h"
@@ -100,6 +105,7 @@ static z62_u32 pxs_task[8];
 static unsigned char pxs_task_descriptor[28];
 static volatile z62_u32 pxs_state;
 static volatile z62_u32 pxs_cancel;
+static volatile z62_u32 pxs_shots;
 static unsigned char pxs_response[PXS_VR_TELEMETRY_BYTES];
 static volatile z62_u32 pxs_reply;
 static z62_u32 pxs_saved_state28, pxs_saved_command78, pxs_saved_write_context8;
@@ -508,9 +514,22 @@ static int pxs_wait_capture_done(void)
     return 1;
 }
 
+static void pxs_target(z62_u32 shot, z62_u32 shots, int *x, int *y)
+{
+    static const unsigned char corners[4][2] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
+    const unsigned char *coarse = corners[shot & 3u];
+    const unsigned char *phase = corners[shots >= 16u ? (shot >> 2) & 3u : 0u];
+    *x = Z62_PIXEL_SHIFT_D7_X * coarse[0] +
+         phase[0] * (Z62_PIXEL_SHIFT_HALF_X - coarse[0]);
+    *y = Z62_PIXEL_SHIFT_D7_Y * coarse[1] +
+         phase[1] * Z62_PIXEL_SHIFT_HALF_Y;
+}
+
 static int pxs_run_sequence(void)
 {
     struct pxs_saved_properties saved;
+    z62_u32 shots = __atomic_load_n(&pxs_shots, __ATOMIC_ACQUIRE);
+    if (shots != 4u && shots != Z62_PIXEL_SHIFT_MAX_SHOTS) return 0;
     if (!pxs_vr_queue_ready()) return 0;
     z62_u32 base_b = pxn_card_newest(1u);
     z62_u32 base_a = pxn_card_newest(0u);
@@ -520,21 +539,26 @@ static int pxs_run_sequence(void)
         pxs_restore_vr_context();
         return 0;
     }
-    int ok = 1;
+    int ok = 1, cancelled = 0;
+    z62_u32 captured = 0;
     static const unsigned char center_payload[10] = {0, 0, 0, 0, 0, 16, 16, 0, 0, 2};
     unsigned char center[PXS_VR_TELEMETRY_BYTES];
     if (pxs_send_position_retry(center_payload)) ok = 0;
     if (ok && !pxs_wait_position(0, 0, 0, center)) ok = 0;
-    static const int corner_x[4] = {0, Z62_PIXEL_SHIFT_D7_X, Z62_PIXEL_SHIFT_D7_X, 0};
-    static const int corner_y[4] = {0, 0, Z62_PIXEL_SHIFT_D7_Y, Z62_PIXEL_SHIFT_D7_Y};
-    for (z62_u32 shot = 0; ok && shot < 4u && !pxs_cancel; ++shot) {
+    for (z62_u32 shot = 0; ok && shot < shots; ++shot) {
+        if (__atomic_load_n(&pxs_cancel, __ATOMIC_ACQUIRE)) {
+            cancelled = 1;
+            break;
+        }
+        int x, y;
+        pxs_target(shot, shots, &x, &y);
         unsigned char payload[10];
-        pxs_make_payload(payload, corner_x[shot], corner_y[shot]);
+        pxs_make_payload(payload, x, y);
         if (pxs_send_position_retry(payload)) {
             ok = 0;
             break;
         }
-        if (!pxs_wait_position(center, -4 * corner_x[shot], -4 * corner_y[shot], 0)) {
+        if (!pxs_wait_position(center, -4 * x, -4 * y, 0)) {
             ok = 0;
             break;
         }
@@ -546,7 +570,9 @@ static int pxs_run_sequence(void)
             ok = 0;
             break;
         }
+        ++captured;
     }
+    if (__atomic_load_n(&pxs_cancel, __ATOMIC_ACQUIRE)) cancelled = 1;
     __atomic_store_n(&pxs_cancel, 0u, __ATOMIC_RELEASE);
     pxs_send_position_retry(center_payload);
     pxs_wait_position(0, 0, 0, center);
@@ -555,9 +581,9 @@ static int pxs_run_sequence(void)
     pxs_sleep(300);
     pxs_restore_properties(&saved);
     pxs_restore_vr_context();
-    if (ok && !pxs_cancel) {
+    if (ok && !cancelled && captured == shots) {
         pxs_sleep(1500);
-        pxn_tag_four(base_b, base_a);
+        pxn_tag_series(base_b, base_a, shots);
     }
     return ok;
 }
@@ -601,13 +627,29 @@ z62_u32 pixel_shift_state(void)
     return __atomic_load_n(&pxs_state, __ATOMIC_ACQUIRE);
 }
 
-z62_u32 pixel_shift_arm(void)
+z62_u32 pixel_shift_arm(z62_u32 shots)
 {
+    if (shots != 4u && shots != Z62_PIXEL_SHIFT_MAX_SHOTS) return 1u;
     z62_u32 expected = PXS_STATE_IDLE;
     if (!__atomic_compare_exchange_n(&pxs_state, &expected, PXS_STATE_ARMED, 0,
                                      __ATOMIC_ACQ_REL, __ATOMIC_RELAXED)) return 1u;
+    __atomic_store_n(&pxs_shots, shots, __ATOMIC_RELEASE);
     __atomic_store_n(&pxs_cancel, 0u, __ATOMIC_RELEASE);
     return 0u;
+}
+
+z62_u32 pixel_shift_armed_shots(void)
+{
+    return __atomic_load_n(&pxs_shots, __ATOMIC_ACQUIRE);
+}
+
+z62_u32 pixel_shift_close_menu(void)
+{
+    /*
+     * QEMU verified that stock event 0x252 closes the custom page stack and
+     * returns the UI mode to live view. Display redraw still needs a camera test.
+     */
+    return PXS_CALL(0x10450dcbu, z62_u32, z62_u32)(0x252u);
 }
 
 z62_u32 pixel_shift_cancel(void)

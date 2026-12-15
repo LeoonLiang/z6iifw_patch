@@ -14,6 +14,7 @@ struct z62_native_menu_item {
     z62_u32 text_id;
     z62_u32 row_id;
     z62_menu_callback action;
+    z62_u32 destination;
 };
 struct z62_native_menu {
     z62_u32 header[6],title[24];
@@ -108,7 +109,7 @@ static z62_u32 z62_native_menu_prepare(struct z62_native_menu *menu,z62_u32 titl
             if(ev==0x258u || ev==0x25cu || ev==0x25du || ev==0x27eu) {
                 entry[1]=(z62_u32)actions[row];
                 entry[2]=0;
-                entry[3]=0x436u;
+                entry[3]=items[row].destination ? items[row].destination : 0x436u;
             }
         }
         menu->maps[row]=(z62_u32)menu->events[row];

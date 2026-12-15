@@ -89,9 +89,9 @@ static z62_u32 module_config_raw_10(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
 { (void)a;(void)b;(void)c;(void)d;return module_config_raw_apply(1,10); }
 
 static const struct z62_native_menu_item module_config_raw_items[]={
-    {Z62_MENU_SLOT+MODULE_CONFIG_RAW_OFF_SLOT,0x2f60u,module_config_raw_off},
-    {Z62_MENU_SLOT+8u,0x2f61u,module_config_raw_12},
-    {Z62_MENU_SLOT+MODULE_CONFIG_RAW_10_SLOT,0x2f62u,module_config_raw_10}
+    {Z62_MENU_SLOT+MODULE_CONFIG_RAW_OFF_SLOT,0x2f60u,module_config_raw_off,0u},
+    {Z62_MENU_SLOT+8u,0x2f61u,module_config_raw_12,0u},
+    {Z62_MENU_SLOT+MODULE_CONFIG_RAW_10_SLOT,0x2f62u,module_config_raw_10,0u}
 };
 
 static z62_u32 module_config_open_raw(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
@@ -144,14 +144,14 @@ static z62_u32 module_config_ei_400(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
 { (void)a;(void)b;(void)c;(void)d;return module_config_ei_apply(7u); }
 
 static const struct z62_native_menu_item module_config_ei_items[]={
-    {Z62_MENU_SLOT+15u,0x2f6bu,module_config_ei_off},
-    {Z62_MENU_SLOT+16u,0x2f6cu,module_config_ei_100},
-    {Z62_MENU_SLOT+17u,0x2f6du,module_config_ei_125},
-    {Z62_MENU_SLOT+18u,0x2f6eu,module_config_ei_160},
-    {Z62_MENU_SLOT+19u,0x2f6fu,module_config_ei_200},
-    {Z62_MENU_SLOT+20u,0x2f70u,module_config_ei_250},
-    {Z62_MENU_SLOT+21u,0x2f71u,module_config_ei_320},
-    {Z62_MENU_SLOT+22u,0x2f72u,module_config_ei_400}
+    {Z62_MENU_SLOT+15u,0x2f6bu,module_config_ei_off,0u},
+    {Z62_MENU_SLOT+16u,0x2f6cu,module_config_ei_100,0u},
+    {Z62_MENU_SLOT+17u,0x2f6du,module_config_ei_125,0u},
+    {Z62_MENU_SLOT+18u,0x2f6eu,module_config_ei_160,0u},
+    {Z62_MENU_SLOT+19u,0x2f6fu,module_config_ei_200,0u},
+    {Z62_MENU_SLOT+20u,0x2f70u,module_config_ei_250,0u},
+    {Z62_MENU_SLOT+21u,0x2f71u,module_config_ei_320,0u},
+    {Z62_MENU_SLOT+22u,0x2f72u,module_config_ei_400,0u}
 };
 
 static z62_u32 module_config_ei_selected(void)
@@ -192,8 +192,8 @@ static z62_u32 module_config_hist_blank(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
 { (void)a; (void)b; (void)c; (void)d; return module_config_hist_apply(1); }
 
 static const struct z62_native_menu_item module_config_hist_items[]={
-    {Z62_MENU_SLOT+24u,0x2f63u,module_config_hist_show},
-    {Z62_MENU_SLOT+25u,0x2f64u,module_config_hist_blank}
+    {Z62_MENU_SLOT+24u,0x2f63u,module_config_hist_show,0u},
+    {Z62_MENU_SLOT+25u,0x2f64u,module_config_hist_blank,0u}
 };
 
 static z62_u32 module_config_open_hist(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
@@ -234,12 +234,12 @@ static z62_u32 module_config_guide_21(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
 { (void)a;(void)b;(void)c;(void)d;return module_config_guide_apply(5); }
 
 static const struct z62_native_menu_item module_config_guide_items[]={
-    {Z62_MENU_SLOT+9u,0x2f65u,module_config_guide_off},
-    {Z62_MENU_SLOT+10u,0x2f66u,module_config_guide_11},
-    {Z62_MENU_SLOT+11u,0x2f67u,module_config_guide_43},
-    {Z62_MENU_SLOT+12u,0x2f68u,module_config_guide_21},
-    {Z62_MENU_SLOT+13u,0x2f69u,module_config_guide_235},
-    {Z62_MENU_SLOT+14u,0x2f6au,module_config_guide_31}
+    {Z62_MENU_SLOT+9u,0x2f65u,module_config_guide_off,0u},
+    {Z62_MENU_SLOT+10u,0x2f66u,module_config_guide_11,0u},
+    {Z62_MENU_SLOT+11u,0x2f67u,module_config_guide_43,0u},
+    {Z62_MENU_SLOT+12u,0x2f68u,module_config_guide_21,0u},
+    {Z62_MENU_SLOT+13u,0x2f69u,module_config_guide_235,0u},
+    {Z62_MENU_SLOT+14u,0x2f6au,module_config_guide_31,0u}
 };
 
 static z62_u32 module_config_guide_selected(void)
@@ -272,12 +272,22 @@ static z62_u32 module_config_guide_value(void)
 static struct z62_native_menu module_config_pixel_page;
 static z62_u32 module_config_pixel_ready;
 
-static z62_u32 module_config_pixel_arm(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
+static z62_u32 module_config_pixel_arm(z62_u32 shots)
+{
+    if(pixel_shift_arm(shots)) return 1;
+    module_config_menu.rows[MODULE_CONFIG_PIXEL_SHIFT_ROW][5]=0xd2u;
+    pixel_shift_close_menu();
+    return 0;
+}
+static z62_u32 module_config_pixel_arm4(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
 {
     (void)a;(void)b;(void)c;(void)d;
-    if(pixel_shift_arm()) return 1;
-    module_config_menu.rows[MODULE_CONFIG_PIXEL_SHIFT_ROW][5]=0xd2u;
-    return 0;
+    return module_config_pixel_arm(4u);
+}
+static z62_u32 module_config_pixel_arm16(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
+{
+    (void)a;(void)b;(void)c;(void)d;
+    return module_config_pixel_arm(Z62_PIXEL_SHIFT_MAX_SHOTS);
 }
 static z62_u32 module_config_pixel_off(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
 {
@@ -287,13 +297,17 @@ static z62_u32 module_config_pixel_off(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
     return 0;
 }
 static const struct z62_native_menu_item module_config_pixel_items[]={
-    {Z62_MENU_SLOT+26u,0x2f73u,module_config_pixel_arm},
-    {Z62_MENU_SLOT+27u,0x2f74u,module_config_pixel_off}
+    {Z62_MENU_SLOT+26u,0x2f73u,module_config_pixel_arm4,0x435u},
+    {Z62_MENU_SLOT+27u,0x2f74u,module_config_pixel_arm16,0x435u},
+    {Z62_MENU_SLOT+28u,0x2f75u,module_config_pixel_off,0u}
 };
 static z62_u32 module_config_open_pixel(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
 {
     (void)a;(void)b;(void)c;(void)d;
-    module_config_pixel_page.selected=pixel_shift_state()==0u ? 0u : 1u;
+    if(pixel_shift_state()!=0u && pixel_shift_armed_shots()==Z62_PIXEL_SHIFT_MAX_SHOTS)
+        module_config_pixel_page.selected=1u;
+    else
+        module_config_pixel_page.selected=0u;
     return z62_native_menu_show(&module_config_pixel_page);
 }
 static z62_u32 module_config_pixel_value(void)
@@ -371,11 +385,12 @@ static void module_config_worker(void *ignored)
 #if Z62_WITH_PIXEL_SHIFT
             if(!module_config_pixel_ready) {
                 z62_menu_set_label(26,"Shoot 4 shots");
-                z62_menu_set_label(27,"Off");
+                z62_menu_set_label(27,"Shoot 16 shots");
+                z62_menu_set_label(28,"Off");
             }
             if(!module_config_pixel_ready &&
                z62_native_menu_prepare(&module_config_pixel_page,0,
-                                       module_config_pixel_items,2)) {
+                                       module_config_pixel_items,3)) {
                 MODULE_CONFIG_CALL(0x103dec95u,void,z62_u32)(10u);
                 continue;
             }

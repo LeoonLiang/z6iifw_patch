@@ -16,6 +16,7 @@
 #define PXN_ROW_BYTES ((PXN_RAW_WIDTH * 14u / 8u + 15u) & ~15u)
 #define PXN_PACKED_BYTES (PXN_ROW_BYTES * PXN_RAW_HEIGHT)
 #define PXN_NOTE_BUFFER (PXN_NOTE_LIMIT + 64u)
+#define PXN_MAX_SHOTS 16u
 
 static _Alignas(64) unsigned char pxn_scan[PXN_SCAN_BYTES];
 static _Alignas(64) unsigned char pxn_note[PXN_NOTE_BUFFER];
@@ -393,42 +394,51 @@ static z62_u32 pxn_card_newest(z62_u32 card)
     return pxn_next_nef(&cursor);
 }
 
-static int pxn_collect_new(z62_u32 card, z62_u32 baseline, z62_u32 ids[4])
+static int pxn_collect_new(z62_u32 card, z62_u32 baseline, z62_u32 *ids, unsigned shots)
 {
     struct pxn_cursor cursor = {card, 1000u, 0};
     unsigned count = 0;
     int reached = 0;
-    for (unsigned i = 0; i < 32u; ++i) {
+    for (unsigned i = 0; i < 64u; ++i) {
         z62_u32 id = pxn_next_nef(&cursor);
         if (!id) break;
         if (baseline && id == baseline) {
             reached = 1;
             break;
         }
-        if (count >= 4u) return 0;
+        if (count >= shots) return 0;
         ids[count++] = id;
     }
-    if (count != 4u) return 0;
+    if (count != shots) return 0;
     if (baseline && !reached) return 0;
     return 1;
 }
 
-static __attribute__((unused)) int pxn_tag_four(z62_u32 base_b, z62_u32 base_a)
+static unsigned pxn_grid_index(unsigned index)
 {
-    z62_u32 ids[4];
-    unsigned card;
-    if (pxn_collect_new(1u, base_b, ids)) card = 1u;
-    else if (pxn_collect_new(0u, base_a, ids)) card = 0u;
-    else return 0;
-    (void)card;
-    for (unsigned i = 0; i < 2u; ++i) {
+    static const unsigned char column_order[PXN_MAX_SHOTS] = {
+        0, 12, 15, 3, 4, 8, 11, 7, 1, 13, 14, 2, 5, 9, 10, 6
+    };
+    return column_order[index];
+}
+
+static __attribute__((unused)) int pxn_tag_series(z62_u32 base_b, z62_u32 base_a, unsigned shots)
+{
+    if (shots != 4u && shots != PXN_MAX_SHOTS) return 0;
+    z62_u32 ids[PXN_MAX_SHOTS];
+    if (pxn_collect_new(1u, base_b, ids, shots)) {
+    } else if (pxn_collect_new(0u, base_a, ids, shots)) {
+    } else return 0;
+    for (unsigned i = 0; i < shots / 2u; ++i) {
         z62_u32 temp = ids[i];
-        ids[i] = ids[3u - i];
-        ids[3u - i] = temp;
+        ids[i] = ids[shots - 1u - i];
+        ids[shots - 1u - i] = temp;
     }
     z62_u32 group = (ids[0] & 0x3fffffe0u) | 2u;
-    for (unsigned i = 0; i < 4u; ++i)
-        if (!pxn_tag_nef(ids[i], group, i + 1u, 4u)) return 0;
+    for (unsigned i = 0; i < shots; ++i) {
+        unsigned frame = shots == PXN_MAX_SHOTS ? pxn_grid_index(i) + 1u : i + 1u;
+        if (!pxn_tag_nef(ids[i], group, frame, shots)) return 0;
+    }
     return 1;
 }
 
