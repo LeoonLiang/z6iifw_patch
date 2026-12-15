@@ -402,7 +402,7 @@ static int pxn_collect_new(z62_u32 card, z62_u32 baseline, z62_u32 ids[4])
     return 1;
 }
 
-static int pxn_tag_four(z62_u32 base_b, z62_u32 base_a)
+static __attribute__((unused)) int pxn_tag_four(z62_u32 base_b, z62_u32 base_a)
 {
     z62_u32 ids[4];
     unsigned card;

@@ -77,6 +77,8 @@ def main():
                         help='standalone pixel-shift single 14-bit uncompressed silent NEF capture probe')
     parser.add_argument('--pixel-shift-sequence-probe', action='store_true',
                         help='standalone pixel-shift four-shot D7 sequence NEF capture probe')
+    parser.add_argument('--pixel-shift-tag-probe', action='store_true',
+                        help='standalone read-only probe of NEF catalog/path parsing for auto tagging')
     parser.add_argument('--output', type=Path, default=Path('artifacts/Z62APP.BIN'),
                         help='module output path (default: %(default)s)')
     parser.add_argument('--menu-page-diag', action='store_true',
@@ -103,9 +105,9 @@ def main():
     if args.portrait_popup_diag and not (args.raw12_video and args.portrait_live_invalidate_probe_hook):
         parser.error('--portrait-popup-diag requires RAW video and the live invalidation probe')
 
-    if not (args.portrait or args.evf or args.movie or args.video_rotation or args.waveform or args.pixel_shift or args.nef_dump or args.write_bench or args.focus_probe or args.pixel_shift_probe or args.pixel_shift_probe_safe or args.pixel_shift_move_probe or args.pixel_shift_capture_probe or args.pixel_shift_sequence_probe or args.raw12_video or args.raw_menu_test or args.menu_page_diag or args.menu_snapshot_diag or args.menu_sdk_test or not args.no_module_config):
+    if not (args.portrait or args.evf or args.movie or args.video_rotation or args.waveform or args.pixel_shift or args.nef_dump or args.write_bench or args.focus_probe or args.pixel_shift_probe or args.pixel_shift_probe_safe or args.pixel_shift_move_probe or args.pixel_shift_capture_probe or args.pixel_shift_sequence_probe or args.pixel_shift_tag_probe or args.raw12_video or args.raw_menu_test or args.menu_page_diag or args.menu_snapshot_diag or args.menu_sdk_test or not args.no_module_config):
         parser.error('select at least one feature')
-    probe_modes = (args.pixel_shift_probe, args.pixel_shift_probe_safe, args.pixel_shift_move_probe, args.pixel_shift_capture_probe, args.pixel_shift_sequence_probe)
+    probe_modes = (args.pixel_shift_probe, args.pixel_shift_probe_safe, args.pixel_shift_move_probe, args.pixel_shift_capture_probe, args.pixel_shift_sequence_probe, args.pixel_shift_tag_probe)
     if sum(probe_modes) > 1:
         parser.error('pixel-shift probe modes are mutually exclusive')
     standalone_probe = any(probe_modes)
@@ -122,7 +124,7 @@ def main():
     )
     if standalone_probe and any(other_features):
         parser.error('pixel-shift probe options are standalone diagnostics and cannot be combined with other features')
-    source = ROOT / 'plugins/pixel_shift_probe.c' if standalone_probe else SOURCE
+    source = (ROOT / 'plugins/pixel_shift_tag_probe.c' if args.pixel_shift_tag_probe else ROOT / 'plugins/pixel_shift_probe.c') if standalone_probe else SOURCE
     module_config_enabled = not args.no_module_config and not standalone_probe
     loaded_indicator_enabled = not args.no_loaded_indicator and module_config_enabled
     if (args.nef_dump+args.write_bench+args.raw12_video+args.menu_page_diag+args.menu_snapshot_diag)>1:
@@ -193,6 +195,7 @@ def main():
                          pixel_shift_move_probe=args.pixel_shift_move_probe,
                          pixel_shift_capture_probe=args.pixel_shift_capture_probe,
                          pixel_shift_sequence_probe=args.pixel_shift_sequence_probe,
+                         pixel_shift_tag_probe=args.pixel_shift_tag_probe,
                          menu_page_diag=args.menu_page_diag,
                          menu_snapshot_diag=args.menu_snapshot_diag,
                          menu_sdk_test=args.menu_sdk_test, histogram=False,
@@ -210,6 +213,7 @@ def main():
                f'Z62_PIXEL_SHIFT_PROBE_MOVE={int(args.pixel_shift_move_probe)}',
                f'Z62_PIXEL_SHIFT_PROBE_CAPTURE={int(args.pixel_shift_capture_probe)}',
                f'Z62_PIXEL_SHIFT_PROBE_SEQUENCE={int(args.pixel_shift_sequence_probe)}',
+               f'Z62_PIXEL_SHIFT_TAG_PROBE={int(args.pixel_shift_tag_probe)}',
                f'Z62_MENU_PAGE_DIAG={int(args.menu_page_diag)}',
                f'Z62_MENU_SNAPSHOT_DIAG={int(args.menu_snapshot_diag)}',
                f'Z62_MENU_SDK_TEST={int(args.menu_sdk_test)}',
@@ -283,7 +287,9 @@ def main():
             'writes_menu_memory': False, 'calls_page_navigation': False,
         }
     if standalone_probe:
-        description = ('sequence probe: 4-shot D7 positions, NEF capture, center, D2 restore, property restore'
+        description = ('NEF catalog/path/MakerNote read-only probe for pixel-shift tagging'
+                       if args.pixel_shift_tag_probe else
+                       'sequence probe: 4-shot D7 positions, NEF capture, center, D2 restore, property restore'
                        if args.pixel_shift_sequence_probe else
                        'capture probe: set 14-bit uncompressed + silent, call native release once, restore'
                        if args.pixel_shift_capture_probe else
