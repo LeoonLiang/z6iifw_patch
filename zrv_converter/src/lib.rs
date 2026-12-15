@@ -2,10 +2,13 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
     fs,
-    io::{self, Write},
+    io::{self, Read, Write},
     path::{Path, PathBuf},
 };
 use thiserror::Error;
+
+mod probe;
+pub use probe::{FrameProbe, ProbeReport};
 
 pub const ZRV_MAGIC: u32 = 0x3153_525a;
 const FRAME_MAGIC: u32 = 0x3152_465a;
@@ -16,6 +19,12 @@ const TARGET: u32 = 0x0170_0062;
 const PAGE: usize = 4096;
 const WB_MAGIC: u32 = 0x3142_575a;
 const WB_VERSION: u32 = 1;
+const EI_MAGIC: u32 = 0x3149_455a;
+const EI_VERSION: u32 = 1;
+const EI_HEADER_WORD: usize = 28;
+const EI_GROUP_100: [u32; 7] = [100, 125, 160, 200, 250, 320, 400];
+const EI_GROUP_800: [u32; 7] = [800, 1000, 1250, 1600, 2000, 2500, 3200];
+const EI_GAINS_Q12: [u32; 7] = [4096, 5161, 6502, 8192, 10321, 13004, 16384];
 
 #[derive(Debug, Error)]
 pub enum Error {
@@ -51,6 +60,28 @@ impl ColorProfile {
         Ok(serde_json::from_str(include_str!(
             "../README.profile.json"
         ))?)
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct ExposureIndex {
+    pub ei: u32,
+    pub base_iso: u32,
+    pub offset_thirds: u32,
+    pub exposure_offset_ev: f64,
+    pub preview_gain_q12: u32,
+}
+
+pub fn exposure_index_summary(value: Option<&ExposureIndex>) -> String {
+    match value {
+        Some(ei) => format!(
+            "曝光指数: EI {}（基础 ISO {}，RAW 欠曝 +{:.2} EV，预览增益 {:.3}×）",
+            ei.ei,
+            ei.base_iso,
+            ei.exposure_offset_ev,
+            ei.preview_gain_q12 as f64 / 4096.0
+        ),
+        None => "曝光指数: 未记录".into(),
     }
 }
 
@@ -97,8 +128,42 @@ pub struct ConvertReport {
     pub white_level: u32,
     pub outputs: Vec<String>,
     pub output_sha256: Vec<String>,
+    pub exposure_index: Option<ExposureIndex>,
     pub stream: StreamSummary,
+    pub probe: FrameProbe,
+    pub converted_probe: FrameProbe,
     pub wav: Option<WavReport>,
+}
+
+impl ConvertReport {
+    pub fn completion_summary(&self) -> String {
+        let probe = &self.converted_probe;
+        format!(
+            "完成: 输出 {} 帧（有效 {} 帧，补帧 {} 帧）{}\n\
+             本次转换范围: 前 {} 个时间轴位置，丢帧 {} / {}（{:.2}%），跳过 {} 帧\n\
+             源数据重复: {} 帧（相邻重复 {} 帧，不含补帧；不计入确认丢帧）\n\
+             源文件全片: 丢帧 {} / {}（{:.2}%）\n{}",
+            self.frames,
+            self.frames - self.duplicated_frames,
+            self.duplicated_frames,
+            if self.wav.is_some() {
+                "，WAV 已导出"
+            } else {
+                ""
+            },
+            probe.records,
+            probe.missing_frames,
+            probe.records,
+            probe.missing_percent,
+            probe.missing_frames as usize - self.duplicated_frames,
+            probe.repeated_frames,
+            probe.contiguous_repeated_frames,
+            self.probe.missing_frames,
+            self.probe.records,
+            self.probe.missing_percent,
+            exposure_index_summary(self.exposure_index.as_ref()),
+        )
+    }
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
@@ -111,6 +176,7 @@ pub struct StreamSummary {
     pub end_reason: Option<u32>,
     pub white_balance_initial: Option<[u32; 4]>,
     pub white_balance_updates: Vec<WhiteBalanceUpdate>,
+    pub exposure_index: Option<ExposureIndex>,
     pub pcm_samples: u64,
     pub pcm_partial_groups: u32,
 }
@@ -261,6 +327,73 @@ fn read_wb(w: &[u32]) -> Result<[u32; 4], Error> {
     }
     Ok([w[2], w[3], w[4], w[5]])
 }
+fn read_exposure_index(data: &[u8]) -> Result<Option<ExposureIndex>, Error> {
+    if data.len() < (EI_HEADER_WORD + 6) * 4 {
+        return Ok(None);
+    }
+    let w = words(data, EI_HEADER_WORD * 4, 6)?;
+    if w[0] == 0 {
+        if w[1..].iter().any(|v| *v != 0) {
+            return Err(Error::Invalid(
+                "invalid ZEI1 exposure-index metadata".into(),
+            ));
+        }
+        return Ok(None);
+    }
+    if w[0] != EI_MAGIC || w[1] != EI_VERSION {
+        return Err(Error::Invalid(
+            "invalid ZEI1 exposure-index metadata".into(),
+        ));
+    }
+    let ei = w[2];
+    let base_iso = w[3];
+    let offset_thirds = w[4];
+    let gain = w[5];
+    let group = match base_iso {
+        100 => &EI_GROUP_100,
+        800 => &EI_GROUP_800,
+        _ => {
+            return Err(Error::Invalid(
+                "invalid ZEI1 exposure-index metadata".into(),
+            ))
+        }
+    };
+    let index = group
+        .iter()
+        .position(|value| *value == ei)
+        .ok_or_else(|| Error::Invalid("invalid ZEI1 exposure-index metadata".into()))?;
+    if offset_thirds as usize != index || gain != EI_GAINS_Q12[index] {
+        return Err(Error::Invalid(
+            "invalid ZEI1 exposure-index metadata".into(),
+        ));
+    }
+    Ok(Some(ExposureIndex {
+        ei,
+        base_iso,
+        offset_thirds,
+        exposure_offset_ev: offset_thirds as f64 / 3.0,
+        preview_gain_q12: gain,
+    }))
+}
+
+pub fn read_header_exposure_index(input: &Path) -> Result<Option<ExposureIndex>, Error> {
+    let mut file = fs::File::open(input)?;
+    let mut data = vec![0u8; PAGE];
+    let mut filled = 0;
+    while filled < data.len() {
+        let n = file.read(&mut data[filled..])?;
+        if n == 0 {
+            break;
+        }
+        filled += n;
+    }
+    if filled < PAGE {
+        return Err(Error::Invalid("ZRV too short".into()));
+    }
+    zrv_header(&data)?;
+    read_exposure_index(&data)
+}
+
 fn gcd(mut a: i64, mut b: i64) -> i64 {
     while b != 0 {
         (a, b) = (b, a % b);
@@ -339,6 +472,7 @@ fn parse_stream(
         return Err(Error::Invalid("invalid ZWB1 header".into()));
     }
     summary.white_balance_initial = current;
+    summary.exposure_index = read_exposure_index(data)?;
     let width = u32_at(data, 44)? as usize;
     let height = u32_at(data, 48)? as usize;
     let max_payload = width * height * 19 / 8;
@@ -515,6 +649,7 @@ fn write_dng(
     white: u32,
     bits: u32,
     neutral: Option<Vec<Rational>>,
+    baseline_exposure: Option<Rational>,
     force: bool,
 ) -> Result<(), Error> {
     if path.exists() && !force {
@@ -622,6 +757,9 @@ fn write_dng(
     }
     if let Some(v) = neutral {
         e(50728, 5, 3, rational_bytes(&v, false));
+    }
+    if let Some(v) = baseline_exposure {
+        e(50730, 10, 1, rational_bytes(&[v], true));
     }
     entries.sort_by_key(|x| x.0);
     let type_size = |k: u16| match k {
@@ -743,16 +881,11 @@ fn output_frames(
     plan
 }
 
-pub fn convert_file(
-    input: &Path,
-    options: &ConvertOptions,
-    mut progress: impl FnMut(usize, usize),
-) -> Result<ConvertReport, Error> {
-    let data = fs::read(input)?;
+fn zrv_header(data: &[u8]) -> Result<Vec<u32>, Error> {
     if data.len() < PAGE {
         return Err(Error::Invalid("ZRV too short".into()));
     }
-    let h = words(&data, 0, 16)?;
+    let h = words(data, 0, 16)?;
     if h[0] != ZRV_MAGIC || h[1] != 13 || h[2] != TARGET || h[3] != 64 {
         return Err(Error::Unsupported("expected ZRV v13 for Z62 C 1.70".into()));
     }
@@ -781,10 +914,41 @@ pub fn convert_file(
     {
         return Err(Error::Unsupported("unsupported Z62 v13 header".into()));
     }
+    Ok(h)
+}
+
+pub fn probe_file(input: &Path) -> Result<ProbeReport, Error> {
+    let data = fs::read(input)?;
+    zrv_header(&data)?;
+    let mut stream = StreamSummary::default();
+    let frames = parse_stream(&data, &mut stream, &mut Vec::new())?;
+    let probe = probe::probe_frames(&probe::frame_digests(&frames), stream.records);
+    let exposure_index = stream.exposure_index.clone();
+    Ok(ProbeReport {
+        input: input.display().to_string(),
+        stream,
+        exposure_index,
+        probe,
+    })
+}
+
+pub fn convert_file(
+    input: &Path,
+    options: &ConvertOptions,
+    mut progress: impl FnMut(usize, usize),
+) -> Result<ConvertReport, Error> {
+    let data = fs::read(input)?;
+    let h = zrv_header(&data)?;
+    let [src_w, src_h, src_stride, code_bits] = [h[4], h[5], h[6], h[7]];
+    let [fps_n, frame_step] = [h[8], h[9]];
+    let [width, height, crop_x, crop_y] = [h[11], h[12], h[13], h[14]];
+    let bits = if h[15] == 0 { 12 } else { h[15] };
     let (profile_black, white) = dng_levels(options.profile.as_ref(), options.black_level, bits);
     let mut summary = StreamSummary::default();
     let mut audio_blocks = Vec::new();
     let frames = parse_stream(&data, &mut summary, &mut audio_blocks)?;
+    let digests = probe::frame_digests(&frames);
+    let probe = probe::probe_frames(&digests, summary.records);
     let plan = output_frames(
         &frames,
         summary.records,
@@ -792,10 +956,20 @@ pub fn convert_file(
         options.limit,
     );
     let total = plan.len();
+    let converted_records = if options.limit.is_some_and(|limit| total == limit) {
+        plan.last().map(|(ordinal, _)| *ordinal).unwrap_or(0)
+    } else {
+        summary.records
+    };
+    let converted_probe = probe::probe_frames(&digests, converted_records);
     let leading_missing_frames = frames
         .first()
         .map(|f| f.ordinal - 1)
         .unwrap_or(summary.records);
+    let baseline_exposure = summary
+        .exposure_index
+        .as_ref()
+        .map(|ei| Rational(ei.offset_thirds as i32, 3));
     let mut duplicated_frames = 0;
     let mut outputs = Vec::new();
     let mut ordinals = Vec::new();
@@ -843,6 +1017,7 @@ pub fn convert_file(
             white,
             bits,
             neutral,
+            baseline_exposure.clone(),
             options.force,
         )?;
         outputs.push(path);
@@ -862,6 +1037,7 @@ pub fn convert_file(
     } else {
         None
     };
+    let exposure_index = summary.exposure_index.clone();
     Ok(ConvertReport {
         input: input.display().to_string(),
         input_sha256: sha256_hex(&data),
@@ -892,7 +1068,10 @@ pub fn convert_file(
             .map(|p| sha256_hex(&fs::read(p).unwrap_or_default()))
             .collect(),
         outputs: outputs.iter().map(|p| p.display().to_string()).collect(),
+        exposure_index,
         stream: summary,
+        probe,
+        converted_probe,
         wav,
     })
 }
@@ -1134,7 +1313,7 @@ mod tests {
         let temp = std::env::temp_dir().join(format!("zrv-converter-{}.dng", std::process::id()));
         let _ = fs::remove_file(&temp);
         let pixels = vec![1u16, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
-        write_dng(&temp, &pixels, 4, 4, None, Some(15), 1023, 10, None, false).unwrap();
+        write_dng(&temp, &pixels, 4, 4, None, Some(15), 1023, 10, None, Some(Rational(6, 3)), false).unwrap();
         let data = fs::read(&temp).unwrap();
         let ifd = u32::from_le_bytes(data[4..8].try_into().unwrap()) as usize;
         let count = u16::from_le_bytes(data[ifd..ifd + 2].try_into().unwrap()) as usize;
@@ -1149,6 +1328,11 @@ mod tests {
         }
         assert_eq!(tags[&50717].2, 1023);
         assert_eq!(tags[&50714].2, 15);
+        let baseline = tags[&50730];
+        assert_eq!((baseline.0, baseline.1), (10, 1));
+        let numerator = i32::from_le_bytes(data[baseline.2 as usize..baseline.2 as usize + 4].try_into().unwrap());
+        let denominator = i32::from_le_bytes(data[baseline.2 as usize + 4..baseline.2 as usize + 8].try_into().unwrap());
+        assert_eq!((numerator, denominator), (6, 3));
         let off = tags[&273].2 as usize;
         assert_eq!(
             u16::from_le_bytes(data[off..off + 2].try_into().unwrap()),
@@ -1156,6 +1340,34 @@ mod tests {
         );
         assert!(data.windows(4).any(|v| v == [0, 1, 1, 2]));
         fs::remove_file(temp).unwrap();
+    }
+
+    #[test]
+    fn parses_exposure_index_metadata() {
+        let write_ei = |data: &mut [u8], record: [u32; 6]| {
+            for (i, value) in record.iter().enumerate() {
+                data[EI_HEADER_WORD * 4 + i * 4..EI_HEADER_WORD * 4 + i * 4 + 4]
+                    .copy_from_slice(&value.to_le_bytes());
+            }
+        };
+        let mut data = vec![0u8; PAGE];
+        assert!(read_exposure_index(&data).unwrap().is_none());
+        write_ei(&mut data, [EI_MAGIC, EI_VERSION, 400, 100, 6, 16384]);
+        assert_eq!(
+            read_exposure_index(&data).unwrap(),
+            Some(ExposureIndex {
+                ei: 400,
+                base_iso: 100,
+                offset_thirds: 6,
+                exposure_offset_ev: 2.0,
+                preview_gain_q12: 16384,
+            })
+        );
+        write_ei(&mut data, [EI_MAGIC, EI_VERSION, 1600, 800, 3, 8192]);
+        let parsed = read_exposure_index(&data).unwrap().unwrap();
+        assert_eq!((parsed.ei, parsed.base_iso, parsed.offset_thirds), (1600, 800, 3));
+        write_ei(&mut data, [EI_MAGIC, EI_VERSION, 1600, 100, 3, 8192]);
+        assert!(read_exposure_index(&data).is_err());
     }
 
     #[test]

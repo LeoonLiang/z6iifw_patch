@@ -1,7 +1,7 @@
 use clap::Parser;
 use std::path::PathBuf;
 use zrv_converter::{
-    convert_file, export_wav_file, ColorProfile, ConvertOptions, DroppedFrameMode,
+    convert_file, export_wav_file, probe_file, ColorProfile, ConvertOptions, DroppedFrameMode,
 };
 
 #[derive(Parser)]
@@ -12,6 +12,8 @@ struct Args {
     output: Option<PathBuf>,
     #[arg(long)]
     wav: Option<PathBuf>,
+    #[arg(long, conflicts_with_all = ["output", "wav"], help = "Analyze all source frames without writing DNG or WAV files")]
+    probe: bool,
     #[arg(long)]
     color_profile: Option<PathBuf>,
     #[arg(long)]
@@ -28,8 +30,14 @@ struct Args {
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args = Args::parse();
+    if args.probe {
+        let report = probe_file(&args.input)?;
+        eprintln!("{}", report.completion_summary());
+        println!("{}", serde_json::to_string_pretty(&report)?);
+        return Ok(());
+    }
     if args.output.is_none() && args.wav.is_none() {
-        return Err("provide --output and/or --wav".into());
+        return Err("provide --output and/or --wav, or use --probe".into());
     }
     if args.output.is_none() {
         let wav = args.wav.as_ref().unwrap();
@@ -61,6 +69,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let report = convert_file(&args.input, &options, |done, total| {
         eprintln!("{done}/{total}")
     })?;
+    eprintln!("{}", report.completion_summary());
     println!("{}", serde_json::to_string_pretty(&report)?);
     Ok(())
 }

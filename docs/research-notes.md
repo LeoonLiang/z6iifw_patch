@@ -1680,3 +1680,23 @@ python3 z62_extensions/tools/build_package.py \
 - `z62_extensions/sdk/exposure_index.h` 增加缓存原生 ISO 组（初始 100，检测到 100/800 时更新）与 `z62_ei_display_value()`，用于非法 ISO 时仍显示当前 EI 档位数值。EI 预览增益/元数据仍只在 ISO100/800 下生效。
 
 **本地验证：** 全功能构建 `artifacts/ei-indicator-v3/Z62APP.BIN` 43,364 字节，SHA-256 `03b0739110ab0740f6af3a2555ef1d370b86fbda5c8b9866a9198f673ea40233`（仅已知 RWX 链接警告）；`--raw12-video --waveform --no-loaded-indicator` 构建通过，11 项 Python 测试通过，`git diff --check` 通过。Unicorn 2.1.4 控制流测试通过：Off 不绘制；ISO100/EI200 绘制左上图标且无警告；100 ms 节流；ISO800 同档位无警告；切到 ISO400 时先清除旧图标并绘制带黄色圆徽标的警告；关闭后清除图标区域，所有绘制矩形位于 `(14,44,112,26)` 内。尚未真机验证字模方向、徽标位置/大小、刷新闪烁以及与画幅辅助线/原生 UI 的叠加影响。
+
+
+### Rust 转换器 ZEI1 曝光指数解析（2026-12-15）
+
+`zrv_converter` 现与 Python 转换器 `tools/zrv_to_dng.py` 对齐，支持 ZRV v13 文件头 word 28–33（小端）的可选 `ZEI1` 记录：magic `0x3149455a`、版本 `1`、EI、`base_iso`、`offset_thirds`、`preview_gain_q12`。校验规则：全 0 表示无元数据；非零时检查魔数/版本，`base_iso` 为 100 或 800，EI 属于对应 1/3 档组（100 组：100/125/160/200/250/320/400；800 组：800/1000/1250/1600/2000/2500/3200），`offset_thirds` 等于组内下标，预览增益等于 Q12 表 `4096/5161/6502/8192/10321/13004/16384` 对应项；非法组合报错。
+
+实现位置与行为：
+
+- `zrv_converter/src/lib.rs`：新增 `ExposureIndex`、`read_exposure_index()`、`read_header_exposure_index()`（仅读前 4 KiB 文件头）和 `exposure_index_summary()`；`StreamSummary`、`ConvertReport`、`ProbeReport` 均包含 `exposure_index`；`convert_file` 按 `offset_thirds/3` EV 向每个 DNG 写入 TIFF tag 50730 `BaselineExposure`（SRATIONAL）；CLI/GUI 完成摘要追加 EI 行。
+- `zrv_converter/src/bin/zrv-converter-gui.rs`：选择输入文件后立即调用 `read_header_exposure_index()` 并显示「EI 指数」行；解析失败显示错误文本。
+- `zrv_converter/src/probe.rs`：`ProbeReport` 增加 `exposure_index` 并在摘要输出。
+- `zrv_converter/README.md`、`README.en.md`：补充 ZEI1 格式、合法组、JSON 字段、DNG `BaselineExposure`、CLI/GUI 摘要与库接口说明。
+
+本地验证：
+
+- `cargo test --locked --features gui -q`：7 项单元测试与 4 项集成测试全部通过；新增测试覆盖全 0、base_iso 100/EI400/offset 6/gain 16384、base_iso 800/EI1600/offset 3/gain 8192、非法 EI 组合以及 DNG tag 50730 = 6/3。
+- `cargo build --locked --release --features gui --bins`：构建成功。
+- 合成含 `ZEI1`（base_iso=100、EI=400、offset=6、gain=16384）的 ZRV：`zrv-converter --probe` 顶层与 `stream` 的 `exposure_index` 均为 `{ei:400, base_iso:100, offset_thirds:6, exposure_offset_ev:2.0, preview_gain_q12:16384}`，stderr 输出 `曝光指数: EI 400（基础 ISO 100，RAW 欠曝 +2.00 EV，预览增益 4.000×）`；转换 1 帧的 DNG 实测 tag 50730 为 `type=10 count=1 值=6/3`。真实相机卡当时未挂载，未对真机 EI400 文件重复执行 CLI 验证；此前 Python 转换器已核验真机样片元数据一致。
+
+工作区说明：修改前 `zrv_converter` 已存在用户的 probe/丢帧分析未提交改动（`src/probe.rs`、`tests/probe.rs`、CLI/GUI/README 的 probe 部分）；本次 EI 改动与这些内容位于同一批文件，提交时一并纳入，未回退或覆盖原 probe 功能。

@@ -7,7 +7,7 @@ A Rust implementation of ZRV v13 to DNG conversion, with a reusable `zrv_convert
 - `zrv-converter`: command-line converter.
 - `zrv-converter-gui`: egui/eframe desktop interface with native file dialogs and progress reporting. Requires the `gui` feature.
 
-The library parses Nikon Z 6II C 1.70 ZRV v13 containers, decodes Nikon F0 lossless RAW frames, writes uncompressed 16-bit Bayer DNGs, maps recorded white-balance gains to `AsShotNeutral`, and exports embedded stereo PCM to WAV. 10-bit DNGs use `WhiteLevel=1023`; 12-bit DNGs use the profile's white level. The default profile is embedded from `README.profile.json`, matching `tools/z62_liveview_color_profile.json` in the repository.
+The library parses Nikon Z 6II C 1.70 ZRV v13 containers, decodes Nikon F0 lossless RAW frames, writes uncompressed 16-bit Bayer DNGs, maps recorded white-balance gains to `AsShotNeutral`, parses optional `ZEI1` exposure-index metadata into DNG `BaselineExposure`, and exports embedded stereo PCM to WAV. 10-bit DNGs use `WhiteLevel=1023`; 12-bit DNGs use the profile's white level. The default profile is embedded from `README.profile.json`, matching `tools/z62_liveview_color_profile.json` in the repository.
 
 ## Build
 
@@ -36,7 +36,7 @@ Windows executables have an `.exe` suffix. On macOS, launch the GUI with:
 ./target/release/zrv-converter-gui
 ```
 
-The GUI selects input ZRV, DNG prefix, optional WAV output and color profile, dropped-frame handling, frame limit, and overwrite permission. Conversion runs in a background thread with progress displayed. Current UI labels are Chinese.
+The GUI selects input ZRV, DNG prefix, optional WAV output and color profile, dropped-frame handling, frame limit, and overwrite permission. Selecting a file immediately parses and displays the “EI 指数” line. Conversion runs in a background thread with progress displayed. Completion shows output count, missing-frame count and percentage, inserted and skipped frames, and repeated source payloads. Select an input and click “仅分析丢帧 / 重复帧” to analyze the whole clip without converting it. Current UI labels are Chinese.
 
 ## GitHub builds and releases
 
@@ -95,6 +95,57 @@ CLI and GUI default to **duplicate previous**. Explicit missing-frame records ar
 `--limit` caps the number of DNGs actually written, including duplicates. `duplicated_frames` reports inserted frames; `frames` reports total output, and `stream.missing_frames` remains the source missing-frame count. The GUI's “丢帧处理” option uses the same rules.
 
 WAV always covers the full recording timeline, regardless of skip mode or `--limit`. Playing skipped output as a continuous, gapless sequence shortens video duration. Leading gaps require audio alignment using original frame ordinals.
+
+## Missing and repeated frame analysis
+
+On completion, the CLI prints a summary to stderr and the GUI displays it in the window. CLI stdout remains JSON for redirection. Analysis follows the source NEF payload SHA-256 comparisons in `tools/analyze_zrv_source.py`, without requiring Python or an RST file. To analyze a whole clip without writing DNG or WAV files:
+
+```sh
+./target/release/zrv-converter input.ZRV --probe
+```
+
+`--probe` conflicts with `--output` and `--wav`. It always analyzes the whole source, regardless of `--limit` or the compensation mode. It does not decode RAW pixels and cannot replace full conversion validation. Continue using the Python tool for RST capture timing and pipeline correlation.
+
+Conversion reports include `probe` for the entire source and `converted_probe` for the converted timeline prefix. Probe-only reports include `probe`. The converted prefix starts at original timeline position 1 and ends at the last output ordinal if `--limit` is reached; otherwise it covers the entire clip, including leading and trailing gaps.
+
+| Field | Meaning |
+| --- | --- |
+| `records` / `valid_frames` | Timeline positions / valid source frames, excluding inserted frames |
+| `missing_frames` / `missing_percent` | Explicit missing records / their percentage of timeline positions; 0% for an empty timeline |
+| `missing_ordinals` | Missing original frame ordinals |
+| `distinct_payloads` / `repeated_frames` | Unique source payloads / repeat occurrences (valid frames minus unique payloads) |
+| `contiguous_repeated_frames` | Repeats with consecutive original ordinals and identical payloads, excluding each run's first frame |
+| `repeated_runs` / `contiguous_run_lengths` | Groups of consecutive identical frames / histogram of run lengths, including singletons |
+| `repeated_payload_groups` / `repeated_payload_intervals` | Groups of all identical payloads / histogram of ordinal intervals between successive occurrences of each payload |
+
+The summary's inserted count is the number of DNGs duplicated by the converter. Its skipped count is missing frames within the converted prefix minus inserted frames. Repeated source payloads are counted separately from inserted frames and are not added to `missing_frames`: identical data alone does not establish sensor frame loss. White-balance metadata does not affect payload comparisons.
+
+For example, a seven-position timeline with three missing frames, including one leading gap, produces six DNGs by default: four valid source frames and two inserted frames. The summary reports `3 / 7 (42.86%)` missing and one skipped frame.
+
+Library users can call `probe_file(Path::new("input.ZRV"))` for the same analysis; `convert_file` includes these statistics automatically.
+
+## Exposure index (EI) metadata
+
+ZRV v13 header words 28–33 optionally record `ZEI1` exposure index (little-endian): magic `0x3149455a` (`ZEI1`), version `1`, EI value, base ISO, RAW underexposure offset in 1/3-stop units, and preview gain Q12. The converter validates their consistency and supports two groups:
+
+| Base ISO | EI values | Offset (1/3-stop units) | Preview gain Q12 |
+| --- | --- | --- | --- |
+| 100 | 100 / 125 / 160 / 200 / 250 / 320 / 400 | 0–6 | 4096 / 5161 / 6502 / 8192 / 10321 / 13004 / 16384 |
+| 800 | 800 / 1000 / 1250 / 1600 / 2000 / 2500 / 3200 | 0–6 | 4096 / 5161 / 6502 / 8192 / 10321 / 13004 / 16384 |
+
+All zeros mean no EI metadata; nonzero metadata with a mismatched magic, version, group, offset, or gain is reported as an error. Conversion and probe reports include `exposure_index` at the top level and inside `stream` (`null` when absent):
+
+```json
+{
+  "ei": 400,
+  "base_iso": 100,
+  "offset_thirds": 6,
+  "exposure_offset_ev": 2.0,
+  "preview_gain_q12": 16384
+}
+```
+
+`exposure_offset_ev` is the RAW underexposure in EV (positive means the RAW is underexposed and needs later brightening). Every DNG receives TIFF tag 50730 `BaselineExposure` (SRATIONAL, value `offset_thirds/3` EV). The CLI stderr summary and GUI summary show a line such as `曝光指数: EI 400（基础 ISO 100，RAW 欠曝 +2.00 EV，预览增益 4.000×）`, or `曝光指数: 未记录` when absent. Library users can call `read_header_exposure_index(Path::new("input.ZRV"))` to read only the file header.
 
 ## Library API
 

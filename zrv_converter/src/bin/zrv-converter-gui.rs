@@ -7,7 +7,10 @@ use std::{
     sync::mpsc::{self, Receiver},
     thread,
 };
-use zrv_converter::{convert_file, ColorProfile, ConvertOptions, DroppedFrameMode};
+use zrv_converter::{
+    convert_file, exposure_index_summary, probe_file, read_header_exposure_index, ColorProfile,
+    ConvertOptions, DroppedFrameMode,
+};
 
 enum GuiMessage {
     Progress(usize, usize),
@@ -23,6 +26,7 @@ struct App {
     dropped_frames: DroppedFrameMode,
     limit: String,
     status: String,
+    ei_summary: String,
     progress: f32,
     receiver: Option<Receiver<GuiMessage>>,
 }
@@ -38,6 +42,7 @@ impl Default for App {
             dropped_frames: DroppedFrameMode::default(),
             limit: String::new(),
             status: "请选择 ZRV 文件".into(),
+            ei_summary: "曝光指数: 未记录".into(),
             progress: 0.0,
             receiver: None,
         }
@@ -59,8 +64,8 @@ impl eframe::App for App {
                         self.status = format!("转换中: {done}/{total}");
                     }
                     GuiMessage::Finished(result) => {
+                        self.progress = if result.is_ok() { 1.0 } else { 0.0 };
                         self.status = result.unwrap_or_else(|e| format!("失败: {e}"));
-                        self.progress = 1.0;
                         finished = true;
                     }
                 }
@@ -77,10 +82,21 @@ impl eframe::App for App {
                 ui.label("输入");
                 if ui.button("选择 ZRV…").clicked() {
                     self.input = FileDialog::new().add_filter("ZRV", &["zrv"]).pick_file();
+                    self.ei_summary = match &self.input {
+                        Some(path) => match read_header_exposure_index(path) {
+                            Ok(value) => exposure_index_summary(value.as_ref()),
+                            Err(error) => format!("曝光指数解析失败: {error}"),
+                        },
+                        None => "曝光指数: 未记录".into(),
+                    };
                 }
                 if let Some(p) = &self.input {
                     ui.label(p.display().to_string());
                 }
+            });
+            ui.horizontal(|ui| {
+                ui.label("EI 指数");
+                ui.label(&self.ei_summary);
             });
             ui.horizontal(|ui| {
                 ui.label("输出");
@@ -135,6 +151,25 @@ impl eframe::App for App {
                 ui.text_edit_singleline(&mut self.limit);
             });
             ui.add(egui::ProgressBar::new(self.progress).show_percentage());
+            if ui
+                .add_enabled(
+                    self.input.is_some() && self.receiver.is_none(),
+                    egui::Button::new("仅分析丢帧 / 重复帧"),
+                )
+                .clicked()
+            {
+                let input = self.input.clone().unwrap();
+                let (tx, rx) = mpsc::channel();
+                self.receiver = Some(rx);
+                self.status = "分析源文件中…".into();
+                self.progress = 0.0;
+                thread::spawn(move || {
+                    let result = probe_file(&input)
+                        .map(|report| report.completion_summary())
+                        .map_err(|e| e.to_string());
+                    let _ = tx.send(GuiMessage::Finished(result));
+                });
+            }
             let can_start =
                 self.input.is_some() && self.output.is_some() && self.receiver.is_none();
             if ui
@@ -176,13 +211,7 @@ impl eframe::App for App {
                                 },
                             )
                         })
-                        .map(|r| {
-                            if r.wav.is_some() {
-                                format!("完成: {} 帧，WAV 已导出", r.frames)
-                            } else {
-                                format!("完成: {} 帧", r.frames)
-                            }
-                        })
+                        .map(|r| r.completion_summary())
                         .map_err(|e| e.to_string());
                     let _ = tx.send(GuiMessage::Finished(result));
                 });
