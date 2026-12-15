@@ -159,17 +159,29 @@ static z62_u32 module_config_guide_21(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
 
 static const struct z62_native_menu_item module_config_guide_items[]={
     {Z62_MENU_SLOT+9u,0x2f65u,module_config_guide_off},
-    {Z62_MENU_SLOT+10u,0x2f66u,module_config_guide_235},
+    {Z62_MENU_SLOT+10u,0x2f66u,module_config_guide_11},
     {Z62_MENU_SLOT+11u,0x2f67u,module_config_guide_43},
-    {Z62_MENU_SLOT+12u,0x2f68u,module_config_guide_31},
-    {Z62_MENU_SLOT+13u,0x2f69u,module_config_guide_11},
-    {Z62_MENU_SLOT+14u,0x2f6au,module_config_guide_21}
+    {Z62_MENU_SLOT+12u,0x2f68u,module_config_guide_21},
+    {Z62_MENU_SLOT+13u,0x2f69u,module_config_guide_235},
+    {Z62_MENU_SLOT+14u,0x2f6au,module_config_guide_31}
 };
+
+static z62_u32 module_config_guide_selected(void)
+{
+    switch(framing_guide_mode()) {
+    case 1u: return 4u;
+    case 2u: return 2u;
+    case 3u: return 5u;
+    case 4u: return 1u;
+    case 5u: return 3u;
+    default: return 0u;
+    }
+}
 
 static z62_u32 module_config_open_guide(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
 {
     (void)a;(void)b;(void)c;(void)d;
-    module_config_guide_page.selected=framing_guide_mode();
+    module_config_guide_page.selected=module_config_guide_selected();
     return z62_native_menu_show(&module_config_guide_page);
 }
 
@@ -220,11 +232,11 @@ static void module_config_worker(void *ignored)
             module_config_hist_ready=1;
             if(!module_config_guide_ready) {
                 z62_menu_set_label(9,"Off");
-                z62_menu_set_label(10,"2.35:1");
+                z62_menu_set_label(10,"1:1");
                 z62_menu_set_label(11,"4:3");
-                z62_menu_set_label(12,"3:1");
-                z62_menu_set_label(13,"1:1");
-                z62_menu_set_label(14,"2:1");
+                z62_menu_set_label(12,"2:1");
+                z62_menu_set_label(13,"2.35:1");
+                z62_menu_set_label(14,"3:1");
             }
             if(!module_config_guide_ready &&
                z62_native_menu_prepare(&module_config_guide_page,0,
