@@ -39,7 +39,7 @@ def parse(data):
     if magic != MAGIC or version != VERSION:
         raise ValueError(f"unexpected magic/version: {magic:#x}/{version}")
     base_size = HEADER + sample_count * SAMPLE
-    if size != len(data) or len(data) < base_size or len(data) > base_size + 32:
+    if size != len(data) or len(data) < base_size or (len(data) not in (base_size, base_size + 16, base_size + 32, base_size + 32 + 256)):
         raise ValueError(f"size mismatch: header={size} base={base_size} file={len(data)}")
     choices = list(struct.unpack_from("<4I", data, 40))
     write_result, close_result, volume, file_index = struct.unpack_from("<4I", data, 56)
@@ -54,6 +54,9 @@ def parse(data):
         move_status = list(struct.unpack_from("<4I", data, base_size)) + [0, 0, 0, 0]
     else:
         move_status = [0] * 8
+    sequence_offset = base_size + 32
+    has_sequence = len(data) >= sequence_offset + 256
+    sequence_data = list(struct.unpack_from("<64I", data, sequence_offset)) if has_sequence else []
     samples = []
     for index in range(sample_count):
         offset = HEADER + index * SAMPLE
@@ -83,7 +86,8 @@ def parse(data):
         "volume": chr(volume) if 32 <= volume < 127 else volume, "file_index": file_index,
         "property_ids": property_ids, "addresses": addresses,
         "reserved": reserved, "has_move_status": has_move_status,
-        "move_status": move_status, "samples": samples,
+        "move_status": move_status, "has_sequence": has_sequence,
+        "sequence_data": sequence_data, "samples": samples,
     }
 
 
@@ -100,6 +104,15 @@ def print_report(report):
     if report["has_move_status"]:
         move = report["move_status"]
         print("move_status=" + " ".join(f"{value:#x}" for value in move))
+    if report["has_sequence"]:
+        seq = report["sequence_data"]
+        print("sequence_status release=%s callbacks=%s move=%s settle=%s events=%s" % (
+            [hex(x) for x in seq[0:4]], [hex(x) for x in seq[4:8]],
+            [hex(x) for x in seq[8:12]], [hex(x) for x in seq[12:16]],
+            [hex(x) for x in seq[16:20]]))
+        print("sequence_extra baseline_read=%#x center_cmd=%#x d2_restore=%#x "
+              "post_d2_read=%#x post_d2_report=%#x settings_set=%#x settings_restore=%#x" %
+              tuple(seq[24:31]))
     previous = None
     for sample in report["samples"]:
         props = tuple(tuple(pair) for pair in sample["property_values"])

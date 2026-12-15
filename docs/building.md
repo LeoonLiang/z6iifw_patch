@@ -91,6 +91,7 @@ llvm-nm --version
 | `--pixel-shift-probe-safe` | 同上的排障版：不发送 BodyVR F040、不写 VR 内存 | 独立构建，与 `--pixel-shift-probe`/`--pixel-shift-move-probe` 互斥 |
 | `--pixel-shift-move-probe` | 移动/准备探针：基线 F040、D7 移动、回中、D2 恢复正常 VR、设置并恢复 14-bit 未压缩/静音属性、上下文恢复 | 独立构建，互斥；会短暂移动机身防抖机构并临时修改属性，尚未真机验证 |
 | `--pixel-shift-capture-probe` | 单张拍摄探针：设置 14-bit 未压缩/静音，调用 Z6II 原厂释放函数拍一张 NEF，恢复属性并写报告 | 独立构建，互斥；会触发一次快门并写 NEF，尚未真机验证 |
+| `--pixel-shift-sequence-probe` | 四张序列探针：设置 14-bit 未压缩/静音，D7 四角移动并各拍一张 NEF，回中、D2 恢复、恢复属性 | 独立构建，互斥；会移动传感器并拍四张 NEF，尚未真机验证 |
 | `--no-loaded-indicator` | 关闭非竖屏配置服务中的 `hacked by imjiong` 设定菜单行 | 默认开启 |
 | `--no-module-config` | 关闭非竖屏配置服务菜单行/初始化；SDK 配置读写 API 仍可由其他功能使用 | 默认开启 |
 | `--output PATH` | 指定模块输出路径 | 默认 `artifacts/Z62APP.BIN` |
@@ -146,6 +147,13 @@ python3 z62_extensions/tools/build.py --pixel-shift-move-probe \
 ```sh
 python3 z62_extensions/tools/build.py --pixel-shift-capture-probe \
   --output artifacts/pixel-shift-probe-capture/Z62APP.BIN --force
+```
+
+四张序列探针会按 Z7II 4-shot 网格位置 `(0,0)(21,0)(21,18)(0,18)` 依次 D7 移动、等待 `VR_HOLD` 目标稳定、各调用一次原厂释放拍照，随后回中、D2 恢复 `VR_NORMAL`、恢复原始属性并写报告。报告包含 `sequence_data[64]`（`move_status[8]` 之后），解析脚本会打印每张的释放/回调/移动/稳定状态及中心/D2/属性结果；会拍四张 NEF，尚未真机验证：
+
+```sh
+python3 z62_extensions/tools/build.py --pixel-shift-sequence-probe \
+  --output artifacts/pixel-shift-probe-sequence/Z62APP.BIN --force
 ```
 
 ```sh

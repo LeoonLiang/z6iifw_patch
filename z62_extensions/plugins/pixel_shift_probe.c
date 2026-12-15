@@ -21,6 +21,9 @@
 #ifndef Z62_PIXEL_SHIFT_PROBE_CAPTURE
 #define Z62_PIXEL_SHIFT_PROBE_CAPTURE 0
 #endif
+#ifndef Z62_PIXEL_SHIFT_PROBE_SEQUENCE
+#define Z62_PIXEL_SHIFT_PROBE_SEQUENCE 0
+#endif
 
 /* Z6II C1.70 mappings of the Z7II pixel_shift BodyVR layout. */
 #define PSP_BODY_VR_STATE 0xc1866c38u
@@ -89,6 +92,9 @@ struct psp_report {
     z62_u32 reserved[4];
     struct psp_sample samples[PSP_SAMPLES];
     z62_u32 move_status[8];
+#if Z62_PIXEL_SHIFT_PROBE_SEQUENCE
+    z62_u32 sequence_data[64];
+#endif
 };
 
 static const z62_u32 psp_property_ids[PSP_PROPERTIES] = {
@@ -408,6 +414,68 @@ static z62_u32 psp_write_file(int file, const void *buffer, z62_u32 size)
     return 0;
 }
 
+static int psp_signed16(const unsigned char *p)
+{
+    return (short)(p[0] | (p[1] << 8));
+}
+
+static int psp_abs(int value)
+{
+    return value < 0 ? -value : value;
+}
+
+static int psp_position_matches(const unsigned char *telemetry, const unsigned char *center,
+                                int x_target, int y_target)
+{
+    if (telemetry[0x22] != 0x40u) return 0;
+    for (unsigned i = 0; i < 3u; ++i) {
+        int target = i == 0 ? x_target : y_target;
+        int measured = psp_signed16(telemetry + 0x24u + 2u * i);
+        if (psp_signed16(telemetry + 2u * i) != target ||
+            psp_abs(measured - target) > 24) return 0;
+        if (center && target && i < 2u) {
+            int origin = psp_signed16(center + 0x24u + 2u * i);
+            if (psp_abs(measured - origin - target) > 28) return 0;
+        }
+    }
+    return 1;
+}
+
+static __attribute__((unused)) int psp_wait_position(const unsigned char *center,
+                                                     int x_target, int y_target,
+                                                     unsigned char *telemetry)
+{
+    int consecutive = 0;
+    for (z62_u32 attempt = 0; attempt < 25u; ++attempt) {
+        unsigned char sample[PSP_VR_TELEMETRY_BYTES];
+        z62_u32 status = psp_read_position(sample);
+        if (!status) {
+            if (psp_position_matches(sample, center, x_target, y_target)) {
+                if (++consecutive >= 2) {
+                    if (telemetry) psp_copy_bytes(telemetry, sample, sizeof(sample));
+                    return 1;
+                }
+            } else consecutive = 0;
+        }
+        psp_sleep(100);
+    }
+    return 0;
+}
+
+static __attribute__((unused)) void psp_make_payload(unsigned char *payload, int x, int y)
+{
+    payload[0] = 0;
+    payload[1] = (unsigned char)x;
+    payload[2] = (unsigned char)((unsigned short)x >> 8);
+    payload[3] = (unsigned char)y;
+    payload[4] = (unsigned char)((unsigned short)y >> 8);
+    payload[5] = 16;
+    payload[6] = 16;
+    payload[7] = 0;
+    payload[8] = 0;
+    payload[9] = 2;
+}
+
 static __attribute__((unused)) z62_u32 psp_release_done(z62_u32 event, z62_u32 a, z62_u32 b, z62_u32 c)
 {
     (void)a;
@@ -490,7 +558,65 @@ static void psp_worker(void *ignored)
     psp_report.vr_choices_status = 0xffffffffu;
 #endif
 
-#if Z62_PIXEL_SHIFT_PROBE_CAPTURE
+#if Z62_PIXEL_SHIFT_PROBE_SEQUENCE
+    psp_snapshot_d2();
+    z62_u32 original_depth = psp_property(0x0507u, 0);
+    z62_u32 original_compression = psp_property(0x0506u, 0);
+    z62_u32 original_silent = psp_property(0x057au, 0);
+    int depth_ok = psp_set_property(0x0507u, 1u);
+    int compression_ok = psp_set_property(0x0506u, 0u);
+    int silent_ok = psp_set_property(0x057au, 1u);
+    psp_report.sequence_data[29] = (depth_ok ? 1u : 0u) |
+                                   (compression_ok ? 2u : 0u) |
+                                   (silent_ok ? 4u : 0u);
+    psp_sleep(300);
+    psp_fill_sample(0, 1, 0);
+    psp_report.sequence_data[24] = psp_report.samples[0].vr_status;
+    unsigned char center_telemetry[PSP_VR_TELEMETRY_BYTES];
+    psp_copy_bytes(center_telemetry, psp_report.samples[0].telemetry, sizeof(center_telemetry));
+    static const int corner_x[4] = {0, 21, 21, 0};
+    static const int corner_y[4] = {0, 0, 18, 18};
+    for (z62_u32 shot = 0; shot < 4u; ++shot) {
+        unsigned char payload[10];
+        psp_make_payload(payload, corner_x[shot], corner_y[shot]);
+        psp_report.sequence_data[8u + shot] = psp_send_position(payload);
+        unsigned char hold[PSP_VR_TELEMETRY_BYTES];
+        int settled = psp_wait_position(shot ? center_telemetry : 0,
+                                        -4 * corner_x[shot], -4 * corner_y[shot], hold);
+        psp_report.sequence_data[12u + shot] = settled ? 1u : 0u;
+        psp_fill_sample(1u + shot, 1, 0);
+        psp_report.sequence_data[shot] = psp_capture_release();
+        for (z62_u32 attempt = 0; attempt < 10u; ++attempt) {
+            if (__atomic_load_n(&psp_release_callbacks, __ATOMIC_ACQUIRE)) break;
+            psp_sleep(100);
+        }
+        psp_sleep(2500);
+        psp_report.sequence_data[4u + shot] =
+            __atomic_load_n(&psp_release_callbacks, __ATOMIC_ACQUIRE);
+        psp_report.sequence_data[16u + shot] = psp_release_event;
+    }
+    static const unsigned char center_payload[10] = {0, 0, 0, 0, 0, 16, 16, 0, 0, 2};
+    psp_report.sequence_data[25] = psp_send_position(center_payload);
+    psp_sleep(500);
+    psp_fill_sample(5, 1, 0);
+    psp_report.sequence_data[26] = psp_restore_d2();
+    psp_sleep(300);
+    psp_fill_sample(6, 1, 0);
+    psp_report.sequence_data[27] = psp_report.samples[6].vr_status;
+    psp_report.sequence_data[28] = psp_report.samples[6].telemetry[0x22];
+    int depth_restored = psp_set_property(0x0507u, original_depth);
+    int compression_restored = psp_set_property(0x0506u, original_compression);
+    int silent_restored = psp_set_property(0x057au, original_silent);
+    psp_report.sequence_data[30] = (depth_restored ? 1u : 0u) |
+                                   (compression_restored ? 2u : 0u) |
+                                   (silent_restored ? 4u : 0u);
+    psp_sleep(300);
+    psp_fill_sample(7, 1, 0);
+    psp_sleep(1000);
+    psp_fill_sample(8, 1, 0);
+    psp_sleep(1000);
+    psp_fill_sample(9, 1, 0);
+#elif Z62_PIXEL_SHIFT_PROBE_CAPTURE
     psp_fill_sample(0, 0, 0x203u);
     z62_u32 original_depth = psp_property(0x0507u, 0);
     z62_u32 original_compression = psp_property(0x0506u, 0);
@@ -619,5 +745,9 @@ z62_u32 z62_main(const struct z62_api *api)
 }
 
 _Static_assert(sizeof(struct psp_sample) == 280u, "sample layout");
+#if Z62_PIXEL_SHIFT_PROBE_SEQUENCE
+_Static_assert(sizeof(struct psp_report) == 188u + PSP_SAMPLES * 280u + 32u + 256u, "report layout");
+#else
 _Static_assert(sizeof(struct psp_report) == 188u + PSP_SAMPLES * 280u + 32u, "report layout");
+#endif
 _Static_assert(sizeof(struct psp_sample) % 4u == 0u, "sample alignment");

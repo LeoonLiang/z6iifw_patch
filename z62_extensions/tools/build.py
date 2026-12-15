@@ -73,6 +73,8 @@ def main():
                         help='standalone pixel-shift D7 small-move/center and D2/property diagnostic')
     parser.add_argument('--pixel-shift-capture-probe', action='store_true',
                         help='standalone pixel-shift single 14-bit uncompressed silent NEF capture probe')
+    parser.add_argument('--pixel-shift-sequence-probe', action='store_true',
+                        help='standalone pixel-shift four-shot D7 sequence NEF capture probe')
     parser.add_argument('--output', type=Path, default=Path('artifacts/Z62APP.BIN'),
                         help='module output path (default: %(default)s)')
     parser.add_argument('--menu-page-diag', action='store_true',
@@ -99,9 +101,9 @@ def main():
     if args.portrait_popup_diag and not (args.raw12_video and args.portrait_live_invalidate_probe_hook):
         parser.error('--portrait-popup-diag requires RAW video and the live invalidation probe')
 
-    if not (args.portrait or args.evf or args.movie or args.video_rotation or args.waveform or args.nef_dump or args.write_bench or args.focus_probe or args.pixel_shift_probe or args.pixel_shift_probe_safe or args.pixel_shift_move_probe or args.pixel_shift_capture_probe or args.raw12_video or args.raw_menu_test or args.menu_page_diag or args.menu_snapshot_diag or args.menu_sdk_test or not args.no_module_config):
+    if not (args.portrait or args.evf or args.movie or args.video_rotation or args.waveform or args.nef_dump or args.write_bench or args.focus_probe or args.pixel_shift_probe or args.pixel_shift_probe_safe or args.pixel_shift_move_probe or args.pixel_shift_capture_probe or args.pixel_shift_sequence_probe or args.raw12_video or args.raw_menu_test or args.menu_page_diag or args.menu_snapshot_diag or args.menu_sdk_test or not args.no_module_config):
         parser.error('select at least one feature')
-    probe_modes = (args.pixel_shift_probe, args.pixel_shift_probe_safe, args.pixel_shift_move_probe, args.pixel_shift_capture_probe)
+    probe_modes = (args.pixel_shift_probe, args.pixel_shift_probe_safe, args.pixel_shift_move_probe, args.pixel_shift_capture_probe, args.pixel_shift_sequence_probe)
     if sum(probe_modes) > 1:
         parser.error('pixel-shift probe modes are mutually exclusive')
     standalone_probe = any(probe_modes)
@@ -187,6 +189,7 @@ def main():
                          pixel_shift_probe_safe=args.pixel_shift_probe_safe,
                          pixel_shift_move_probe=args.pixel_shift_move_probe,
                          pixel_shift_capture_probe=args.pixel_shift_capture_probe,
+                         pixel_shift_sequence_probe=args.pixel_shift_sequence_probe,
                          menu_page_diag=args.menu_page_diag,
                          menu_snapshot_diag=args.menu_snapshot_diag,
                          menu_sdk_test=args.menu_sdk_test, histogram=False,
@@ -203,6 +206,7 @@ def main():
                f'Z62_PIXEL_SHIFT_PROBE_SAFE={int(args.pixel_shift_probe_safe)}',
                f'Z62_PIXEL_SHIFT_PROBE_MOVE={int(args.pixel_shift_move_probe)}',
                f'Z62_PIXEL_SHIFT_PROBE_CAPTURE={int(args.pixel_shift_capture_probe)}',
+               f'Z62_PIXEL_SHIFT_PROBE_SEQUENCE={int(args.pixel_shift_sequence_probe)}',
                f'Z62_MENU_PAGE_DIAG={int(args.menu_page_diag)}',
                f'Z62_MENU_SNAPSHOT_DIAG={int(args.menu_snapshot_diag)}',
                f'Z62_MENU_SDK_TEST={int(args.menu_sdk_test)}',
@@ -275,7 +279,9 @@ def main():
             'writes_menu_memory': False, 'calls_page_navigation': False,
         }
     if standalone_probe:
-        description = ('capture probe: set 14-bit uncompressed + silent, call native release once, restore'
+        description = ('sequence probe: 4-shot D7 positions, NEF capture, center, D2 restore, property restore'
+                       if args.pixel_shift_sequence_probe else
+                       'capture probe: set 14-bit uncompressed + silent, call native release once, restore'
                        if args.pixel_shift_capture_probe else
                        'move/prep probe: D7 small move, F040 readback, center, D2 restore, property set/restore'
                        if args.pixel_shift_move_probe else
@@ -285,8 +291,8 @@ def main():
             'file': 'PSPxxx.BIN', 'magic': '0x31505350', 'version': 1,
             'samples': 10, 'sample_interval_ms': 1000,
             'description': description,
-            'writes_sensor_position': args.pixel_shift_move_probe,
-            'triggers_capture': args.pixel_shift_capture_probe,
+            'writes_sensor_position': args.pixel_shift_move_probe or args.pixel_shift_sequence_probe,
+            'triggers_capture': args.pixel_shift_capture_probe or args.pixel_shift_sequence_probe,
             'writes_camera_properties': args.pixel_shift_move_probe or args.pixel_shift_capture_probe,
             'bodyvr_requests': not args.pixel_shift_probe_safe,
         }
