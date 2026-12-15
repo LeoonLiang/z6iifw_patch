@@ -1726,3 +1726,36 @@ python3 z62_extensions/tools/build_package.py \
 
 
 **真机反馈（2026-12-15）：** 用户报告此前已在主核多轮尝试开启 NEON，均未成功；NEON 在 NOR 区代码中即被禁用，之后无法重新开启，且禁用前的寄存器值未知。因此当前将该平台的 NEON 视为在现有固件/权限路径下不可用，不纳入功能实现依赖；后续加速方案不应假设 NEON 可用，优先使用 ARMv7 整数 DSP 指令（`smlad`/`smuad` 等）、多任务并行和内存访问优化。NEON 的理论用途仅作为若未来找到合法开启路径时的参考，不代表当前可交付能力。
+
+
+### Z6II 像素位移 BodyVR 只读探针（2026-12-15，实验，未真机验证）
+
+**输入与映射工具：** Z7II 主模块 `modules/Z7_2_0170/eg1840_mas_01700.raw` SHA-256 `a218daf0234cebc11ed3b9277208a884eace242a32af3a60ef25081ce6221ae6`；Z6II 主模块 `modules/Z6_2_0170/3_eg1850_mas_01700.raw` SHA-256 `7b85aa96ea25d6b23481627313082476619ccb4dd3634a585de4ed896d350071`。使用 `z62_extensions/tools/map_addresses.py`（Capstone 5.0.7）分别对 `pixel_shift` 的代码/RAM 地址做前缀匹配和 literal 引用投票，原始报告临时输出在 `/tmp/ps_code_map.json`、`/tmp/ps_ram_map.json`，未入库。以下代码/RAM 地址均为映射候选，尚未真机验证。
+
+**代码映射（直接静态证据，前缀长度见括号）：**
+
+- Z7II `0x103aa994/95` → Z6II `0x103acd98/99`（构建 F040 读请求包，前缀24）
+- `0x103ac27a/7b` → `0x103ae67e/7f`（构建队列 slot，前缀48）
+- `0x103abeba/bb` → `0x103ae2be/bf`（提交队列通道，前缀64）
+- `0x103abe32/33` → `0x103ae236/37`（队列槽处理，前缀64）
+- `0x103b8f08/09` → `0x103bb30c/0d`（写通道回调，前缀64）
+- `0x103b9134/35` → `0x103bb538/39`（读目标回调地址，前缀64）
+- `0x103b7bcc/cd` → `0x103b9fd0/d1`（队列槽地址辅助，前缀64）
+- `0x103b7cfa/fb` → `0x103ba0fe/ff`（前缀64）
+- `0x103d58fa/fb` → `0x103deb5a/5b`（队列锁/解锁，归一化映射；前缀候选 0）
+- `0x103dc539` → `0x103dec95`（sleep，已有 `build_host.py` 与现有探针映射）
+- `0x10100491` → `0x10100491`（属性读取候选，前缀64，完全相同地址）
+- `0x1063c7d5` → `0x1063f9e9`（属性读取候选，归一化映射；现有 Z6II 波形/直方图代码使用 `0x1063f9e9`）
+- `0x101011f5` → `0x101011f5`（VR 模式选项查询，前缀64）
+
+**RAM 映射（literal 投票候选）：**
+
+- BodyVR 区：`0xb1866cb0`→`0xc1866c38`（state，票数8）、`0xb1866bfc`→`0xc1866b84`（queue，8）、`0xb1866ab4`→`0xc1866a3c`（callback，17、2 refs）、`0xb1866af0`→`0xc1866a78`（D4 cache，8）、`0xb1866b18`→`0xc1866aa0`（write context，9）。该组相对偏移保持一致（相比 Z7II 整体移动 `+0x10000000-0x78`）；`BODY_VR_PENDING`（Z7II `0xb1866c08`）为 queue+0x0c，推断 Z6II `0xc1866b90`，非独立 literal 命中。
+- VR 工作区：`0xb23c4770`→`0xc23b0870`（D2 cache，8）、`0xb23be28c`→`0xc23aa38c`（D2 settings，8）、`0xb23c4cb4`→`0xc23b0db4`（queue slots，17）、`0xb23be0a0`→`0xc23aa1a0`（command，106）、`0xb23c49e0`→`0xc23b0ae0`（request，8）、`0xb23be3a0`→`0xc23aa4a0`（request meta，88）。`PIXEL_VR_WRITE_DATA` 无直接 literal，按 Z7II 相对 command `+0x144` 推算 Z6II 为 `0xc23aa2e4`，本探针未使用写通道。
+- 队列函数序言检查（适配 Z7II `pixel_vr_queue_ready`）：Z6II 映射地址实际半字为 `0xb510, 0xf000, 0xb530, 0x491c, 0xe92d, 0xb570×3`，与预期结构一致；探针仅在全部通过时才尝试 F040。
+
+**新增探针模块：** `z62_extensions/plugins/pixel_shift_probe.c`，通过 `build.py --pixel-shift-probe` 独立构建（不与其他功能组合）。启动约 1.5 s 后采样 20 次、每秒一次，写入唯一命名的 `B/PSPxxx.BIN` 或 `A/PSPxxx.BIN`。报告包含：magic `0x31505350`/版本1、13 项拍照属性的两个读取函数候选值（0x056d VR mode、0x1698 VR effective、0x057a silent、0x0506 RAW compression、0x0507 RAW depth、0x0008 self-timer、0x0209 release mode、0x020a continuous mode、0x056f/0x0570/0x057d bracketing、0x168c/0x112c 模式属性）、VR 模式可选能力、BodyVR state/queue/misc 原始字、D2 cache/settings 原始字，以及 F040 遥测 `0x0fe0`/0x2a 字节。只在队列序言检查通过且 `bus_idle` 时发送 F040 读请求；超时 5000 tick，不发送 D7/F1F1 位置移动。报告为小端 188 字节头 + 20×280 字节样本；`tools/analyze_pixel_shift_probe.py` 负责解析和打印。`write_result/close_result` 字段在文件写入完成后才赋值到内存，因此写出的文件内仍可能为 0；文件大小/magic 与退出后读取可验证完整性。
+
+**本地验证：** `python3 -m py_compile z62_extensions/tools/build.py tools/analyze_pixel_shift_probe.py` 通过；实际构建 `artifacts/pixel-shift-probe-v1/Z62APP.BIN`，2,180 字节，SHA-256 `a9c4092dc736d279340e8afc8be64954557daf770dcb1a14ed590d7683aaa7f2`（仅已知 RWX 链接警告），manifest 源为 `plugins/pixel_shift_probe.c`。用合成 188+20×280 字节报告测试解析脚本通过。尚未真机测试。
+
+**未解决/真机风险：** 所有 BodyVR 地址均为映射候选；F040 请求结构、队列回调与 D2 地址若与 Z6II 语义不一致，可能出现状态 0x100/0x102/0x103、5000 tick 超时或相机异常，真机前应备份数据并在空卡短测；探针不移动传感器，因此即使成功也只证明遥测读取链可用，D7 移动、四步标定和 14-bit 未压缩 NEF 拍摄仍需后续阶段验证。属性读取的两个候选哪个是实际当前值、以及 Z6II 属性 ID 是否与 Z7II 完全一致，需要从报告中对照菜单设置确认。

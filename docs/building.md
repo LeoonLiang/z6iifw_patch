@@ -87,6 +87,7 @@ llvm-nm --version
 | `--write-bench` | 分别以 256 KiB、1 MiB、4 MiB 写调用测试 64 MiB，缓存维护固定为 256 KiB | 无；QEMU 三份内容已逐字节校验；不采集 RAW；真机待验证 |
 | `--write-bench-volume {auto,A,B}` | 限制基准输出卷；`auto` 依次尝试 B、A，日志记录实际卷 | 只能与 `--write-bench` 一起使用，默认 `auto` |
 | `--focus-probe` | 对焦属性和原生绘制诊断，生成 `FOCUSPROP.BIN` | 自动启用 `--portrait` |
+| `--pixel-shift-probe` | 独立只读 BodyVR/拍照属性探针，采样 20 次并写 `PSPxxx.BIN` | 独立构建，不能与其它功能组合；不发移动命令、不拍 NEF |
 | `--no-loaded-indicator` | 关闭非竖屏配置服务中的 `hacked by imjiong` 设定菜单行 | 默认开启 |
 | `--no-module-config` | 关闭非竖屏配置服务菜单行/初始化；SDK 配置读写 API 仍可由其他功能使用 | 默认开启 |
 | `--output PATH` | 指定模块输出路径 | 默认 `artifacts/Z62APP.BIN` |
@@ -115,6 +116,21 @@ python3 z62_extensions/tools/build.py --write-bench \
 ```
 
 备份并替换卡上的 `Z62APP.BIN`，确保至少有 256 MiB 可用空间，保持非录像状态启动并等待约 25 秒。每轮生成 `BENCH000–002.BIN`（各 64 MiB，共 192 MiB）及对应的 `B12S000–002.BIN`；最后一份状态头 `data[18]` 应为 3、`data[2]` 应为 0。若相机开始录像，基准会停止并关闭当前文件。测试后恢复正式模块，取回三份状态文件供分析；旧数据不会被覆盖，重复测试前自行清理不再需要的 `BENCH*.BIN`。状态布局和速度换算见[研究笔记](research-notes.md#相机文件系统写速基准)。QEMU 内容校验不代表真机数据已读回校验，也不代表模拟器速度适用于真实介质。
+
+### 像素位移 BodyVR 只读探针
+
+```sh
+python3 z62_extensions/tools/build.py --pixel-shift-probe \
+  --output artifacts/pixel-shift-probe-v1/Z62APP.BIN --force
+```
+
+该配置为独立诊断模块，不与其它功能组合。将输出复制到卡根目录的 `Z62APP.BIN`；开机进入照片模式并保持实时取景约 21 秒（启动延迟约 1.5 秒，随后每秒采样一次，共 20 次），然后关机取卡。模块在 B 或 A 卡优先选择未占用的 `PSP000.BIN` 至 `PSP999.BIN` 写出报告；用下面的命令读取：
+
+```sh
+python3 tools/analyze_pixel_shift_probe.py /path/to/PSP000.BIN
+```
+
+报告包含 13 项拍照相关属性、VR 模式可选能力、BodyVR 队列/状态/VR 参数原始字，以及 F040 只读遥测（发送前后校验队列，仅在服务空闲时尝试）。探针不发送 D7 位置移动命令，不修改属性，不触发拍照，也不生成 NEF。真机结果尚未验证；若 `vr_status=0` 且 telemetry 中位置字段合理，才说明 BodyVR 读取链可用。
 
 ### 默认发布组合
 

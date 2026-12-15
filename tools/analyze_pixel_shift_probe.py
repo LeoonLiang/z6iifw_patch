@@ -1,0 +1,115 @@
+#!/usr/bin/env python3
+"""Parse pixel-shift BodyVR/profile probe reports written as PSPxxx.BIN."""
+import argparse
+import struct
+from pathlib import Path
+
+MAGIC = 0x31505350
+VERSION = 1
+HEADER = 188
+SAMPLE = 280
+PROPERTIES = 13
+PROPERTY_NAMES = {
+    0x056d: "VR_MODE",
+    0x1698: "VR_EFFECTIVE",
+    0x057a: "SILENT",
+    0x0506: "RAW_COMPRESSION",
+    0x0507: "RAW_DEPTH",
+    0x0008: "SELF_TIMER",
+    0x0209: "RELEASE_MODE",
+    0x020a: "CONTINUOUS_MODE",
+    0x056f: "BRACKETING_TYPE",
+    0x0570: "BRACKETING_COUNT",
+    0x057d: "BRACKETING_PROGRAM",
+    0x168c: "MODE_A",
+    0x112c: "MODE_B",
+}
+
+
+def signed16(value):
+    return value - 0x10000 if value & 0x8000 else value
+
+
+def parse(data):
+    if len(data) < HEADER:
+        raise ValueError("file too short for header")
+    (magic, version, size, sample_count, interval,
+     vr_ready, vr_status, vr_factory, vr_read_only, vr_count,
+     *rest) = struct.unpack_from("<10I", data, 0)
+    if magic != MAGIC or version != VERSION:
+        raise ValueError(f"unexpected magic/version: {magic:#x}/{version}")
+    expected = HEADER + sample_count * SAMPLE
+    if size != expected or len(data) < expected:
+        raise ValueError(f"size mismatch: header={size} expected={expected} file={len(data)}")
+    choices = list(struct.unpack_from("<4I", data, 40))
+    write_result, close_result, volume, file_index = struct.unpack_from("<4I", data, 56)
+    property_ids = list(struct.unpack_from(f"<{PROPERTIES}I", data, 72))
+    addresses = list(struct.unpack_from("<12I", data, 124))
+    samples = []
+    for index in range(sample_count):
+        offset = HEADER + index * SAMPLE
+        (tick, status, d2_cache) = struct.unpack_from("<3I", data, offset)
+        vr_state = list(struct.unpack_from("<8I", data, offset + 12))
+        vr_queue = list(struct.unpack_from("<6I", data, offset + 44))
+        vr_misc = list(struct.unpack_from("<8I", data, offset + 68))
+        telemetry = data[offset + 100:offset + 100 + 0x2a]
+        prop_offset = offset + 144
+        values = [list(struct.unpack_from("<2I", data, prop_offset + 8 * i))
+                  for i in range(PROPERTIES)]
+        d2_settings = list(struct.unpack_from("<4I", data, offset + 248))
+        d2_cache_words = list(struct.unpack_from("<4I", data, offset + 264))
+        target = tuple(signed16(struct.unpack_from("<H", telemetry, 2 * i)[0]) for i in range(3))
+        measured = tuple(signed16(struct.unpack_from("<H", telemetry, 0x24 + 2 * i)[0]) for i in range(3))
+        samples.append(dict(
+            index=index, tick=tick, vr_status=status, d2_cache=d2_cache,
+            vr_state=vr_state, vr_queue=vr_queue, vr_misc=vr_misc,
+            telemetry=telemetry, property_values=values,
+            d2_settings=d2_settings, d2_cache_words=d2_cache_words,
+            report=telemetry[0x22], target=target, measured=measured,
+        ))
+    return {
+        "sample_count": sample_count, "sample_interval_ms": interval,
+        "vr_queue_ready": vr_ready, "vr_choices": (vr_status, vr_factory, vr_read_only, vr_count, choices),
+        "write_result": write_result, "close_result": close_result,
+        "volume": chr(volume) if 32 <= volume < 127 else volume, "file_index": file_index,
+        "property_ids": property_ids, "addresses": addresses, "samples": samples,
+    }
+
+
+def print_report(report):
+    print(f"samples={report['sample_count']} interval_ms={report['sample_interval_ms']} "
+          f"vr_queue_ready={report['vr_queue_ready']}")
+    status, factory, read_only, count, choices = report["vr_choices"]
+    print(f"vr_choices status={status} factory={factory} read_only={read_only} count={count} values={choices}")
+    print("volumes:", report["volume"], "file_index:", report["file_index"])
+    names = [PROPERTY_NAMES.get(value, f"0x{value:04x}") for value in report["property_ids"]]
+    print("addresses:", " ".join(f"0x{value:08x}" for value in report["addresses"]))
+    previous = None
+    for sample in report["samples"]:
+        props = tuple(tuple(pair) for pair in sample["property_values"])
+        if props != previous:
+            text = " ".join(
+                f"{name}={pair[0]}/{pair[1]}" for name, pair in zip(names, props)
+            )
+            print(f"props @{sample['index']}: {text}")
+            previous = props
+    for sample in report["samples"]:
+        if sample["vr_status"] == 0:
+            state = f"target={sample['target']} measured={sample['measured']} report={sample['report']:#x}"
+        else:
+            state = f"telemetry={sample['telemetry'].hex()}"
+        print(f"[{sample['index']:02d}] tick={sample['tick']} vr=0x{sample['vr_status']:x} "
+              f"d2=0x{sample['d2_cache']:x} {state} "
+              f"misc={[hex(x) for x in sample['vr_misc']]}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("report", type=Path)
+    args = parser.parse_args()
+    report = parse(args.report.read_bytes())
+    print_report(report)
+
+
+if __name__ == "__main__":
+    main()

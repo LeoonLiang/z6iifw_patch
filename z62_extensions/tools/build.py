@@ -65,6 +65,8 @@ def main():
                         help='restrict write-bench output to a volume (default: try B then A)')
     parser.add_argument('--focus-probe', action='store_true',
                         help='enable focus diagnostics; implies --portrait')
+    parser.add_argument('--pixel-shift-probe', action='store_true',
+                        help='standalone read-only pixel-shift BodyVR/property diagnostic; writes PSPxxx.BIN')
     parser.add_argument('--output', type=Path, default=Path('artifacts/Z62APP.BIN'),
                         help='module output path (default: %(default)s)')
     parser.add_argument('--menu-page-diag', action='store_true',
@@ -91,8 +93,25 @@ def main():
     if args.portrait_popup_diag and not (args.raw12_video and args.portrait_live_invalidate_probe_hook):
         parser.error('--portrait-popup-diag requires RAW video and the live invalidation probe')
 
-    if not (args.portrait or args.evf or args.movie or args.video_rotation or args.waveform or args.nef_dump or args.write_bench or args.focus_probe or args.raw12_video or args.raw_menu_test or args.menu_page_diag or args.menu_snapshot_diag or args.menu_sdk_test or not args.no_module_config):
+    if not (args.portrait or args.evf or args.movie or args.video_rotation or args.waveform or args.nef_dump or args.write_bench or args.focus_probe or args.pixel_shift_probe or args.raw12_video or args.raw_menu_test or args.menu_page_diag or args.menu_snapshot_diag or args.menu_sdk_test or not args.no_module_config):
         parser.error('select at least one feature')
+    standalone_probe = args.pixel_shift_probe
+    other_features = (
+        args.portrait, args.portrait_no_hooks, args.portrait_draw_hook, args.portrait_nav_hook,
+        args.portrait_touch_hook, args.portrait_live_hook, args.portrait_live_probe_hook,
+        args.portrait_live_invalidate_probe_hook, args.portrait_touch_slot_hook,
+        args.portrait_page_hook, args.portrait_menu_refresh_hook, args.evf, args.movie,
+        args.video_rotation, args.waveform, args.raw12_video, args.raw12_video_mxic_test,
+        args.raw12_video_hplus_table, args.raw12_video_source_trace, args.raw12_video_write_bench,
+        args.raw12_video_queue_trace, args.nef_dump, args.write_bench, args.focus_probe,
+        args.menu_page_diag, args.menu_snapshot_diag, args.menu_sdk_test, args.raw_menu_test,
+        args.portrait_popup_diag, args.portrait_video_ui_diag,
+    )
+    if args.pixel_shift_probe and any(other_features):
+        parser.error('--pixel-shift-probe is a standalone diagnostic and cannot be combined with other features')
+    source = ROOT / 'plugins/pixel_shift_probe.c' if standalone_probe else SOURCE
+    module_config_enabled = not args.no_module_config and not standalone_probe
+    loaded_indicator_enabled = not args.no_loaded_indicator and module_config_enabled
     if (args.nef_dump+args.write_bench+args.raw12_video+args.menu_page_diag+args.menu_snapshot_diag)>1:
         parser.error('RAW12 video, NEF dump, write-bench and menu diagnostics are mutually exclusive')
     if (args.menu_page_diag or args.menu_snapshot_diag or args.menu_sdk_test) and (args.portrait or args.evf or args.movie or args.video_rotation or args.focus_probe):
@@ -155,18 +174,20 @@ def main():
                          raw12_video_hplus_table=args.raw12_video_hplus_table,
                          nef_dump=args.nef_dump,
                          write_bench=args.write_bench, write_bench_volume=args.write_bench_volume,
-                         focus_probe=args.focus_probe, menu_page_diag=args.menu_page_diag,
+                         focus_probe=args.focus_probe, pixel_shift_probe=args.pixel_shift_probe,
+                         menu_page_diag=args.menu_page_diag,
                          menu_snapshot_diag=args.menu_snapshot_diag,
                          menu_sdk_test=args.menu_sdk_test, histogram=False,
-                         module_config=not args.no_module_config,
-                         loaded_indicator=not args.no_loaded_indicator and not args.no_module_config,
+                         module_config=module_config_enabled,
+                         loaded_indicator=loaded_indicator_enabled,
                          portrait_menu=False)
     raw12_hook = args.nef_dump or args.write_bench or args.raw12_video
     raw12_export = args.nef_dump or args.write_bench
     defines = [f'Z62_WITH_PORTRAIT={int(portrait)}',
                'Z62_PORTRAIT_NO_MENU=1',
-               f'Z62_WITH_LOADED_INDICATOR={int(not args.no_loaded_indicator and not args.no_module_config)}',
-               f'Z62_WITH_MODULE_CONFIG={int(not args.no_module_config)}',
+               f'Z62_WITH_LOADED_INDICATOR={int(loaded_indicator_enabled)}',
+               f'Z62_WITH_MODULE_CONFIG={int(module_config_enabled)}',
+               f'Z62_PIXEL_SHIFT_PROBE={int(args.pixel_shift_probe)}',
                f'Z62_MENU_PAGE_DIAG={int(args.menu_page_diag)}',
                f'Z62_MENU_SNAPSHOT_DIAG={int(args.menu_snapshot_diag)}',
                f'Z62_MENU_SDK_TEST={int(args.menu_sdk_test)}',
@@ -213,11 +234,11 @@ def main():
     if not args.force and (args.output.exists() or manifest.exists()):
         parser.error('output or manifest already exists; use --force to replace them')
 
-    image, report = build_native(SOURCE, defines)
+    image, report = build_native(source, defines)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_bytes(image)
     digest = hashlib.sha256(image).hexdigest()
-    report.update(source='plugins/extensions.c', configuration=configuration,
+    report.update(source=source.relative_to(ROOT).as_posix(), configuration=configuration,
                   defines=defines, module_bytes=len(image), module_sha256=digest,
                   camera_verified=False)
     if args.menu_page_diag:
@@ -237,6 +258,14 @@ def main():
             'fixed_addresses': ['0xC181C598', '0xB2BBC6C8', '0xC1853E24', '0xC2033520'],
             'dereferences_runtime_pointers': False,
             'writes_menu_memory': False, 'calls_page_navigation': False,
+        }
+    if args.pixel_shift_probe:
+        report['diagnostic'] = {
+            'file': 'PSPxxx.BIN', 'magic': '0x31505350', 'version': 1,
+            'samples': 20, 'sample_interval_ms': 1000,
+            'description': 'read-only property and BodyVR F040 telemetry probe',
+            'writes_sensor_position': False,
+            'writes_camera_properties': False,
         }
     manifest.write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
     print(json.dumps(dict(output=str(args.output), configuration=configuration,
