@@ -103,28 +103,45 @@ static z62_u32 module_config_open_raw(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
 
 #define MODULE_CONFIG_EI_ROW ((Z62_WITH_LOADED_INDICATOR ? 1u : 0u) + 1u + (Z62_WITH_WAVEFORM ? 2u : 0u))
 
-static z62_u32 module_config_ei_apply(z62_u32 value)
+static z62_u32 module_config_ei_label_base=100u;
+
+static void module_config_ei_set_labels(z62_u32 base)
 {
-    if(z62_ei_set_value(value)) return 1;
-    module_config_menu.rows[MODULE_CONFIG_EI_ROW][5]=value ? 0xd2u : 0xd1u;
+    static const char *const labels_100[7]={"EI 100","EI 125","EI 160","EI 200","EI 250","EI 320","EI 400"};
+    static const char *const labels_800[7]={"EI 800","EI 1000","EI 1250","EI 1600","EI 2000","EI 2500","EI 3200"};
+    const char *const *labels=base==800u ? labels_800 : labels_100;
+    for(z62_u32 i=0;i<7u;++i) z62_menu_set_label(16u+i,labels[i]);
+    module_config_ei_label_base=base;
+}
+
+static void module_config_ei_refresh_labels(void)
+{
+    z62_u32 base=z62_ei_base_iso();
+    if(base && base!=module_config_ei_label_base) module_config_ei_set_labels(base);
+}
+
+static z62_u32 module_config_ei_apply(z62_u32 step)
+{
+    if(z62_ei_set_step(step)) return 1;
+    module_config_menu.rows[MODULE_CONFIG_EI_ROW][5]=step ? 0xd2u : 0xd1u;
     return 0;
 }
 static z62_u32 module_config_ei_off(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
 { (void)a;(void)b;(void)c;(void)d;return module_config_ei_apply(0u); }
 static z62_u32 module_config_ei_100(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
-{ (void)a;(void)b;(void)c;(void)d;return module_config_ei_apply(100u); }
+{ (void)a;(void)b;(void)c;(void)d;return module_config_ei_apply(1u); }
 static z62_u32 module_config_ei_125(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
-{ (void)a;(void)b;(void)c;(void)d;return module_config_ei_apply(125u); }
+{ (void)a;(void)b;(void)c;(void)d;return module_config_ei_apply(2u); }
 static z62_u32 module_config_ei_160(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
-{ (void)a;(void)b;(void)c;(void)d;return module_config_ei_apply(160u); }
+{ (void)a;(void)b;(void)c;(void)d;return module_config_ei_apply(3u); }
 static z62_u32 module_config_ei_200(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
-{ (void)a;(void)b;(void)c;(void)d;return module_config_ei_apply(200u); }
+{ (void)a;(void)b;(void)c;(void)d;return module_config_ei_apply(4u); }
 static z62_u32 module_config_ei_250(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
-{ (void)a;(void)b;(void)c;(void)d;return module_config_ei_apply(250u); }
+{ (void)a;(void)b;(void)c;(void)d;return module_config_ei_apply(5u); }
 static z62_u32 module_config_ei_320(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
-{ (void)a;(void)b;(void)c;(void)d;return module_config_ei_apply(320u); }
+{ (void)a;(void)b;(void)c;(void)d;return module_config_ei_apply(6u); }
 static z62_u32 module_config_ei_400(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
-{ (void)a;(void)b;(void)c;(void)d;return module_config_ei_apply(400u); }
+{ (void)a;(void)b;(void)c;(void)d;return module_config_ei_apply(7u); }
 
 static const struct z62_native_menu_item module_config_ei_items[]={
     {Z62_MENU_SLOT+15u,0x2f6bu,module_config_ei_off},
@@ -139,10 +156,7 @@ static const struct z62_native_menu_item module_config_ei_items[]={
 
 static z62_u32 module_config_ei_selected(void)
 {
-    z62_u32 value=z62_ei_value();
-    if(!value) return 0u;
-    z62_u32 index=z62_ei_index(value);
-    return index==0xffffffffu ? 0u : index+1u;
+    return z62_ei_raw_step();
 }
 
 static z62_u32 module_config_open_ei(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
@@ -154,7 +168,7 @@ static z62_u32 module_config_open_ei(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
 
 static z62_u32 module_config_ei_value(void)
 {
-    return z62_ei_value() ? 0xd2u : 0xd1u;
+    return z62_ei_raw_step() ? 0xd2u : 0xd1u;
 }
 #endif
 
@@ -281,13 +295,7 @@ static void module_config_worker(void *ignored)
             module_config_raw_ready=1;
             if(!module_config_ei_ready) {
                 z62_menu_set_label(15,"Off");
-                z62_menu_set_label(16,"EI 100");
-                z62_menu_set_label(17,"EI 125");
-                z62_menu_set_label(18,"EI 160");
-                z62_menu_set_label(19,"EI 200");
-                z62_menu_set_label(20,"EI 250");
-                z62_menu_set_label(21,"EI 320");
-                z62_menu_set_label(22,"EI 400");
+                module_config_ei_set_labels(z62_ei_base_iso()==800u ? 800u : 100u);
             }
             if(!module_config_ei_ready &&
                z62_native_menu_prepare(&module_config_ei_page,0,
@@ -347,6 +355,9 @@ static void module_config_worker(void *ignored)
                 module_config_installed=1;
             }
         }
+#if Z62_RAW12_VIDEO
+        if(module_config_installed) module_config_ei_refresh_labels();
+#endif
         z62_u32 delay_ticks=module_config_installed ? 100u : 10u;
 #if Z62_WITH_WAVEFORM
         if (module_config_installed) delay_ticks=histogram_sample_worker();

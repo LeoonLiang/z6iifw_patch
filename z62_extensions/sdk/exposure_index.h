@@ -9,49 +9,76 @@
 #define Z62_EI_METADATA_MAGIC 0x3149455au
 #define Z62_EI_METADATA_VERSION 1u
 #define Z62_EI_HEADER_WORD 28u
-#define Z62_EI_BASE_ISO 100u
+#define Z62_EI_MOVIE_ISO_WORD 0xc256a984u
+#define Z62_EI_MOVIE_ISO_100 0x78u
+#define Z62_EI_MOVIE_ISO_800 0xc0u
+#define Z62_EI_STEP_COUNT 7u
 #define Z62_EI_GAIN_Q12_ONE 4096u
 #define Z62_EI_SHOOTING_MODE 0xc253dab8u
 
-static const z62_u32 z62_ei_values[7]={100u,125u,160u,200u,250u,320u,400u};
+static const z62_u32 z62_ei_values_100[7]={100u,125u,160u,200u,250u,320u,400u};
+static const z62_u32 z62_ei_values_800[7]={800u,1000u,1250u,1600u,2000u,2500u,3200u};
 static const z62_u32 z62_ei_gain_q12[7]={4096u,5161u,6502u,8192u,10321u,13004u,16384u};
 
-static inline z62_u32 z62_ei_index(z62_u32 value)
+static inline z62_u32 z62_ei_raw_step(void)
 {
-    for(z62_u32 i=0;i<7u;++i) if(z62_ei_values[i]==value) return i;
-    return 0xffffffffu;
+    z62_u32 raw=z62_user_config_get(Z62_EI_CONFIG_KEY,0u);
+    if(!raw) return 0u;
+    if(raw<=Z62_EI_STEP_COUNT) return raw;
+    for(z62_u32 i=0;i<Z62_EI_STEP_COUNT;++i)
+        if(z62_ei_values_100[i]==raw) return i+1u;
+    return 0u;
 }
 
-static inline z62_u32 z62_ei_value(void)
+static inline z62_u32 z62_ei_set_step(z62_u32 step)
 {
-    z62_u32 value=z62_user_config_get(Z62_EI_CONFIG_KEY,0u);
-    return z62_ei_index(value)==0xffffffffu ? 0u : value;
+    if(step>Z62_EI_STEP_COUNT) return 1u;
+    return z62_user_config_set(Z62_EI_CONFIG_KEY,step)==Z62_USER_CONFIG_OK ? 0u : 1u;
 }
 
-static inline z62_u32 z62_ei_set_value(z62_u32 value)
+static inline z62_u32 z62_ei_base_iso(void)
 {
-    if(value && z62_ei_index(value)==0xffffffffu) return 1u;
-    return z62_user_config_set(Z62_EI_CONFIG_KEY,value)==Z62_USER_CONFIG_OK ? 0u : 1u;
+    z62_u32 code=*(volatile z62_u32 *)Z62_EI_MOVIE_ISO_WORD;
+    if(code==Z62_EI_MOVIE_ISO_100) return 100u;
+    if(code==Z62_EI_MOVIE_ISO_800) return 800u;
+    return 0u;
+}
+
+static inline z62_u32 z62_ei_value_for_base(z62_u32 base,z62_u32 index)
+{
+    if(index>=Z62_EI_STEP_COUNT) return 0u;
+    if(base==100u) return z62_ei_values_100[index];
+    if(base==800u) return z62_ei_values_800[index];
+    return 0u;
+}
+
+static inline z62_u32 z62_ei_active_step(void)
+{
+    z62_u32 step=z62_ei_raw_step();
+    if(!step) return 0u;
+    if(!z62_ei_base_iso()) return 0u;
+    if(!z62_user_config_get(Z62_RAW12_CONFIG_KEY,1u)) return 0u;
+    if(*(volatile z62_u32 *)Z62_EI_SHOOTING_MODE!=1u) return 0u;
+    return step;
 }
 
 static inline z62_u32 z62_ei_active(void)
 {
-    z62_u32 value=z62_ei_value();
-    if(!value) return 0u;
-    if(!z62_user_config_get(Z62_RAW12_CONFIG_KEY,1u)) return 0u;
-    if(*(volatile z62_u32 *)Z62_EI_SHOOTING_MODE!=1u) return 0u;
-    return value;
+    z62_u32 step=z62_ei_active_step();
+    if(!step) return 0u;
+    return z62_ei_value_for_base(z62_ei_base_iso(),step-1u);
 }
 
 static inline z62_u32 z62_ei_header_record(z62_u32 *record)
 {
-    z62_u32 value=z62_ei_active();
-    z62_u32 index=z62_ei_index(value);
-    if(!value || index==0xffffffffu) return 0u;
+    z62_u32 step=z62_ei_active_step();
+    if(!step) return 0u;
+    z62_u32 base=z62_ei_base_iso();
+    z62_u32 index=step-1u;
     record[0]=Z62_EI_METADATA_MAGIC;
     record[1]=Z62_EI_METADATA_VERSION;
-    record[2]=value;
-    record[3]=Z62_EI_BASE_ISO;
+    record[2]=z62_ei_value_for_base(base,index);
+    record[3]=base;
     record[4]=index;
     record[5]=z62_ei_gain_q12[index];
     return 1u;
@@ -92,14 +119,12 @@ static inline z62_u32 z62_ei_gains_equal(const z62_u32 a[4],const z62_u32 b[4])
 
 static inline void z62_ei_update(void)
 {
-    z62_u32 value=z62_ei_active();
-    z62_u32 index=z62_ei_index(value);
-    z62_u32 factor=Z62_EI_GAIN_Q12_ONE;
-    if(value && index!=0xffffffffu) factor=z62_ei_gain_q12[index];
+    z62_u32 step=z62_ei_active_step();
+    z62_u32 factor=step ? z62_ei_gain_q12[step-1u] : Z62_EI_GAIN_Q12_ONE;
     z62_u32 current[4];
     z62_ei_read_gains(current);
     z62_u32 valid=z62_ei_gains_valid(current);
-    if(!value || factor==Z62_EI_GAIN_Q12_ONE) {
+    if(!step || factor==Z62_EI_GAIN_Q12_ONE) {
         if(z62_ei_state_applied) {
             if(valid && z62_ei_gains_equal(current,z62_ei_state_scaled))
                 z62_ei_write_gains(z62_ei_state_raw);

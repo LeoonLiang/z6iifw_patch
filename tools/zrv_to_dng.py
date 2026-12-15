@@ -187,7 +187,10 @@ WB_VERSION = 1
 EI_HEADER_WORD = 28
 EI_MAGIC = 0x3149455A
 EI_VERSION = 1
-EI_VALUES = (100, 125, 160, 200, 250, 320, 400)
+EI_GROUPS = {
+    100: (100, 125, 160, 200, 250, 320, 400),
+    800: (800, 1000, 1250, 1600, 2000, 2500, 3200),
+}
 EI_GAINS_Q12 = (4096, 5161, 6502, 8192, 10321, 13004, 16384)
 
 
@@ -221,9 +224,12 @@ def read_exposure_index(data):
     if record[0] == 0:
         return None
     magic, version, ei, base_iso, offset_thirds, gain = record
-    if magic != EI_MAGIC or version != EI_VERSION or base_iso != 100 or ei not in EI_VALUES:
+    if magic != EI_MAGIC or version != EI_VERSION or base_iso not in EI_GROUPS:
         raise ValueError('Invalid ZEI1 exposure-index metadata')
-    index = EI_VALUES.index(ei)
+    values = EI_GROUPS[base_iso]
+    if ei not in values:
+        raise ValueError('Invalid ZEI1 exposure-index metadata')
+    index = values.index(ei)
     if offset_thirds != index or gain != EI_GAINS_Q12[index]:
         raise ValueError('Invalid ZEI1 exposure-index metadata')
     return {'ei': ei, 'base_iso': base_iso, 'offset_thirds': offset_thirds,

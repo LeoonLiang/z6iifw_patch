@@ -180,6 +180,16 @@ class Zrv10Tests(unittest.TestCase):
                          EI_MAGIC, 1, 200, 100, 4, 8192)
         with self.assertRaisesRegex(ValueError, 'ZEI1'):
             read_exposure_index(data)
+        struct.pack_into('<6I', data, EI_HEADER_WORD * 4,
+                         EI_MAGIC, 1, 1600, 800, 3, 8192)
+        info = read_exposure_index(data)
+        self.assertEqual(info['base_iso'], 800)
+        self.assertEqual(info['ei'], 1600)
+        self.assertAlmostEqual(info['exposure_offset_ev'], 1.0)
+        struct.pack_into('<6I', data, EI_HEADER_WORD * 4,
+                         EI_MAGIC, 1, 1600, 100, 3, 8192)
+        with self.assertRaisesRegex(ValueError, 'ZEI1'):
+            read_exposure_index(data)
         raw = np.zeros((16, 16), dtype=np.uint16)
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / 'frame.dng'
