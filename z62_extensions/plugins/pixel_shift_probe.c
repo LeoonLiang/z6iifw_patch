@@ -18,6 +18,9 @@
 #ifndef Z62_PIXEL_SHIFT_PROBE_MOVE
 #define Z62_PIXEL_SHIFT_PROBE_MOVE 0
 #endif
+#ifndef Z62_PIXEL_SHIFT_PROBE_CAPTURE
+#define Z62_PIXEL_SHIFT_PROBE_CAPTURE 0
+#endif
 
 /* Z6II C1.70 mappings of the Z7II pixel_shift BodyVR layout. */
 #define PSP_BODY_VR_STATE 0xc1866c38u
@@ -112,6 +115,7 @@ static volatile z62_u32 psp_reply;
 static z62_u32 psp_saved_state28, psp_saved_command78, psp_saved_write_context8;
 static unsigned char psp_d2_selection[2], psp_d2_flags;
 static int psp_d2_valid;
+static volatile z62_u32 psp_release_callbacks, psp_release_event;
 
 static void psp_copy_bytes(void *destination, const void *source, z62_u32 bytes)
 {
@@ -404,6 +408,26 @@ static z62_u32 psp_write_file(int file, const void *buffer, z62_u32 size)
     return 0;
 }
 
+static __attribute__((unused)) z62_u32 psp_release_done(z62_u32 event, z62_u32 a, z62_u32 b, z62_u32 c)
+{
+    (void)a;
+    (void)b;
+    (void)c;
+    psp_release_event = event;
+    __atomic_add_fetch(&psp_release_callbacks, 1u, __ATOMIC_ACQ_REL);
+    return 0;
+}
+
+static __attribute__((unused)) z62_u32 psp_capture_release(void)
+{
+    static const z62_u32 settings[5] = {0x100u, 0, 0, 1, 1};
+    __atomic_store_n(&psp_release_callbacks, 0u, __ATOMIC_RELAXED);
+    psp_release_event = 0;
+    return PSP_CALL(0x103bcb0bu, z62_u32, const z62_u32 *,
+                    z62_u32 (*)(z62_u32, z62_u32, z62_u32, z62_u32))(
+        settings, psp_release_done);
+}
+
 static void psp_fill_sample(z62_u32 index, int read_vr, z62_u32 forced_status)
 {
     struct psp_sample *record = &psp_report.samples[index];
@@ -466,7 +490,39 @@ static void psp_worker(void *ignored)
     psp_report.vr_choices_status = 0xffffffffu;
 #endif
 
-#if Z62_PIXEL_SHIFT_PROBE_MOVE
+#if Z62_PIXEL_SHIFT_PROBE_CAPTURE
+    psp_fill_sample(0, 0, 0x203u);
+    z62_u32 original_depth = psp_property(0x0507u, 0);
+    z62_u32 original_compression = psp_property(0x0506u, 0);
+    z62_u32 original_silent = psp_property(0x057au, 0);
+    int depth_ok = psp_set_property(0x0507u, 1u);
+    int compression_ok = psp_set_property(0x0506u, 0u);
+    int silent_ok = psp_set_property(0x057au, 1u);
+    psp_report.move_status[2] = (depth_ok ? 1u : 0u) | (compression_ok ? 2u : 0u) |
+                                (silent_ok ? 4u : 0u);
+    psp_sleep(300);
+    psp_fill_sample(1, 0, 0x203u);
+    psp_report.move_status[4] = psp_property(0x0507u, 0);
+    psp_report.move_status[5] = psp_property(0x0506u, 0);
+    psp_report.move_status[6] = psp_property(0x057au, 0);
+    psp_report.move_status[0] = psp_capture_release();
+    psp_sleep(3000);
+    psp_report.move_status[1] = __atomic_load_n(&psp_release_callbacks, __ATOMIC_ACQUIRE);
+    psp_report.move_status[7] = psp_release_event;
+    psp_fill_sample(2, 0, 0x203u);
+    int depth_restored = psp_set_property(0x0507u, original_depth);
+    int compression_restored = psp_set_property(0x0506u, original_compression);
+    int silent_restored = psp_set_property(0x057au, original_silent);
+    psp_report.move_status[3] = (depth_restored ? 1u : 0u) |
+                                (compression_restored ? 2u : 0u) |
+                                (silent_restored ? 4u : 0u);
+    psp_sleep(300);
+    psp_fill_sample(3, 0, 0x203u);
+    for (z62_u32 sample = 4; sample < PSP_SAMPLES; ++sample) {
+        psp_sleep(1000);
+        psp_fill_sample(sample, 0, 0x203u);
+    }
+#elif Z62_PIXEL_SHIFT_PROBE_MOVE
     psp_snapshot_d2();
     psp_fill_sample(0, 1, 0);
     psp_report.move_status[0] = psp_report.samples[0].vr_status;

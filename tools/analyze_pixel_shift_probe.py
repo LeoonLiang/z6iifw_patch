@@ -99,9 +99,7 @@ def print_report(report):
           tuple(report["reserved"]))
     if report["has_move_status"]:
         move = report["move_status"]
-        print("move_status baseline_read=%#x move_cmd=%#x post_move_read=%#x center_cmd=%#x "
-              "d2_restore=%#x post_restore_read=%#x post_restore_report=%#x settings_bits=%#x" %
-              tuple(move))
+        print("move_status=" + " ".join(f"{value:#x}" for value in move))
     previous = None
     for sample in report["samples"]:
         props = tuple(tuple(pair) for pair in sample["property_values"])
