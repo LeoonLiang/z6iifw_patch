@@ -46,7 +46,8 @@ def parse(data):
     property_ids = list(struct.unpack_from(f"<{PROPERTIES}I", data, 72))
     addresses = list(struct.unpack_from("<12I", data, 124))
     reserved = list(struct.unpack_from("<4I", data, 172))
-    move_status = list(struct.unpack_from("<4I", data, base_size)) if len(data) >= base_size + 16 else [0, 0, 0, 0]
+    has_move_status = len(data) >= base_size + 16
+    move_status = list(struct.unpack_from("<4I", data, base_size)) if has_move_status else [0, 0, 0, 0]
     samples = []
     for index in range(sample_count):
         offset = HEADER + index * SAMPLE
@@ -75,7 +76,8 @@ def parse(data):
         "write_result": write_result, "close_result": close_result,
         "volume": chr(volume) if 32 <= volume < 127 else volume, "file_index": file_index,
         "property_ids": property_ids, "addresses": addresses,
-        "reserved": reserved, "move_status": move_status, "samples": samples,
+        "reserved": reserved, "has_move_status": has_move_status,
+        "move_status": move_status, "samples": samples,
     }
 
 
@@ -89,8 +91,8 @@ def print_report(report):
     print("addresses:", " ".join(f"0x{value:08x}" for value in report["addresses"]))
     print("saved_vr_context state28=%#x command78=%#x write_context8=%#x restore=%d" %
           tuple(report["reserved"]))
-    move = report["move_status"]
-    if any(move):
+    if report["has_move_status"]:
+        move = report["move_status"]
         print("move_status baseline_read=%#x move_cmd=%#x post_move_read=%#x center_cmd=%#x" % tuple(move))
     previous = None
     for sample in report["samples"]:
