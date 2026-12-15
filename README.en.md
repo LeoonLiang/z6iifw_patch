@@ -24,12 +24,17 @@ Modifying firmware and running native modules can cause freezes, data loss, or f
 | Video orientation metadata | Records camera orientation at file creation in MOV/MP4 track metadata | [Module guide](docs/module-usage.en.md#video-orientation-metadata) |
 | 12-bit / 10-bit RAW video | Records continuous RAW to ZRV v13; 12-bit is recommended, while 10-bit has performance limitations | [RAW video guide](docs/module-usage.en.md#raw-video) |
 | Live luminance waveform | Check brightness across the frame on the rear LCD in photo and movie modes | [Waveform guide](docs/waveform.en.md) |
+| Framing guides | Composition guide lines for 1:1, 4:3, 2:1, 2.35:1, and 3:1 on the rear LCD in photo and movie live view | [Framing guide](docs/framing-guide.en.md) |
 
 The full module includes all features listed above. See the [module guide](docs/module-usage.en.md) for installation and setup. Use 12-bit RAW when possible. The [RAW video section](docs/module-usage.en.md#raw-video) covers 10-bit limitations and conversion.
 
 ### Live luminance waveform
 
 Select **Setup menu → Histogram display → Wave**, return to live view, and press **DISP** until you reach the histogram page. Horizontal position follows the image from left to right. Brighter areas appear higher on the plot. Select `Show` to restore the Nikon histogram. See the [waveform guide](docs/waveform.en.md) for examples.
+
+### Framing guides
+
+Select **Setup menu → Framing guide → 1:1 / 4:3 / 2:1 / 2.35:1 / 3:1**, then return to rear LCD live view to show the guides; select `Off` to hide them. Tested on camera. Photo mode uses the full 3:2 display, while movie mode uses the centered 16:9 image area. The guides are preview-only and do not crop photos or video files. See the [framing guide](docs/framing-guide.en.md) for details.
 
 ### Load status indicator
 

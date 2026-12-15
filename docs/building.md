@@ -73,7 +73,7 @@ llvm-nm --version
 | --- | --- | --- |
 | `--portrait` | LCD 拍摄信息、触控和已适配菜单的竖屏路径 | 无 |
 | `--evf` | 实验性 EVF 竖屏拍摄信息 | 自动启用 `--portrait` |
-| `--waveform` | 照片和视频模式的 LCD [实时亮度波形图](waveform.md)；视频模式另含画幅辅助线开关（1:1、4:3、2:1、2.35:1、3:1，实验） | 保留默认配置菜单，以便切换 Show / Wave 与 Framing guide |
+| `--waveform` | 照片和视频模式的 LCD [实时亮度波形图](waveform.md)；照片和视频模式另含[画幅辅助线](framing-guide.md)（1:1、4:3、2:1、2.35:1、3:1） | 保留默认配置菜单，以便切换 Show / Wave 与 Framing guide |
 | `--movie` | 实验性普通录像时长扩展 | 无，可独立构建 |
 | `--video-rotation` | 普通内录 MOV/MP4 开档锁姿并写入视频轨方向矩阵 | 无，可独立构建 |
 | `--raw12-video` | 连续 RAW 视频，默认使用 ZRV v13、音频、preview-ring 和四槽异步处理 | 无需另加 ZRV13、音频或 preview-ring 子选项；真机稳定性以对应测试结果为准 |
@@ -275,7 +275,7 @@ shasum -a 256 \
   artifacts/Z62APP.BIN
 ```
 
-README 列出了固定加载器的校验值。当前全功能模块使用 `--portrait --portrait-live-invalidate-probe-hook --movie --video-rotation --raw12-video --waveform`，包括 LCD 竖屏刷新、录像时长扩展、视频方向、ZRV v13 RAW 视频和照片/视频 LCD 波形图。RAW 视频建议使用 12bit；10bit 可选但存在性能问题。输出为 `release/Z62APP.BIN`；manifest 中的 `module_sha256` 是本地构建产物哈希。README 不固定记录模块 SHA，正式发布哈希由对应 GitHub Release 页面公布。EVF 和其他研究功能不属于该发布配置。不同源码或工具链生成的模块哈希可能不同，发布时应对实际附件重新计算 SHA-256。
+README 列出了固定加载器的校验值。当前全功能模块使用 `--portrait --portrait-live-invalidate-probe-hook --movie --video-rotation --raw12-video --waveform`，包括 LCD 竖屏刷新、录像时长扩展、视频方向、ZRV v13 RAW 视频、照片/视频 LCD 波形图和画幅辅助线。RAW 视频建议使用 12bit；10bit 可选但存在性能问题。输出为 `release/Z62APP.BIN`；manifest 中的 `module_sha256` 是本地构建产物哈希。README 不固定记录模块 SHA，正式发布哈希由对应 GitHub Release 页面公布。EVF 和其他研究功能不属于该发布配置。不同源码或工具链生成的模块哈希可能不同，发布时应对实际附件重新计算 SHA-256。
 
 至少确认：
 

@@ -1592,3 +1592,5 @@ python3 z62_extensions/tools/build_package.py \
 本地重新构建全功能 `artifacts/frame-guide-v1/Z62APP.BIN` 38,924 字节，SHA-256 `92e28fad128a8f68437cd436b9faebab50614abbeb7dd89f777e0565eb93de4b`；`--waveform` 单独 `Z62APP-waveform-only.BIN` 8,384 字节，SHA-256 `5dce862b1c958bb8c0cc157942c382b9d8b6e816fb72d9ee39da443a44adb4ad`。Unicorn 2.1.4 分别验证照片 5 档与视频 5 档坐标、视频切照片时先清旧几何再画新几何、关闭清除；`tests/` 10 项通过。仍未真机测试；视频显示区域 720×404/y=38 的精确对齐、照片模式叠加兼容性及 6 行菜单仍需上机确认。
 
 **菜单顺序调整（2026-12-15）：** 按用户要求 `Framing guide` 二级菜单顺序改为 `Off`、`1:1`、`4:3`、`2:1`、`2.35:1`、`3:1`，配置值定义不变，仅菜单项动作映射与重进选中行同步转换。重新构建全功能 `Z62APP.BIN` 38,988 字节，SHA-256 `c3d62f4c5b076a6ad45b34d66e861b72bef80de0e8a4501aa3915e9339aaecb8`；`Z62APP-waveform-only.BIN` 8,384 字节，SHA-256 `3426a0acae8aac29c55190c30cbc6fe83978465d1371aade750f3827cbe51f3b`。现有 10 项单元测试通过。
+
+**状态更新（2026-12-15）：** 用户确认真机测试正常，画幅辅助线（六档菜单与照片/视频取景区域分支）现标记为已测试，已写入 `README.md`、`README.en.md`、[画幅辅助线功能文档](framing-guide.md)（及英文版）和 `docs/building.md`；`release/Z62APP.BIN` 已按全功能配置重新构建并同步更新清单。
