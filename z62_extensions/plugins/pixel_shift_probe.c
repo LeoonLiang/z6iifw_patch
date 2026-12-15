@@ -570,6 +570,8 @@ static void psp_worker(void *ignored)
 #endif
 
 #if Z62_PIXEL_SHIFT_PROBE_SEQUENCE
+    /* Let the user frame and focus before the automatic series starts. */
+    psp_sleep(10000u);
     psp_snapshot_d2();
     z62_u32 original_depth = psp_property(0x0507u, 0);
     z62_u32 original_compression = psp_property(0x0506u, 0);
