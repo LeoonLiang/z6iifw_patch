@@ -62,7 +62,10 @@ static z62_u32 z62_native_menu_prepare(struct z62_native_menu *menu,z62_u32 titl
     static const z62_menu_callback actions[Z62_NATIVE_MENU_MAX_ROWS]={
         z62_native_menu_select0,z62_native_menu_select1,z62_native_menu_select2,z62_native_menu_select3,
         z62_native_menu_select4,z62_native_menu_select5,z62_native_menu_select6,z62_native_menu_select7};
-    if(!menu || !items || count<2u || count>3u) return 1;
+    static const z62_u32 layouts[Z62_NATIVE_MENU_MAX_ROWS-1u]={
+        0x118827bcu,0x118827dcu,0x118827ecu,0x118827fcu,
+        0x1188280cu,0x1188281cu,0x1188282cu};
+    if(!menu || !items || count<2u || count>Z62_NATIVE_MENU_MAX_ROWS) return 1;
     const z62_u32 *page=(const z62_u32 *)Z62_NATIVE_MENU_CALL(0x10620ccfu,z62_u32,z62_u32,z62_u32)(2,Z62_NATIVE_MENU_ID);
     const z62_u32 *setup=(const z62_u32 *)Z62_NATIVE_MENU_CALL(0x10620ccfu,z62_u32,z62_u32,z62_u32)(2,Z62_NATIVE_MENU_SETUP_ID);
     if(!page || !setup || setup[0]!=0x01ed0002u || setup[10]!=Z62_SETUP_MENU) return 1;
@@ -86,7 +89,7 @@ static z62_u32 z62_native_menu_prepare(struct z62_native_menu *menu,z62_u32 titl
     menu->title[1]=1;
     if(!title_id) for(z62_u32 i=0;i<24u;++i) menu->title[i]=0;
     menu->header[0]=setup_header[0];
-    menu->header[1]=count==2u ? 0x118827bcu : stock_header[1];
+    menu->header[1]=layouts[count-2u];
     menu->header[2]=(z62_u32)menu->title;
     menu->header[3]=(z62_u32)menu->rows;
     menu->header[4]=(z62_u32)menu->maps;

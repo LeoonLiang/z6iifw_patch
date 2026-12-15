@@ -9,13 +9,18 @@
 #define GUIDE_BYTE(a) (*(volatile unsigned char *)(a))
 
 #define FRAME_GUIDE_CONFIG_KEY 0x5a62001au
-#define FRAME_GUIDE_OFF 0u
-#define FRAME_GUIDE_2_35 1u
+enum {
+    FRAME_GUIDE_OFF=0u,
+    FRAME_GUIDE_2_35=1u,
+    FRAME_GUIDE_4_3=2u,
+    FRAME_GUIDE_3_1=3u,
+    FRAME_GUIDE_1_1=4u,
+    FRAME_GUIDE_2_1=5u,
+    FRAME_GUIDE_MODES=6u
+};
 
 #define GUIDE_LCD_W 720u
 #define GUIDE_LCD_H 480u
-#define GUIDE_FRAME_HEIGHT 306u
-#define GUIDE_TOP ((GUIDE_LCD_H-GUIDE_FRAME_HEIGHT)/2u)
 #define GUIDE_THICKNESS 2u
 #define GUIDE_INK 0x2d7u
 #define GUIDE_CLEAR 0x2edu
@@ -40,17 +45,28 @@
 #define GUIDE_TICK 0x106317d5u
 #define GUIDE_INTERVAL 100u
 
-static z62_u32 guide_drawn,guide_tick;
+struct guide_rect { unsigned short x,y,w,h; };
+
+static const struct guide_rect guide_rects[FRAME_GUIDE_MODES][2]={
+    [FRAME_GUIDE_OFF ]={{0,0,0,0},{0,0,0,0}},
+    [FRAME_GUIDE_2_35]={{0,87,GUIDE_LCD_W,GUIDE_THICKNESS},{0,391,GUIDE_LCD_W,GUIDE_THICKNESS}},
+    [FRAME_GUIDE_4_3 ]={{40,0,GUIDE_THICKNESS,GUIDE_LCD_H},{678,0,GUIDE_THICKNESS,GUIDE_LCD_H}},
+    [FRAME_GUIDE_3_1 ]={{0,120,GUIDE_LCD_W,GUIDE_THICKNESS},{0,358,GUIDE_LCD_W,GUIDE_THICKNESS}},
+    [FRAME_GUIDE_1_1 ]={{120,0,GUIDE_THICKNESS,GUIDE_LCD_H},{598,0,GUIDE_THICKNESS,GUIDE_LCD_H}},
+    [FRAME_GUIDE_2_1 ]={{0,60,GUIDE_LCD_W,GUIDE_THICKNESS},{0,418,GUIDE_LCD_W,GUIDE_THICKNESS}}
+};
+
+static z62_u32 guide_drawn,guide_drawn_mode,guide_tick;
 
 z62_u32 framing_guide_mode(void)
 {
-    return z62_user_config_get(FRAME_GUIDE_CONFIG_KEY,FRAME_GUIDE_OFF)==FRAME_GUIDE_2_35 ?
-           FRAME_GUIDE_2_35 : FRAME_GUIDE_OFF;
+    z62_u32 mode=z62_user_config_get(FRAME_GUIDE_CONFIG_KEY,FRAME_GUIDE_OFF);
+    return mode<FRAME_GUIDE_MODES ? mode : FRAME_GUIDE_OFF;
 }
 
 z62_u32 framing_guide_set_mode(z62_u32 mode)
 {
-    if(mode!=FRAME_GUIDE_OFF && mode!=FRAME_GUIDE_2_35) return 1u;
+    if(mode>=FRAME_GUIDE_MODES) return 1u;
     return z62_user_config_set(FRAME_GUIDE_CONFIG_KEY,mode)==Z62_USER_CONFIG_OK ? 0u : 1u;
 }
 
@@ -79,31 +95,40 @@ static void guide_tile(unsigned x,unsigned y,unsigned w,unsigned h,z62_u32 ink)
     CALL(GUIDE_TILE,void,const unsigned short *,z62_u32)(rect,ink);
 }
 
+static void guide_draw_mode(z62_u32 mode,z62_u32 ink)
+{
+    for(unsigned i=0;i<2u;++i) {
+        const struct guide_rect *rect=&guide_rects[mode][i];
+        guide_tile(rect->x,rect->y,rect->w,rect->h,ink);
+    }
+}
+
 void framing_guide_update(void)
 {
-    int active=framing_guide_mode()==FRAME_GUIDE_2_35 && guide_live_video();
+    z62_u32 mode=framing_guide_mode();
+    int active=mode!=FRAME_GUIDE_OFF && guide_live_video();
     if(!active) {
         if(!guide_drawn) return;
         if(CALL(GUIDE_PENDING,z62_u32,void)()) return;
-        guide_tile(0,GUIDE_TOP,GUIDE_LCD_W,GUIDE_THICKNESS,GUIDE_CLEAR);
-        guide_tile(0,GUIDE_TOP+GUIDE_FRAME_HEIGHT-GUIDE_THICKNESS,
-                   GUIDE_LCD_W,GUIDE_THICKNESS,GUIDE_CLEAR);
+        guide_draw_mode(guide_drawn_mode,GUIDE_CLEAR);
         CALL(GUIDE_FLUSH,void,z62_u32)(0);
         CALL(GUIDE_PRESENT,void,void)();
         guide_drawn=0;
+        guide_drawn_mode=FRAME_GUIDE_OFF;
         guide_tick=0;
         return;
     }
     if(CALL(GUIDE_PENDING,z62_u32,void)()) return;
-    z62_u32 now=CALL(GUIDE_TICK,z62_u32,void)();
-    if(guide_drawn && guide_tick && now && now-guide_tick<GUIDE_INTERVAL) return;
     const unsigned short *size=CALL(GUIDE_LCD_SIZE,const unsigned short *,z62_u32)(0);
     if(!size || size[0]!=GUIDE_LCD_W || size[1]!=GUIDE_LCD_H) return;
-    guide_tile(0,GUIDE_TOP,GUIDE_LCD_W,GUIDE_THICKNESS,GUIDE_INK);
-    guide_tile(0,GUIDE_TOP+GUIDE_FRAME_HEIGHT-GUIDE_THICKNESS,
-               GUIDE_LCD_W,GUIDE_THICKNESS,GUIDE_INK);
+    unsigned changed=guide_drawn && guide_drawn_mode!=mode;
+    z62_u32 now=CALL(GUIDE_TICK,z62_u32,void)();
+    if(guide_drawn && !changed && guide_tick && now && now-guide_tick<GUIDE_INTERVAL) return;
+    if(changed) guide_draw_mode(guide_drawn_mode,GUIDE_CLEAR);
+    guide_draw_mode(mode,GUIDE_INK);
     CALL(GUIDE_FLUSH,void,z62_u32)(0);
     CALL(GUIDE_PRESENT,void,void)();
     guide_drawn=1;
+    guide_drawn_mode=mode;
     guide_tick=now;
 }

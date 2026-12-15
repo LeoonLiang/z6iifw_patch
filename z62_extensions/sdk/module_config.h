@@ -148,22 +148,34 @@ static z62_u32 module_config_guide_off(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
 { (void)a;(void)b;(void)c;(void)d;return module_config_guide_apply(0); }
 static z62_u32 module_config_guide_235(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
 { (void)a;(void)b;(void)c;(void)d;return module_config_guide_apply(1); }
+static z62_u32 module_config_guide_43(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
+{ (void)a;(void)b;(void)c;(void)d;return module_config_guide_apply(2); }
+static z62_u32 module_config_guide_31(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
+{ (void)a;(void)b;(void)c;(void)d;return module_config_guide_apply(3); }
+static z62_u32 module_config_guide_11(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
+{ (void)a;(void)b;(void)c;(void)d;return module_config_guide_apply(4); }
+static z62_u32 module_config_guide_21(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
+{ (void)a;(void)b;(void)c;(void)d;return module_config_guide_apply(5); }
 
 static const struct z62_native_menu_item module_config_guide_items[]={
     {Z62_MENU_SLOT+9u,0x2f65u,module_config_guide_off},
-    {Z62_MENU_SLOT+10u,0x2f66u,module_config_guide_235}
+    {Z62_MENU_SLOT+10u,0x2f66u,module_config_guide_235},
+    {Z62_MENU_SLOT+11u,0x2f67u,module_config_guide_43},
+    {Z62_MENU_SLOT+12u,0x2f68u,module_config_guide_31},
+    {Z62_MENU_SLOT+13u,0x2f69u,module_config_guide_11},
+    {Z62_MENU_SLOT+14u,0x2f6au,module_config_guide_21}
 };
 
 static z62_u32 module_config_open_guide(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
 {
     (void)a;(void)b;(void)c;(void)d;
-    module_config_guide_page.selected=framing_guide_mode()==1u ? 1u : 0u;
+    module_config_guide_page.selected=framing_guide_mode();
     return z62_native_menu_show(&module_config_guide_page);
 }
 
 static z62_u32 module_config_guide_value(void)
 {
-    return framing_guide_mode()==1u ? 0xd2u : 0xd1u;
+    return framing_guide_mode()!=0u ? 0xd2u : 0xd1u;
 }
 #endif
 
@@ -209,10 +221,14 @@ static void module_config_worker(void *ignored)
             if(!module_config_guide_ready) {
                 z62_menu_set_label(9,"Off");
                 z62_menu_set_label(10,"2.35:1");
+                z62_menu_set_label(11,"4:3");
+                z62_menu_set_label(12,"3:1");
+                z62_menu_set_label(13,"1:1");
+                z62_menu_set_label(14,"2:1");
             }
             if(!module_config_guide_ready &&
                z62_native_menu_prepare(&module_config_guide_page,0,
-                                       module_config_guide_items,2)) {
+                                       module_config_guide_items,6)) {
                 MODULE_CONFIG_CALL(0x103dec95u,void,z62_u32)(10u);
                 continue;
             }

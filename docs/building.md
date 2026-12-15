@@ -73,7 +73,7 @@ llvm-nm --version
 | --- | --- | --- |
 | `--portrait` | LCD 拍摄信息、触控和已适配菜单的竖屏路径 | 无 |
 | `--evf` | 实验性 EVF 竖屏拍摄信息 | 自动启用 `--portrait` |
-| `--waveform` | 照片和视频模式的 LCD [实时亮度波形图](waveform.md)；视频模式另含 2.35:1 画幅辅助线开关（实验） | 保留默认配置菜单，以便切换 Show / Wave 与 Framing guide |
+| `--waveform` | 照片和视频模式的 LCD [实时亮度波形图](waveform.md)；视频模式另含画幅辅助线开关（2.35:1、4:3、3:1、1:1、2:1，实验） | 保留默认配置菜单，以便切换 Show / Wave 与 Framing guide |
 | `--movie` | 实验性普通录像时长扩展 | 无，可独立构建 |
 | `--video-rotation` | 普通内录 MOV/MP4 开档锁姿并写入视频轨方向矩阵 | 无，可独立构建 |
 | `--raw12-video` | 连续 RAW 视频，默认使用 ZRV v13、音频、preview-ring 和四槽异步处理 | 无需另加 ZRV13、音频或 preview-ring 子选项；真机稳定性以对应测试结果为准 |
