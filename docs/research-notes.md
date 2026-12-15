@@ -1653,3 +1653,6 @@ python3 z62_extensions/tools/build_package.py \
 3. 菜单新增第 5 根行、8 行二级页、绝对文本 ID 270–278 与 RAW 10-bit 槽 23 尚未真机显示/选择/返回测试；此前 6 行页已验证，但 8 行布局仍属首次。
 4. 当前仅按相机 ISO100 设计，未读取/限制相机当前 ISO；若在 ISO800 等设置下选择 EI，元数据 base_iso 与偏移会不正确。第二原生 ISO 的实机确认和 EI800–EI3200/ISO800 映射尚未完成。
 5. `default Off`：需用户在设定菜单选择 EI200 才会进入“ISO100→EI200、RAW 欠曝 1 档、预览 +1 档”工作状态；是否默认 EI200 或增加机内 EI 指示待确认。
+
+
+**状态更新（2026-12-15，真机反馈）：** 用户确认 EI 预览与显示正常、达到预期效果，RAW 视频录制条件限制成功，非 RAW 录制模式下没有 EI 预览增益。对真机 EI400 样片 `/Volumes/NIKON Z 6_2/Z62V000.ZRV` 检查：ZRV v13 文件头 `ZWB1` 为 `(725,512,512,901)`，`ZEI1` 为 `magic 0x3149455a / version 1 / EI=400 / base_iso=100 / offset_thirds=6 / preview_gain_q12=16384(4x)`，与 EI400 的欠曝 +2 档及预览 +2 档一致；`tools/zrv_to_dng.py --limit 1` 成功导出 `/tmp/ei400-frame-0001.dng`，其 DNG tag 50730 (`BaselineExposure`, SRATIONAL) 为 `6/3 = +2 EV`，与 EI400 元数据一致。抽检第 1 帧 RAW 码值范围 250–786（均值 267.345、p99.9=400、无 4095 削波），黑电平 252 附近有少量噪声低于 252；该帧内容本身偏暗，仅用于核验元数据链路。Rust 转换器仍未更新 ZEI1 解析。
