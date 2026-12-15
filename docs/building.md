@@ -124,7 +124,7 @@ python3 z62_extensions/tools/build.py --pixel-shift-probe \
   --output artifacts/pixel-shift-probe-v1/Z62APP.BIN --force
 ```
 
-该配置为独立诊断模块，不与其它功能组合。将输出复制到卡根目录的 `Z62APP.BIN`；开机进入照片模式并保持实时取景约 21 秒（启动延迟约 1.5 秒，随后每秒采样一次，共 20 次），然后关机取卡。模块在 B 或 A 卡优先选择未占用的 `PSP000.BIN` 至 `PSP999.BIN` 写出报告；用下面的命令读取：
+该配置为独立诊断模块，不与其它功能组合。将输出复制到卡根目录的 `Z62APP.BIN`；开机进入照片模式并保持实时取景；启动延迟约 1.5 秒、随后每秒采样一次，共 20 次。F040 正常时约 22 秒完成；若遥测持续超时，每个样本最多等待约 2 秒，最多约 60 秒后写完，请等写卡指示灯结束再关机取卡。模块在 B 或 A 卡优先选择未占用的 `PSP000.BIN` 至 `PSP999.BIN` 写出报告；用下面的命令读取：
 
 ```sh
 python3 tools/analyze_pixel_shift_probe.py /path/to/PSP000.BIN
