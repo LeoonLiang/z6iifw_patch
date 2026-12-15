@@ -2,7 +2,7 @@
 
 ## 中文
 
-当前实现 4 张整像素位移拍摄、相机端自动写入 NX Studio 像素位移元数据，以及电脑端合成。不机内合成。相机端自动打标为最新实现，尚未真机验证。
+当前实现 4 张整像素位移拍摄、相机端自动写入 NX Studio 像素位移元数据，以及电脑端合成。不机内合成。相机端流程和自动打标已在真机验证，带标签的 NEF 可直接由 NX Studio 识别并完成像素位移合成。
 
 ### 相机端
 
@@ -28,7 +28,7 @@ python3 tools/pixel_shift_merge.py merge tagged/*.NEF --output merged.dng
 
 ## English
 
-The current version implements four full-pixel-shift captures, automatic on-camera NX Studio pixel-shift metadata, and PC-side merging, without in-camera merging. On-camera metadata tagging is the newest change and has not yet been camera-verified.
+The current version implements four full-pixel-shift captures, automatic on-camera NX Studio pixel-shift metadata, and PC-side merging, without in-camera merging. The camera-side flow and automatic tagging have been camera-verified; NX Studio recognizes the tagged NEFs directly and completes the pixel-shift merge.
 
 ### Camera side
 
