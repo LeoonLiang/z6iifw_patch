@@ -62,6 +62,9 @@
 #ifndef Z62_RAW12_VIDEO_STABLE_PHASE
 #define Z62_RAW12_VIDEO_STABLE_PHASE 0
 #endif
+#ifndef Z62_RAW12_WRITE_ZRV_BENCH_DUAL
+#define Z62_RAW12_WRITE_ZRV_BENCH_DUAL 0
+#endif
 
 #define RH_WORD(a) (*(volatile z62_u32 *)(a))
 #define RH_BYTE(a) (*(volatile unsigned char *)(a))
@@ -347,8 +350,11 @@ static z62_u32 raw12_export_write(int file,void *buffer,z62_u32 size)
 #if Z62_RAW12_WRITE_LATENCY_BENCH
 #include "write_latency_bench.h"
 #endif
-#if Z62_RAW12_WRITE_ZRV_BENCH
+#if Z62_RAW12_WRITE_ZRV_BENCH && !Z62_RAW12_WRITE_ZRV_BENCH_DUAL
 #include "write_zrv_bench.h"
+#endif
+#if Z62_RAW12_WRITE_ZRV_BENCH_DUAL
+#include "write_zrv_dual_bench.h"
 #endif
 #if Z62_RAW12_STANDBY_PROBE
 #include "standby_probe.h"
@@ -367,7 +373,11 @@ static void raw12_capture_step(void)
 #elif Z62_RAW12_WRITE_LATENCY_BENCH
     write_latency_bench_step();
 #elif Z62_RAW12_WRITE_ZRV_BENCH
+#if Z62_RAW12_WRITE_ZRV_BENCH_DUAL
+    wdb_step();
+#else
     write_zrv_bench_step();
+#endif
 #elif Z62_RAW12_WRITE_BENCH
     raw12_write_bench_step();
 #endif
@@ -437,6 +447,15 @@ static z62_u32 raw12_hook_only_install(void)
     RH_CALL(0x103debc7,int,void *,void (*)(void *),void *)(rv_card_task,rv_card_writer,rv_card_descriptor);
     if((int)rv_card_task[0]<=0) return 5;
     if(RH_CALL(0x1035c987,int,void *)(rv_card_task)) return 6;
+#endif
+#if Z62_RAW12_WRITE_ZRV_BENCH_DUAL
+    for(z62_u32 i=0;i<28;++i) wdb_descriptor[i]=original[i];
+    wdb_descriptor[0]=2;
+    *(z62_u32 *)(wdb_descriptor+8)=8192;
+    *(unsigned short *)(wdb_descriptor+26)=0;
+    RH_CALL(0x103debc7,int,void *,void (*)(void *),void *)(wdb_task,wdb_worker,wdb_descriptor);
+    if((int)wdb_task[0]<=0) return 7;
+    if(RH_CALL(0x1035c987,int,void *)(wdb_task)) return 9;
 #endif
     if(RH_CALL(0x1035c987,int,void *)(raw12_hook_task)) return 2;
     return 0;

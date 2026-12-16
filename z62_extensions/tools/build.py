@@ -87,6 +87,8 @@ def main():
                         help='run the ZRV-pattern write benchmark while normal movie recording is active (A: CFB)')
     parser.add_argument('--write-zrv-bench-direct', action='store_true',
                         help='use the direct locked file write API 0x104739c9 instead of file service 0x105c17e5')
+    parser.add_argument('--write-zrv-bench-dual', action='store_true',
+                        help='during normal movie recording, run direct-write and file-service writers concurrently on two tasks (WDD/WDF data, WDS status)')
     parser.add_argument('--write-bench-volume', choices=('auto', 'A', 'B'), default='auto',
                         help='restrict write-bench output to a volume (default: latency/4K24 tries A then B, standard tries B then A)')
     parser.add_argument('--focus-probe', action='store_true',
@@ -128,8 +130,10 @@ def main():
         parser.error('--write-latency-bench is mutually exclusive with --write-bench and --write-bench-4k24')
     if args.write_bench_4k24:
         args.write_bench = True
-    if args.write_zrv_bench_video or args.write_zrv_bench_direct:
+    if args.write_zrv_bench_video or args.write_zrv_bench_direct or args.write_zrv_bench_dual:
         args.write_zrv_bench = True
+    if args.write_zrv_bench_dual:
+        args.write_zrv_bench_video = True
     if args.write_zrv_bench:
         args.write_bench_volume = 'A' if args.write_bench_volume == 'auto' else args.write_bench_volume
     if args.portrait_video_ui_diag:
@@ -150,7 +154,7 @@ def main():
         args.portrait_page_hook, args.portrait_menu_refresh_hook, args.evf, args.movie,
         args.video_rotation, args.waveform, args.pixel_shift, args.raw12_video, args.raw12_video_mxic_test,
         args.raw12_video_hplus_table, args.raw12_video_source_trace, args.raw12_video_write_bench,
-        args.raw12_video_queue_trace, args.raw12_video_direct_write, args.raw12_video_coalesce_gaps, args.raw12_video_standby_test, args.raw12_standby_probe, args.raw12_hook_priority, args.raw12_card_priority, args.raw12_card_core != 1, args.nef_dump, args.write_bench, args.write_latency_bench, args.write_zrv_bench, args.write_zrv_bench_video, args.write_zrv_bench_direct, args.focus_probe,
+        args.raw12_video_queue_trace, args.raw12_video_direct_write, args.raw12_video_coalesce_gaps, args.raw12_video_standby_test, args.raw12_standby_probe, args.raw12_hook_priority, args.raw12_card_priority, args.raw12_card_core != 1, args.nef_dump, args.write_bench, args.write_latency_bench, args.write_zrv_bench, args.write_zrv_bench_video, args.write_zrv_bench_direct, args.write_zrv_bench_dual, args.focus_probe,
         args.menu_page_diag, args.menu_snapshot_diag, args.menu_sdk_test, args.raw_menu_test,
         args.portrait_popup_diag, args.portrait_video_ui_diag,
     )
@@ -244,6 +248,7 @@ def main():
                          write_zrv_bench=args.write_zrv_bench,
                          write_zrv_bench_video=args.write_zrv_bench_video,
                          write_zrv_bench_direct=args.write_zrv_bench_direct,
+                         write_zrv_bench_dual=args.write_zrv_bench_dual,
                          focus_probe=args.focus_probe, pixel_shift_probe=args.pixel_shift_probe,
                          pixel_shift_probe_safe=args.pixel_shift_probe_safe,
                          pixel_shift_move_probe=args.pixel_shift_move_probe,
@@ -304,6 +309,7 @@ def main():
                f'Z62_RAW12_WRITE_ZRV_BENCH={int(args.write_zrv_bench)}',
                f'Z62_RAW12_WRITE_ZRV_BENCH_VIDEO={int(args.write_zrv_bench_video)}',
                f'Z62_RAW12_WRITE_ZRV_BENCH_DIRECT={int(args.write_zrv_bench_direct)}',
+               f'Z62_RAW12_WRITE_ZRV_BENCH_DUAL={int(args.write_zrv_bench_dual)}',
                f'Z62_RAW12_BENCH_VOLUME={ord(args.write_bench_volume) if args.write_bench_volume != "auto" else 0}',
                f'Z62_EVF_PORTRAIT={int(args.evf)}',
                f'Z62_PORTRAIT_NO_HOOKS={int(args.portrait_no_hooks)}',
