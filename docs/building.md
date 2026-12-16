@@ -105,15 +105,15 @@ llvm-nm --version
 
 默认开启共享配置服务，因此无需附加功能参数也能构建默认模块；使用 `--no-module-config` 时需至少选择一个其他功能。`--evf` 或 `--focus-probe` 自动包含竖屏依赖，但不会自动包含录像功能。`--raw12-video` 是连续 RAW 录像的唯一构建入口，固定包含 ZRV v13、音频、preview-ring 与四槽异步处理；source trace 始终在内存中采集，只有 `--raw12-video-source-trace` 才导出 RST。已移除单帧 RAW12、采集 DMA 和自定义 RAW 压缩研究模式的构建开关。`--video-rotation` 独立于 `--movie` 和 `--portrait`，只负责视频文件方向元数据。旧版自制直方图/水平仪已确认不兼容，不提供构建开关。
 
-RAW 配置的二级菜单提供 OFF、12-bit、10bit。10bit 模式在私有采集副本上把每个 12bit 样本右移 2 位，再交给原厂 12bit NEF 无损压缩；它不是传感器原生 10bit。ZRV v13 的 `header[7]` 始终表示 12bit NEF 码流，`header[15]` 记录有效位深 10 或 12。每段录像开始时读取一次配置，下一段录像才应用新的位深。
+RAW 配置的二级菜单提供 4 行：`OFF`、`12-bit`、`ZRV card: Auto / A (CFB) / B (SD)`、`Suppress MOV: Off / On`。10-bit 选项已从菜单移除，RAW 采集固定为 12-bit；此前 10-bit 只是在私有采集副本上由 CPU 右移 2 位再交给原厂 12bit NEF 无损压缩，性能过慢，且当前未找到 EXPEED 6 硬件加速转 10bit 或原生 10bit RAW 读取路径。ZRV v13 的 `header[7]` 始终表示 12bit NEF 码流，`header[15]` 记录有效位深 12；旧配置里残留的 10-bit 键值会被写入 12bit 并被采集启动逻辑忽略。若后续找到硬件 10-bit 路径，再将位数选择移到三级菜单。
 
-同一 RAW 二级页还提供两项：`ZRV card: Auto / A (CFB) / B (SD)` 切换 ZRV 文件写入位置（配置键 `0x5a620102`，Auto 保持旧行为：先 A 后 B，A/B 为只写指定卷；修改在下一段录像生效）和实验性的 `Suppress MOV: Off / On`（配置键 `0x5a620103`，仅在 RAW 视频启用时隐藏原厂 MOV/MP4 文件写入以消除同卡并发写；默认 Off）。Suppress MOV 通过替换原厂电影文件回调表 `0xC1F2D598` 的 open/write/seek/flush/close 回调实现，关闭时完全透传；启用后原厂录像状态机继续运行但不会生成 MOV 文件，若 ZRV 启动失败可能同时没有 MOV 文件，因此默认关闭并需真机确认。
+`ZRV card` 切换 ZRV 文件写入位置（配置键 `0x5a620102`）：Auto 保持旧行为（先 A 后 B），A (CFB)/B (SD) 为只写指定卷；修改在下一段录像生效。`Suppress MOV` 是实验项（配置键 `0x5a620103`，默认 Off），仅在 RAW 视频启用时隐藏原厂 MOV/MP4 文件写入以消除同卡并发写；它通过替换原厂电影文件回调表 `0xC1F2D598` 的 open/write/seek/flush/close 回调实现，关闭时完全透传。启用后原厂录像状态机继续运行但不会生成 MOV 文件；若 ZRV 启动失败可能同时没有 MOV 文件，因此默认关闭并需真机确认。
 
 ```sh
 python3 tools/zrv_to_dng.py Z62V000.ZRV --output frame.dng
 ```
 
-转换器只接受 v13。10bit DNG 使用 `WhiteLevel=1023`，默认 LiveView 配置的黑电平按位深右移（252→63）；12bit 为黑电平 252、白电平 4095。`--black-level` 按输出码值覆盖黑电平。`tools/z62_canoe_color_profile.json` 的 12bit 黑电平 63 已由真机反馈确认不准确，不适用于 LiveView/ZRV，不要用该值转换 ZRV。当前菜单和 10bit 连续录制仍需真机验收，不能把构建或离线转换通过当作相机验证。
+转换器只接受 v13。10bit DNG 使用 `WhiteLevel=1023`，默认 LiveView 配置的黑电平按位深右移（252→63）；12bit 为黑电平 252、白电平 4095。`--black-level` 按输出码值覆盖黑电平。`tools/z62_canoe_color_profile.json` 的 12bit 黑电平 63 已由真机反馈确认不准确，不适用于 LiveView/ZRV，不要用该值转换 ZRV。当前 RAW 菜单已移除 10-bit 选项，采集固定为 12-bit；转换器仍可读取旧的 10bit ZRV 文件，但机内 10bit 连续录制不再提供。
 
 三档写速基准不采集 RAW，只在非录像状态执行：
 

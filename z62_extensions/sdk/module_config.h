@@ -22,7 +22,6 @@
 #if Z62_RAW12_VIDEO && Z62_WITH_MODULE_CONFIG
 #define MODULE_CONFIG_RAW_MENU_ROW (Z62_WITH_LOADED_INDICATOR ? 1u : 0u)
 #define MODULE_CONFIG_RAW_OFF_SLOT 7u
-#define MODULE_CONFIG_RAW_10_SLOT 23u
 #define MODULE_CONFIG_RAW_VOLUME_SLOT 44u
 #define MODULE_CONFIG_RAW_MOV_SLOT 6u
 #endif
@@ -43,7 +42,6 @@ static const char *const module_config_raw_mov_labels[2]={
 };
 #if Z62_RAW12_MENU_TEST
 static z62_u32 module_config_raw_test_enabled=1;
-static z62_u32 module_config_raw_test_depth=12;
 static z62_u32 module_config_raw_test_volume=0;
 static z62_u32 module_config_raw_test_suppress=0;
 #endif
@@ -66,24 +64,14 @@ static z62_u32 module_config_raw_value(void)
     return module_config_raw_enabled() ? 0xd2u : 0xd1u;
 }
 
-static z62_u32 module_config_raw_depth(void)
-{
-#if Z62_RAW12_MENU_TEST
-    return module_config_raw_test_depth;
-#else
-    return z62_user_config_get(Z62_RAW12_BIT_DEPTH_CONFIG_KEY,12u)==10u ? 10u : 12u;
-#endif
-}
-
-static z62_u32 module_config_raw_apply(z62_u32 enabled,z62_u32 depth)
+static z62_u32 module_config_raw_apply(z62_u32 enabled)
 {
 #if Z62_RAW12_MENU_TEST
     module_config_raw_test_enabled=!!enabled;
-    module_config_raw_test_depth=depth;
     z62_u32 result=Z62_USER_CONFIG_OK;
 #else
     const z62_u32 keys[2]={Z62_RAW12_CONFIG_KEY,Z62_RAW12_BIT_DEPTH_CONFIG_KEY};
-    const z62_u32 values[2]={!!enabled,depth};
+    const z62_u32 values[2]={!!enabled,12u};
     z62_u32 result=z62_user_config_set_many(keys,values,2);
 #endif
     if(result!=Z62_USER_CONFIG_OK) return result;
@@ -92,11 +80,9 @@ static z62_u32 module_config_raw_apply(z62_u32 enabled,z62_u32 depth)
 }
 
 static z62_u32 module_config_raw_off(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
-{ (void)a;(void)b;(void)c;(void)d;return module_config_raw_apply(0,module_config_raw_depth()); }
+{ (void)a;(void)b;(void)c;(void)d;return module_config_raw_apply(0); }
 static z62_u32 module_config_raw_12(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
-{ (void)a;(void)b;(void)c;(void)d;return module_config_raw_apply(1,12); }
-static z62_u32 module_config_raw_10(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
-{ (void)a;(void)b;(void)c;(void)d;return module_config_raw_apply(1,10); }
+{ (void)a;(void)b;(void)c;(void)d;return module_config_raw_apply(1); }
 
 static z62_u32 module_config_raw_volume(void)
 {
@@ -148,7 +134,7 @@ static z62_u32 module_config_raw_cycle_volume(z62_u32 a,z62_u32 b,z62_u32 c,z62_
 {
     (void)a;(void)b;(void)c;(void)d;
     if(module_config_raw_set_volume((module_config_raw_volume()+1u)%3u)) return 1;
-    module_config_raw_page.selected=3u;
+    module_config_raw_page.selected=2u;
     return z62_native_menu_show(&module_config_raw_page);
 }
 
@@ -156,14 +142,13 @@ static z62_u32 module_config_raw_toggle_suppress(z62_u32 a,z62_u32 b,z62_u32 c,z
 {
     (void)a;(void)b;(void)c;(void)d;
     if(module_config_raw_set_suppress(module_config_raw_suppress() ? 0u : 1u)) return 1;
-    module_config_raw_page.selected=4u;
+    module_config_raw_page.selected=3u;
     return z62_native_menu_show(&module_config_raw_page);
 }
 
 static const struct z62_native_menu_item module_config_raw_items[]={
     {Z62_MENU_SLOT+MODULE_CONFIG_RAW_OFF_SLOT,0x2f60u,module_config_raw_off,0u},
     {Z62_MENU_SLOT+8u,0x2f61u,module_config_raw_12,0u},
-    {Z62_MENU_SLOT+MODULE_CONFIG_RAW_10_SLOT,0x2f62u,module_config_raw_10,0u},
     {Z62_MENU_SLOT+MODULE_CONFIG_RAW_VOLUME_SLOT,0x2f8au,module_config_raw_cycle_volume,0x435u},
     {Z62_MENU_SLOT+MODULE_CONFIG_RAW_MOV_SLOT,0x2f8bu,module_config_raw_toggle_suppress,0x435u}
 };
@@ -171,7 +156,7 @@ static const struct z62_native_menu_item module_config_raw_items[]={
 static z62_u32 module_config_open_raw(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
 {
     (void)a; (void)b; (void)c; (void)d;
-    module_config_raw_page.selected=!module_config_raw_enabled() ? 0u : module_config_raw_depth()==10u ? 2u : 1u;
+    module_config_raw_page.selected=module_config_raw_enabled() ? 1u : 0u;
     return z62_native_menu_show(&module_config_raw_page);
 }
 
@@ -555,7 +540,6 @@ static void module_config_worker(void *ignored)
             if(!module_config_raw_ready) {
                 z62_menu_set_label(MODULE_CONFIG_RAW_OFF_SLOT,"OFF");
                 z62_menu_set_label(8,"12-bit");
-                z62_menu_set_label(MODULE_CONFIG_RAW_10_SLOT,"10-bit");
                 z62_menu_set_label(MODULE_CONFIG_RAW_VOLUME_SLOT,
                                    module_config_raw_volume_labels[module_config_raw_volume()]);
                 z62_menu_set_label(MODULE_CONFIG_RAW_MOV_SLOT,
@@ -563,7 +547,7 @@ static void module_config_worker(void *ignored)
             }
             if(!module_config_raw_ready &&
                z62_native_menu_prepare(&module_config_raw_page,0,
-                                       module_config_raw_items,5)) {
+                                       module_config_raw_items,4)) {
                 MODULE_CONFIG_CALL(0x103dec95u,void,z62_u32)(10u);
                 continue;
             }

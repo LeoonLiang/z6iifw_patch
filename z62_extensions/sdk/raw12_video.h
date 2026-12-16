@@ -1172,7 +1172,7 @@ static void rv_close(void)
 
 static z62_u32 rv_start(void)
 {
-    rv_bit_depth=z62_user_config_get(Z62_RAW12_BIT_DEPTH_CONFIG_KEY,12u)==10u ? 10u : 12u;
+    rv_bit_depth=12u;
     rv_wb_initial_valid=rv_wb_sample(&rv_wb_initial);
     rv_wb_emitted=rv_wb_initial;
     rv_wb_emitted_valid=rv_wb_initial_valid;
