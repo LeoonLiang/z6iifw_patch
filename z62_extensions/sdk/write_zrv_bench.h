@@ -6,6 +6,9 @@
 #ifndef Z62_RAW12_WRITE_ZRV_BENCH_VIDEO
 #define Z62_RAW12_WRITE_ZRV_BENCH_VIDEO 0
 #endif
+#ifndef Z62_RAW12_WRITE_ZRV_BENCH_DIRECT
+#define Z62_RAW12_WRITE_ZRV_BENCH_DIRECT 0
+#endif
 #ifndef Z62_RAW12_BENCH_VOLUME
 #define Z62_RAW12_BENCH_VOLUME 65
 #endif
@@ -133,10 +136,14 @@ static z62_u32 write_zrv_one(int file,unsigned char *data,z62_u32 count,
     z62_u32 clean=RH_WORD(WZ_TICK)-clean_start;
     *clean_ticks+=clean;
     if(clean>*max_clean) *max_clean=clean;
-    struct { z62_u32 kind; void *buffer; z62_u32 capacity; } request={1,data,count};
     z62_u32 actual=0;
     z62_u32 write_start=RH_WORD(WZ_TICK);
+#if Z62_RAW12_WRITE_ZRV_BENCH_DIRECT
+    z62_u32 result=RH_CALL(0x104739c9,z62_u32,int,const void *,z62_u32,z62_u32 *)(file,data,count,&actual);
+#else
+    struct { z62_u32 kind; void *buffer; z62_u32 capacity; } request={1,data,count};
     z62_u32 result=RH_CALL(0x105c17e5,z62_u32,int,void *,z62_u32,z62_u32 *)(file,&request,count,&actual);
+#endif
     z62_u32 elapsed=RH_WORD(WZ_TICK)-write_start;
     *write_ticks+=elapsed;
     if(!*have_first) { *first_write=elapsed; *have_first=1; }

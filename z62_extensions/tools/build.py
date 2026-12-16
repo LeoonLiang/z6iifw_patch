@@ -71,6 +71,8 @@ def main():
                         help='idle A: write benchmark mimicking ZRV 1.5 MiB frames and 4 KiB gap pages, writes WZB/WZS files')
     parser.add_argument('--write-zrv-bench-video', action='store_true',
                         help='run the ZRV-pattern write benchmark while normal movie recording is active (A: CFB)')
+    parser.add_argument('--write-zrv-bench-direct', action='store_true',
+                        help='use the direct locked file write API 0x104739c9 instead of file service 0x105c17e5')
     parser.add_argument('--write-bench-volume', choices=('auto', 'A', 'B'), default='auto',
                         help='restrict write-bench output to a volume (default: latency/4K24 tries A then B, standard tries B then A)')
     parser.add_argument('--focus-probe', action='store_true',
@@ -112,7 +114,7 @@ def main():
         parser.error('--write-latency-bench is mutually exclusive with --write-bench and --write-bench-4k24')
     if args.write_bench_4k24:
         args.write_bench = True
-    if args.write_zrv_bench_video:
+    if args.write_zrv_bench_video or args.write_zrv_bench_direct:
         args.write_zrv_bench = True
     if args.write_zrv_bench:
         args.write_bench_volume = 'A' if args.write_bench_volume == 'auto' else args.write_bench_volume
@@ -121,7 +123,7 @@ def main():
     if args.portrait_popup_diag and not (args.raw12_video and args.portrait_live_invalidate_probe_hook):
         parser.error('--portrait-popup-diag requires RAW video and the live invalidation probe')
 
-    if not (args.portrait or args.evf or args.movie or args.video_rotation or args.waveform or args.pixel_shift or args.nef_dump or args.write_bench or args.write_latency_bench or args.write_zrv_bench or args.write_zrv_bench_video or args.focus_probe or args.pixel_shift_probe or args.pixel_shift_probe_safe or args.pixel_shift_move_probe or args.pixel_shift_capture_probe or args.pixel_shift_sequence_probe or args.pixel_shift_tag_probe or args.raw12_video or args.raw_menu_test or args.menu_page_diag or args.menu_snapshot_diag or args.menu_sdk_test or not args.no_module_config):
+    if not (args.portrait or args.evf or args.movie or args.video_rotation or args.waveform or args.pixel_shift or args.nef_dump or args.write_bench or args.write_latency_bench or args.write_zrv_bench or args.write_zrv_bench_video or args.write_zrv_bench_direct or args.focus_probe or args.pixel_shift_probe or args.pixel_shift_probe_safe or args.pixel_shift_move_probe or args.pixel_shift_capture_probe or args.pixel_shift_sequence_probe or args.pixel_shift_tag_probe or args.raw12_video or args.raw_menu_test or args.menu_page_diag or args.menu_snapshot_diag or args.menu_sdk_test or not args.no_module_config):
         parser.error('select at least one feature')
     probe_modes = (args.pixel_shift_probe, args.pixel_shift_probe_safe, args.pixel_shift_move_probe, args.pixel_shift_capture_probe, args.pixel_shift_sequence_probe, args.pixel_shift_tag_probe)
     if sum(probe_modes) > 1:
@@ -134,7 +136,7 @@ def main():
         args.portrait_page_hook, args.portrait_menu_refresh_hook, args.evf, args.movie,
         args.video_rotation, args.waveform, args.pixel_shift, args.raw12_video, args.raw12_video_mxic_test,
         args.raw12_video_hplus_table, args.raw12_video_source_trace, args.raw12_video_write_bench,
-        args.raw12_video_queue_trace, args.nef_dump, args.write_bench, args.write_latency_bench, args.write_zrv_bench, args.write_zrv_bench_video, args.focus_probe,
+        args.raw12_video_queue_trace, args.nef_dump, args.write_bench, args.write_latency_bench, args.write_zrv_bench, args.write_zrv_bench_video, args.write_zrv_bench_direct, args.focus_probe,
         args.menu_page_diag, args.menu_snapshot_diag, args.menu_sdk_test, args.raw_menu_test,
         args.portrait_popup_diag, args.portrait_video_ui_diag,
     )
@@ -210,6 +212,7 @@ def main():
                          write_latency_bench=args.write_latency_bench,
                          write_zrv_bench=args.write_zrv_bench,
                          write_zrv_bench_video=args.write_zrv_bench_video,
+                         write_zrv_bench_direct=args.write_zrv_bench_direct,
                          focus_probe=args.focus_probe, pixel_shift_probe=args.pixel_shift_probe,
                          pixel_shift_probe_safe=args.pixel_shift_probe_safe,
                          pixel_shift_move_probe=args.pixel_shift_move_probe,
@@ -262,6 +265,7 @@ def main():
                f'Z62_RAW12_WRITE_LATENCY_BENCH={int(args.write_latency_bench)}',
                f'Z62_RAW12_WRITE_ZRV_BENCH={int(args.write_zrv_bench)}',
                f'Z62_RAW12_WRITE_ZRV_BENCH_VIDEO={int(args.write_zrv_bench_video)}',
+               f'Z62_RAW12_WRITE_ZRV_BENCH_DIRECT={int(args.write_zrv_bench_direct)}',
                f'Z62_RAW12_BENCH_VOLUME={ord(args.write_bench_volume) if args.write_bench_volume != "auto" else 0}',
                f'Z62_EVF_PORTRAIT={int(args.evf)}',
                f'Z62_PORTRAIT_NO_HOOKS={int(args.portrait_no_hooks)}',
