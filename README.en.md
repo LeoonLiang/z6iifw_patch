@@ -22,7 +22,7 @@ Modifying firmware and running native modules can cause freezes, data loss, or f
 | Portrait UI | Rotates LCD shooting information, touch regions, and supported menus | [Module guide](docs/module-usage.en.md#portrait-ui) |
 | Recording duration limit removal | Calculates normal-movie recording time from card capacity | [Module guide](docs/module-usage.en.md#recording-duration-limit-removal) |
 | Video orientation metadata | Records camera orientation at file creation in MOV/MP4 track metadata | [Module guide](docs/module-usage.en.md#video-orientation-metadata) |
-| 12-bit / 10-bit RAW video | Records continuous RAW to ZRV v13; 12-bit is recommended, while 10-bit has performance limitations | [RAW video guide](docs/module-usage.en.md#raw-video) |
+| 12-bit / 10-bit RAW video | Records continuous RAW to ZRV v13; 12-bit 1080p60 is validated (simultaneous MOV untested, 4K untested) | [RAW video guide](docs/module-usage.en.md#raw-video) |
 | Live luminance waveform | Check brightness across the frame on the rear LCD in photo and movie modes | [Waveform guide](docs/waveform.en.md) |
 | Framing guides | Composition guide lines for 1:1, 4:3, 2:1, 2.35:1, and 3:1 on the rear LCD in photo and movie live view | [Framing guide](docs/framing-guide.en.md) |
 | Pixel shift shooting and calibration | 4/16-shot pixel shift, delay/interval, PC DNG merge, and per-body D7 calibration | [Pixel shift and calibration guide](docs/pixel-shift-guide.md#english) |
@@ -68,9 +68,12 @@ In **Setup menu → Pixel shift shooting**, select `Shots` (4/16), `Format`, `De
 ### 10-bit / 12-bit RAW video
 
 - Continuous RAW is saved in ZRV v13. Select 10-bit or 12-bit effective depth in the camera menu; 10-bit shifts captured RAW samples right by two bits before storage.
-- 10-bit recording currently has performance issues that may affect sustained recording and frame acquisition. Do not assume the same performance as 12-bit.
+- **12-bit 1080p60 is validated:** with a CFexpress A card, `Suppress MOV=On`, and the direct-write build with the MXIC write window, a ~27-second recording produced 1600 valid frames out of 1629 (about 98.2%, 58.9 fps), and card writing is no longer the bottleneck. See the [RAW video guide](docs/module-usage.en.md#raw-video) for the build command and steps.
+- **Simultaneous MOV/MP4 recording has not been tested:** the results above used `Suppress MOV=On` (native MOV/MP4 file writing disabled). RAW plus MOV/MP4 recording has not been validated for stability or bandwidth.
+- **4K RAW has not been tested and is currently unavailable:** a 4K30 attempt fails during startup memory allocation (`RVSxxx.BIN`, reason `0x3002`) and produces no 4K ZRV.
+- 10-bit has serious performance problems (an experimental build caused preview to drop to about 20 fps and buttons to stop responding after recording started); use 12-bit.
 - The remaining-time display does not account for actual RAW video size or write speed and is not a guarantee of available ZRV recording time.
-- Testing has covered a limited range of cards: 1080p24 and 1080p30 can record to SD cards. Higher resolutions or frame rates require faster cards and have not been fully validated across modes and card types. Results may vary with the card, scene, and settings.
+- Earlier 1080p24 and 1080p30 SD-card tests remain recorded, but higher modes and other card types still require validation and may vary by card, scene, and settings.
 - RAW video is separate from normal MOV/MP4 recording. Make a short test recording and verify readability and card speed before important use.
 
 ## Installation

@@ -42,7 +42,31 @@ Record short landscape and portrait MOV/MP4 clips and inspect their orientation 
 
 ## RAW video
 
-The release module includes RAW video, built with `--raw12-video`, and stores continuous RAW frames in ZRV v13. Select 12-bit in the camera menu for the recommended mode: continuous recording and conversion have been tested. 10-bit is also available but has performance issues that may affect sustained capture. SD recording has been tested at 1080p24 and 1080p30; higher modes require faster cards and are not fully validated. Remaining recording time does not account for actual RAW size. Make a short test and inspect the file before important use.
+RAW video uses a `--raw12-video` build and stores continuous RAW frames in ZRV v13. Select 12-bit in the camera menu and use the MXIC write-window build that has been validated for 1080p60 (see the steps below); the current `release/Z62APP.BIN` does not yet include this 1080p60-validated build. Remaining recording time does not account for actual RAW size. Make a short test and inspect the files before important use.
+
+### Current verification status
+
+- **1080p60 12-bit: validated and usable.** With a CFexpress A card and `Suppress MOV=On`, the direct-write build with the MXIC write window recorded about 27 seconds: 1600 valid frames out of 1629 records (about 98.2%, 58.9 fps), with a median single-frame write time of about 3.6 ms; two ~5-second clips reached about 59.2 and 59.3 fps. The remaining ~1–2% missing frames come from capture/DMA/NEF-encode timing jitter; write-slot-full blocking was zero.
+- **Simultaneous MOV/MP4 recording: not tested.** The 1080p60 results above were obtained with native MOV/MP4 file writing disabled (`Suppress MOV=On`). RAW plus MOV/MP4 simultaneous recording with `Suppress MOV=Off` has not been validated for functionality, shared bus bandwidth, or stability.
+- **4K RAW: not tested and currently unavailable.** A 4K30 attempt fails during startup memory allocation (writes `RVSxxx.BIN`, reason `0x3002`) and produces no 4K ZRV. The current 4-slot buffers and available memory pools cannot fit 4K source frames.
+- **10-bit: not recommended.** 10-bit has known performance problems; an experimental fast bit-conversion build caused preview to drop to about 20 fps, froze the countdown, and made buttons unresponsive after recording started. Use 12-bit.
+- Earlier results showing 1080p24 / 1080p30 on SD cards remain recorded, but they do not represent the current 1080p60 CFexpress result.
+
+### 1080p60 recording steps
+
+1. Use the verified MXIC write-window build: `artifacts/raw12-1080p60-mxic-window-v4-trace/Z62APP.BIN` (SHA-256 `eb50c411e2b6874150d4199bd7d0d14d221ef834bfacca529389301ae8f425f1`), or build it with:
+
+   ```sh
+   python3 z62_extensions/tools/build.py --raw12-video \
+     --raw12-video-source-trace --raw12-video-queue-trace \
+     --raw12-video-direct-write --raw12-video-mxic-test \
+     --raw12-video-mxic-window --raw12-card-priority 10 --raw12-card-core 2 \
+     --output artifacts/raw12-1080p60-mxic-window-v4-trace/Z62APP.BIN --force
+   ```
+
+2. In the module menu confirm `RAW video = 12-bit`, `ZRV card = A (CFB)`, and `Suppress MOV = On`.
+3. Enter 1080p60 movie mode and press record; the ZRV is written to the CFexpress card root when stopped. Do not attempt 4K RAW recording.
+4. Convert or inspect with the converter below or `tools/zrv_to_dng.py`; start with a short clip and check the file and dropped-frame statistics.
 
 ### ZRV files and bit depth
 
@@ -72,7 +96,9 @@ Both programs are placed in `zrv_converter/target/release/`, with `.exe` suffixe
 2. Choose a DNG filename prefix, such as `frames.dng` inside a new output directory. Actual files will be named `frames-0001.dng`, etc.
 3. Select an output path under “音频 WAV” to export audio. Leaving it unset disables audio export.
 4. Under “丢帧处理”, choose the default “复制上一帧” (duplicate previous) or “跳过” (skip). Set an optional color profile, frame limit, and overwrite permission as needed.
-5. Click “开始转换” (start conversion), wait for completion, then import the DNG sequence into RAW-capable software.
+5. Click “开始转换” (start conversion). On completion, review missing-frame counts and percentages, inserted and skipped frames, and repeated source payloads before importing the DNG sequence into RAW-capable software.
+
+To inspect a clip without converting, select the input and click “仅分析丢帧 / 重复帧”; no output path is required. The CLI equivalent is `./zrv-converter /path/to/Z62V000.ZRV --probe`. Reports distinguish the whole clip from the converted timeline prefix, ending at the last output ordinal when the frame limit is reached. Repeated data is reported separately from confirmed missing frames. See [analysis fields](../zrv_converter/README.en.md#missing-and-repeated-frame-analysis).
 
 The current GUI labels are Chinese.
 

@@ -32,6 +32,14 @@ ffprobe -v error -select_streams v:0 \
   -of default=noprint_wrappers=1 /path/to/video.MOV
 ```
 
+## RAW 视频当前状态（2026-12-16）
+
+- **1080p60 12-bit 已验证可用**：在 CFexpress A 卡、`Suppress MOV=On`、启用 MXIC 写窗口的直接写构建（`artifacts/raw12-1080p60-mxic-window-v4-trace/Z62APP.BIN`，SHA-256 `eb50c411…`）下，约 27 秒长录为 1629 条记录、1600 有效帧（约 98.2%，58.9 fps），单帧写卡中位约 3.6 ms；此前两段约 5 秒录像分别为 98.73%/98.98%（59.18/59.33 fps）。剩余约 1–2% 缺帧来自采集/DMA/NEF 编码时间抖动，`0x3309` 写槽满阻塞为 0。
+- **关键实现**：Z7II 式 MXIC 窗口只在 NVMe 写提交回调进入前把 `0x20012618` 从 `0x01000002` 清 0、提交返回后校验 `0x20012490/0x200124a0/0x20015010` 见证字并恢复；仅过滤写路径 caller `0x1051676a`、`event=0`、同任务栈提交；写速从约 18.5 ms/帧提升到约 3.6 ms/帧。直接使用已知 controller `0xc2cf2c10` / slot `0xc2cf2c44`，不做全 RAM 扫描（全量扫描曾在预览期造成画面扭曲）。详细记录见[研究笔记](research-notes.md)。
+- **同时录制 MOV/MP4：未测试**。上述成绩前提是 `Suppress MOV=On`；未验证 `Suppress MOV=Off` 时 MOV/MP4 与 RAW 同时录制的功能、带宽和稳定性。
+- **4K RAW：未测试/当前不可用**。4K30 尝试在启动内存分配阶段失败（`RVS000.BIN`，reason `0x3002`；输入帧 13,789,536 B、输出容量 13,098,240 B，slot1 input 分配后仅剩约 2.2 MB，output 13,103,103 B 失败），没有生成 4K ZRV。
+- **10bit：不推荐**。实验性快速 10-bit 转换构建导致录制后预览降到约 20 fps、倒计时停滞、按键无响应；当前 10-bit 不可用于日常拍摄。
+
 ## 其他研究成果
 
 | 方向 | 当前结果 | 尚未解决的问题 |
@@ -39,6 +47,7 @@ ffprobe -v error -select_streams v:0 \
 | 手动对焦属性与距离 | 确认属性 `0x2000` 随对焦环变化，可记录原生绘制数据 | 具体距离换算、标尺位置和重叠清除尚未完成；[诊断说明](focus-distance.md) |
 | 仿 N-Log 8bit Picture Control | `NLOG8 v01/v02` 使用官方正向曲线的 256 项 LUT 近似，已完成同场景真机比较 | 不是原厂 N-Log ISP，也不提供机内 10bit；[说明](nlog8-picture-control.md) |
 | RAW12 单帧与有限连拍 | CPU 单帧、XDMAC＋CPU 单帧、DMA 双帧、8 帧有限写入均有真机结果；SD 与 CFexpress B 均写出分批 16 帧并导出有效 DNG | 连续 30fps 未实现；16 帧有 20–22 个通知缺口和重复源帧；DNG 色彩矩阵未校准 |
+| RAW 视频（ZRV v13 连续录制） | 12bit 1080p60 在 MXIC 写窗口+直接写构建（CFexpress A、Suppress MOV=On）下已验证可用：27 秒 1600/1629 有效（98.2%，58.9 fps），写入中位约 3.6 ms；MXIC 窗口为 Z7II 式 `0x20012618` 清零/恢复 | 未测试同时录制 MOV/MP4；4K 未测试且当前因内存分配失败（0x3002）；10bit 性能异常；剩余 1–2% 丢帧来自采集/NEF 编码抖动 |
 | 写卡性能 | 旧基准的 SD / CFexpress B 数据阶段为 36.315 / 16.088 MB/s；三档分组写基准已通过 QEMU 逐字节校验 | 真机分组写、缓存与文件调用耗时尚待对照，不能由卡标称速度推断持续带宽 |
 | Magic Lantern 架构对照 | 已核实双源缓冲、帧槽状态、DMA、连续帧组写入和真实写速估算等机制 | 佳能无损压缩依赖原厂硬件 JPEG/RAW 路径，不能直接照搬地址或码流标记 |
 | 尼康原厂 RAW 无损压缩 | 原厂 RAW block、真实 12bit NEF 作业和长度链已定位；参照 Z7II movie_raw 定位原厂完整封装 `0x103b79e8` 与异步入队封装 `0x103b7bc0`；**真机单帧 NEF 压缩已验收（`artifacts/camera-nef-pass/`），连续 RAW 视频亦已真机打通（22 帧 ZRV 全部解码成功，证据 `artifacts/camera-video-pass/`）；已定位原厂 raster DMA（`0x1038c384`）并实现 DMA 采集＋样本校验防撕裂** | 直启路径真机多轮未成功；async 真机已打通，QEMU 无法验收原生路径；DMA 采集版待真机验证采集率与撕裂消除，多任务流水线与色彩校准待做；详见[研究笔记](research-notes.md) |

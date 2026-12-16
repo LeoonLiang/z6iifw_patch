@@ -42,7 +42,31 @@
 
 ## RAW 视频
 
-RAW 视频已包含在本次发布模块中，使用 `--raw12-video` 构建。它将连续 RAW 帧保存为 ZRV v13 文件。推荐在相机菜单中选择 12bit，当前 12bit 路径已完成连续录制和转码流程验证；10bit 也可选择，但存在性能问题，可能影响持续录制和帧获取表现。已测试 1080p24 和 1080p30 可使用 SD 卡录制，更高规格需要更高速度的存储卡且尚未充分验证。剩余录制时间不会依据实际 RAW 数据量估算。正式拍摄前仍应短时试录并检查文件。
+RAW 视频使用 `--raw12-video` 构建，将连续 RAW 帧保存为 ZRV v13 文件。推荐在相机菜单中选择 12bit，并优先使用已通过 1080p60 真机验证的 MXIC 写窗口构建（见下方步骤）；当前 `release/Z62APP.BIN` 尚未合入这个 1080p60 验证构建。剩余录制时间不会依据实际 RAW 数据量估算，正式拍摄前仍应短时试录并检查文件。
+
+### 当前验证状态
+
+- **1080p60 12bit：已验证可用。** 在 CFexpress A 卡、`Suppress MOV=On` 下，启用 MXIC 写窗口的直接写构建已测得约 27 秒长录：1629 条记录中 1600 有效帧（约 98.2%，58.9 fps），单帧写入中位约 3.6 ms；两段约 5 秒短片分别约 59.2 fps / 59.3 fps。剩余约 1–2% 缺帧来自采集/DMA/NEF 编码时间抖动，写槽满阻塞为 0。
+- **同时录制 MOV/MP4：尚未测试。** 上述 1080p60 结果是在关闭原厂 MOV/MP4 文件写入（`Suppress MOV=On`）下取得的；未验证关闭该选项后 RAW 与 MOV/MP4 同时录制的功能、总线带宽和稳定性。
+- **4K RAW：尚未测试，当前不可用。** 4K30 尝试会在启动内存分配阶段失败（生成 `RVSxxx.BIN`，reason `0x3002`），不会生成 4K ZRV；当前 4 槽缓冲与可用内存池无法容纳 4K 源帧。
+- **10bit：不推荐。** 10bit 存在已知性能问题；实验性快速位转换构建曾导致开始录制后预览降至约 20 fps、倒计时停滞、按键无响应。请使用 12bit。
+- 早期 1080p24 / 1080p30 可使用 SD 卡录制的记录仍保留，但不等同于当前 1080p60 CFexpress 验证结论。
+
+### 1080p60 录制步骤
+
+1. 使用当前已验证的 MXIC 写窗口构建：`artifacts/raw12-1080p60-mxic-window-v4-trace/Z62APP.BIN`（SHA-256 `eb50c411e2b6874150d4199bd7d0d14d221ef834bfacca529389301ae8f425f1`），或按以下命令自行构建：
+
+   ```sh
+   python3 z62_extensions/tools/build.py --raw12-video \
+     --raw12-video-source-trace --raw12-video-queue-trace \
+     --raw12-video-direct-write --raw12-video-mxic-test \
+     --raw12-video-mxic-window --raw12-card-priority 10 --raw12-card-core 2 \
+     --output artifacts/raw12-1080p60-mxic-window-v4-trace/Z62APP.BIN --force
+   ```
+
+2. 在模块菜单确认 `RAW video = 12-bit`、`ZRV card = A (CFB)`、`Suppress MOV = On`。
+3. 进入 1080p60 视频模式并按录像键录制；停止后 ZRV 写入 CFexpress 卡根目录。不要使用 4K 模式尝试 RAW 录制。
+4. 使用下方转换器或 `tools/zrv_to_dng.py` 检查 DNG/音频；首次使用先短录并确认文件与丢帧统计。
 
 ### ZRV 文件与位深
 
@@ -72,7 +96,9 @@ cargo build --release --features gui --bins
 2. 选择 DNG 输出文件名前缀，例如新建输出目录中的 `frames.dng`，实际生成 `frames-0001.dng` 等文件。
 3. 如需音频，在「音频 WAV」中选择输出路径；未选择时不导出音频。
 4. 选择「丢帧处理」：默认「复制上一帧」，也可选择「跳过」。按需设置色彩配置、帧数限制及覆盖选项。
-5. 点击「开始转换」，等待后台转换完成，再将 DNG 序列导入支持 RAW 的软件处理。
+5. 点击「开始转换」，完成后查看丢帧数量和比例、补帧、跳过及源数据重复统计，再将 DNG 序列导入支持 RAW 的软件处理。
+
+只需检查文件时，选择输入后点击「仅分析丢帧 / 重复帧」，无需选择输出路径。CLI 对应命令为 `./zrv-converter /path/to/Z62V000.ZRV --probe`。转换报告区分全片与本次转换范围；设置帧数上限后，本次范围截至最后输出的原始帧号。重复数据不直接计为已确认丢帧，详细字段见 [转换器统计说明](../zrv_converter/README.md#丢帧与重复帧分析)。
 
 #### 命令行
 

@@ -107,6 +107,18 @@ llvm-nm --version
 | `--output PATH` | 指定模块输出路径 | 默认 `artifacts/Z62APP.BIN` |
 | `--force` | 替换旧模块及其配置清单 | 切换配置时显式指定 |
 
+当前 1080p60 12-bit RAW 已验证构建命令（MXIC 写窗口 + 直接写）：
+
+```sh
+python3 z62_extensions/tools/build.py --raw12-video \
+  --raw12-video-source-trace --raw12-video-queue-trace \
+  --raw12-video-direct-write --raw12-video-mxic-test \
+  --raw12-video-mxic-window --raw12-card-priority 10 --raw12-card-core 2 \
+  --output artifacts/raw12-1080p60-mxic-window-v4-trace/Z62APP.BIN --force
+```
+
+该配置在 CFexpress A 卡、`Suppress MOV=On` 下验证了 1080p60（约 59 fps、98% 有效帧）；同时录制 MOV/MP4 未测试，4K RAW 未测试且当前会因内存分配失败（`RVS` reason `0x3002`）。
+
 共享配置 API 是模块的默认配置后端。其他模块可包含 `sdk/user_config.h`，用 `z62_user_config_get(key, fallback)` 读取、`z62_user_config_set(key, value)` 写入 512 个持久化键值；批量写入可用 `z62_user_config_set_many(keys, values, count)`。键由模块自行分配且必须非零，配置记录优先读取 SD 卷 `B:\Z62MOD.CFG`，不存在或不可用时回退 `A:\Z62MOD.CFG`；写入优先已加载的卷，失败再回退另一卷。仅插入 CFB（A 卷）时配置仍可保存，不会导致 EI、ZRV card 等菜单项“点了没反应”。配置包含版本与校验。竖屏 UI 的设置也使用此后端，并使用 `0x5a620000` 起始的保留键区；不读取或迁移旧 `Z62APP.CFG`。`Z62_USER_CONFIG_OK` 表示写入成功，零键、槽位不足和文件写入错误返回非成功值。
 
 默认非竖屏构建在原厂「设定」根菜单挂入 `hacked by imjiong` 与 `Module config: ready` 状态行。竖屏构建复用相同 API/文件，但不再创建第二个菜单发布任务，避免和竖屏根菜单争用；因此竖屏组合不显示这两行状态提示。`--no-module-config` 关闭服务菜单入口/初始化，SDK 读写 API 仍可用于其他功能。持久化行为和相机菜单显示仍需真机验证。
