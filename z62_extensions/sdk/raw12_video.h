@@ -1403,9 +1403,12 @@ static z62_u32 rv_drain_ready(void)
         z62_u32 ordinal=rv_ordinal[slot]-rv_first_written_ordinal+1u;
         if(rv_written+1u<ordinal) {
             rv_state_set(slot,RV_WRITING);
-            z62_u32 written=rv_write_missing(rv_written+1u);
-            rv_state_set(slot,RV_READY);
-            if(!written) return 0;
+            while(rv_written+1u<ordinal) {
+                if(rv_write_missing(rv_written+1u)) {
+                    rv_state_set(slot,RV_READY);
+                    return 0;
+                }
+            }
         }
     }
 #endif

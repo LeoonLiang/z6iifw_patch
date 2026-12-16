@@ -29,6 +29,9 @@
 #ifndef Z62_RAW12_WRITE_ZRV_BENCH
 #define Z62_RAW12_WRITE_ZRV_BENCH 0
 #endif
+#ifndef Z62_RAW12_VIDEO_DIRECT_WRITE
+#define Z62_RAW12_VIDEO_DIRECT_WRITE 0
+#endif
 #ifndef Z62_RAW12_VIDEO_HPLUS_TABLE
 #define Z62_RAW12_VIDEO_HPLUS_TABLE 0
 #endif
@@ -250,7 +253,11 @@ static z62_u32 raw12_export_write(int file,void *buffer,z62_u32 size)
         if(rv_mxic_calls==1u) for(z62_u32 i=0;i<4u;++i) rv_mxic_first[i]=mxic_now[i];
         for(z62_u32 i=0;i<4u;++i) rv_mxic_write_before[i]=mxic_now[i];
 #endif
+#if Z62_RAW12_VIDEO_DIRECT_WRITE
+        z62_u32 result=RH_CALL(0x104739c9,z62_u32,int,const void *,z62_u32,z62_u32 *)(file,request.buffer,count,&actual);
+#else
         z62_u32 result=RH_CALL(0x105c17e5,z62_u32,int,void *,z62_u32,z62_u32 *)(file,&request,count,&actual);
+#endif
 #if Z62_RAW12_VIDEO_MXIC_TEST
         mxic_now[0]=RH_WORD(0x20012618u);
         mxic_now[1]=RH_WORD(0x20012490u);
