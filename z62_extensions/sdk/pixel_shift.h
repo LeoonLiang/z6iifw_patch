@@ -121,6 +121,12 @@ static unsigned char pxs_d2_selection[2], pxs_d2_flags;
 static int pxs_d2_valid;
 static volatile z62_u32 pxs_release_callbacks, pxs_release_event;
 
+#define PXS_IDLE_LOG_MAGIC 0x4c53505au
+#define PXS_IDLE_LOG_ENTRIES 64u
+#define PXS_IDLE_LOG_WORDS 24u
+static volatile z62_u32 pxs_log_shot;
+static z62_u32 pxs_idle_log[4u + PXS_IDLE_LOG_ENTRIES * PXS_IDLE_LOG_WORDS + 16u] __attribute__((aligned(64)));
+
 static void pxs_copy_bytes(void *destination, const void *source, z62_u32 bytes)
 {
     volatile unsigned char *out = (volatile unsigned char *)destination;
@@ -522,19 +528,68 @@ static int pxs_capture_idle(void)
            !PXS_WORD(PXS_CAPTURE_WORD50);
 }
 
+static void pxs_record_idle(z62_u32 reason)
+{
+    z62_u32 slot = pxs_idle_log[2];
+    if (slot >= PXS_IDLE_LOG_ENTRIES) return;
+    z62_u32 *entry = &pxs_idle_log[4u + slot * PXS_IDLE_LOG_WORDS];
+    z62_u32 callbacks = __atomic_load_n(&pxs_release_callbacks, __ATOMIC_ACQUIRE);
+    z62_u32 pending = PXS_WORD(PXS_BODY_VR_PENDING);
+    z62_u32 state_pending = PXS_WORD(PXS_BODY_VR_STATE + 0x20u);
+    z62_u32 capture_idle = (z62_u32)pxs_capture_idle();
+    z62_u32 bus_idle = (z62_u32)pxs_bus_idle();
+    entry[0] = callbacks;
+    entry[1] = pxs_release_event;
+    entry[2] = PXS_BYTE(PXS_CAPTURE_PHASE);
+    entry[3] = PXS_BYTE(PXS_CAPTURE_BUSY1);
+    entry[4] = PXS_BYTE(PXS_CAPTURE_FLAG8);
+    entry[5] = PXS_BYTE(PXS_CAPTURE_FLAG9);
+    entry[6] = PXS_BYTE(PXS_CAPTURE_FLAG15);
+    entry[7] = PXS_WORD(PXS_CAPTURE_WORD4C);
+    entry[8] = PXS_WORD(PXS_CAPTURE_WORD50);
+    entry[9] = PXS_WORD(PXS_BODY_VR_STATE);
+    entry[10] = pxs_queue_depth();
+    entry[11] = pending;
+    entry[12] = PXS_WORD(PXS_BODY_VR_CALLBACK);
+    entry[13] = state_pending;
+    entry[14] = PXS_WORD(PXS_BODY_VR_STATE + 0x28u);
+    entry[15] = PXS_WORD(PXS_BODY_VR_STATE + 0x2cu);
+    entry[16] = PXS_WORD(PXS_BODY_VR_STATE + 0x30u);
+    entry[17] = capture_idle;
+    entry[18] = bus_idle;
+    entry[19] = (pending || state_pending) ? 1u : 0u;
+    entry[20] = PXS_WORD(0xc23e2b7cu);
+    entry[21] = __atomic_load_n(&pxs_log_shot, __ATOMIC_RELAXED);
+    entry[22] = reason;
+    entry[23] = (capture_idle && !state_pending && bus_idle) ? 1u : 0u;
+    pxs_idle_log[2] = slot + 1u;
+}
+
 static int pxs_wait_capture_done(void)
 {
     for (z62_u32 attempt = 0; attempt < 150u; ++attempt) {
         if (__atomic_load_n(&pxs_release_callbacks, __ATOMIC_ACQUIRE)) break;
         pxs_sleep(20);
     }
-    if (!__atomic_load_n(&pxs_release_callbacks, __ATOMIC_ACQUIRE)) return 0;
+    if (!__atomic_load_n(&pxs_release_callbacks, __ATOMIC_ACQUIRE)) {
+        pxs_record_idle(0xffffffffu);
+        return 0;
+    }
+    pxs_record_idle(0u);
     for (z62_u32 attempt = 0; attempt < 1500u; ++attempt) {
         if (__atomic_load_n(&pxs_cancel, __ATOMIC_ACQUIRE)) return 0;
         if (pxs_capture_idle() &&
             !PXS_WORD(PXS_BODY_VR_STATE + 0x20u) &&
-            pxs_bus_idle()) return 1;
+            pxs_bus_idle()) {
+            pxs_record_idle(1u);
+            return 1;
+        }
         pxs_sleep(20);
+        if ((attempt + 1u) % 5u == 0u) pxs_record_idle(2u);
+        if (attempt + 1u == 150u) {
+            pxs_record_idle(3u);
+            return 1;
+        }
     }
     return 0;
 }
@@ -548,6 +603,63 @@ static void pxs_target(z62_u32 shot, z62_u32 shots, int *x, int *y)
          phase[0] * (Z62_PIXEL_SHIFT_HALF_X - coarse[0]);
     *y = Z62_PIXEL_SHIFT_D7_Y * coarse[1] +
          phase[1] * Z62_PIXEL_SHIFT_HALF_Y;
+}
+
+static int pxs_log_exists(const char *path)
+{
+    z62_u32 info[10];
+    for (z62_u32 i = 0; i < 10u; ++i) info[i] = 0;
+    PXS_CALL(0x104d67a5u, void, z62_u32 *, const char *)(info, path);
+    z62_u32 result = PXS_CALL(0x104d67a9u, z62_u32, z62_u32 *, z62_u32, z62_u32)(info, 0, 0);
+    if (result != 0x043a0080u) return 0;
+    PXS_CALL(0x104d6835u, z62_u32, z62_u32 *)(info);
+    return 1;
+}
+
+static int pxs_log_write_file(int file, const unsigned char *data, z62_u32 size)
+{
+    z62_u32 offset = 0;
+    while (offset < size) {
+        z62_u32 count = size - offset;
+        if (count > 0x1000u) count = 0x1000u;
+        z62_u32 actual = 0;
+        struct { z62_u32 kind; const void *buffer; z62_u32 capacity; } request = {
+            1, data + offset, count
+        };
+        PXS_CALL(0x1034bdadu, void, void *, z62_u32)((void *)(data + offset), (count + 63u) & ~63u);
+        z62_u32 result = PXS_CALL(0x105c17e5u, z62_u32, int, void *, z62_u32, z62_u32 *)(
+            file, &request, count, &actual);
+        if (result || actual != count) return 0;
+        offset += actual;
+    }
+    return 1;
+}
+
+static void pxs_write_idle_log(void)
+{
+    pxs_idle_log[0] = PXS_IDLE_LOG_MAGIC;
+    pxs_idle_log[1] = 1u;
+    pxs_idle_log[3] = PXS_IDLE_LOG_WORDS;
+    char path[16] = {'B', ':', '\\', 'P', 'S', 'L', '0', '0', '0', '.', 'B', 'I', 'N', 0};
+    int file = -1;
+    for (z62_u32 index = 0; index < 100u && file < 0; ++index) {
+        path[6] = (char)('0' + index / 100u);
+        path[7] = (char)('0' + index / 10u % 10u);
+        path[8] = (char)('0' + index % 10u);
+        for (z62_u32 volume = 0; volume < 2u; ++volume) {
+            path[0] = (char)(volume ? 'A' : 'B');
+            if (pxs_log_exists(path)) continue;
+            int handle = PXS_CALL(0x105c1897u, int, const char *, z62_u32)(path, 0);
+            if (handle >= 0) {
+                file = handle;
+                break;
+            }
+        }
+    }
+    if (file < 0) return;
+    z62_u32 bytes = (4u + pxs_idle_log[2] * PXS_IDLE_LOG_WORDS) * 4u;
+    pxs_log_write_file(file, (const unsigned char *)pxs_idle_log, bytes);
+    PXS_CALL(0x105c1749u, z62_u32, int)(file);
 }
 
 static int pxs_run_sequence(void)
@@ -591,6 +703,7 @@ static int pxs_run_sequence(void)
             ok = 0;
             break;
         }
+        __atomic_store_n(&pxs_log_shot, shot, __ATOMIC_RELAXED);
         if (!pxs_wait_capture_done()) {
             ok = 0;
             break;
@@ -610,6 +723,8 @@ static int pxs_run_sequence(void)
         pxs_sleep(1500);
         pxn_tag_series(base_b, base_a, shots);
     }
+    pxs_sleep(200);
+    pxs_write_idle_log();
     return ok;
 }
 
