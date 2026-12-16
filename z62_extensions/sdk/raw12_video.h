@@ -856,6 +856,29 @@ static z62_u32 rv_write_footer(void)
         mxic_diag[18u+i]=rv_mxic_write_before[i];
         mxic_diag[22u+i]=rv_mxic_write_after[i];
     }
+#if Z62_RAW12_VIDEO_MXIC_WINDOW
+    mxic_diag[256]=0x314d5857u;
+    mxic_diag[257]=rv_mxic_win.checked;
+    mxic_diag[258]=rv_mxic_win.windows;
+    mxic_diag[259]=rv_mxic_win.confirmed;
+    mxic_diag[260]=rv_mxic_win.handoffs;
+    mxic_diag[261]=rv_mxic_win.faults;
+    mxic_diag[262]=rv_mxic_win.restored;
+    mxic_diag[263]=rv_mxic_win.disabled;
+    mxic_diag[264]=rv_mxic_win.bytes;
+    mxic_diag[265]=rv_mxic_win.ms;
+    mxic_diag[266]=rv_mxic_win.submits;
+    for(z62_u32 i=0;i<4u;++i) {
+        mxic_diag[267u+i]=rv_mxic_win.first[i];
+        mxic_diag[271u+i]=rv_mxic_win.last[i];
+    }
+    mxic_diag[275]=rv_mxic_win.probe_done;
+    mxic_diag[276]=rv_mxic_win.probe_hits;
+    mxic_diag[277]=rv_mxic_win.controller;
+    mxic_diag[278]=rv_mxic_win.slot;
+    mxic_diag[279]=rv_mxic_win.slot_off;
+    mxic_diag[280]=rv_mxic_win.mode;
+#endif
     raw12_write_trace_context(4u,0xffffffffu,0xffffffffu);
     if(raw12_export_write(rv_file,mxic_diag,sizeof(mxic_diag))) return 1;
 #endif
@@ -1236,6 +1259,9 @@ static void rv_close(void)
 #endif
     }
     rv_file=-1;
+#if Z62_RAW12_VIDEO_MXIC_WINDOW
+    rv_mxic_remove();
+#endif
     rv_release();
     __asm__ volatile("dmb sy" ::: "memory");
     __atomic_store_n(&rv_open,0,__ATOMIC_RELEASE);
@@ -1247,6 +1273,13 @@ static z62_u32 rv_start(void)
     rv_bit_depth=10u;
 #else
     rv_bit_depth=12u;
+#endif
+#if Z62_RAW12_VIDEO_MXIC_WINDOW
+    rv_mxic_win.checked=rv_mxic_win.windows=rv_mxic_win.confirmed=0;
+    rv_mxic_win.handoffs=rv_mxic_win.faults=rv_mxic_win.restored=rv_mxic_win.disabled=0;
+    rv_mxic_win.bytes=rv_mxic_win.ms=rv_mxic_win.submits=0;
+    for(z62_u32 i=0;i<4u;++i) rv_mxic_win.first[i]=rv_mxic_win.last[i]=0;
+    rv_mxic_discover();
 #endif
     rv_wb_initial_valid=rv_wb_sample(&rv_wb_initial);
     rv_wb_emitted=rv_wb_initial;
@@ -1578,6 +1611,9 @@ static void rv_reduce_to_10(unsigned char *base)
 
 static void rv_capture_step(void)
 {
+#if Z62_RAW12_VIDEO_MXIC_WINDOW
+    if(rv_mxic_win.disabled) __atomic_store_n(&rv_stop_requested,1,__ATOMIC_SEQ_CST);
+#endif
     if(__atomic_load_n(&rv_stop_requested,__ATOMIC_SEQ_CST)) return;
     z62_u32 preferred=rv_capture_slot;
     z62_u32 slot=RV_SLOTS;

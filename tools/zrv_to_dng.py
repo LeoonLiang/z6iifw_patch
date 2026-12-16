@@ -271,6 +271,19 @@ def stream_frames(data, summary, audio=None):
             if (size != PAGE_BYTES or offset + size > len(data)
                     or block[1] != 64 or block[3] != 1):
                 raise ValueError(f'Invalid MXIC diagnostic block at offset {offset}')
+            wmagic = struct.unpack_from('<I', data, offset + 256 * 4)[0]
+            if wmagic == 0x314D5857:
+                w = struct.unpack_from('<24I', data, offset + 257 * 4)
+                summary['mxic_window'] = {
+                    'checked': w[0], 'windows': w[1], 'confirmed': w[2],
+                    'handoffs': w[3], 'faults': w[4], 'restored': w[5],
+                    'disabled': w[6], 'bytes': w[7],
+                    'ms': w[8], 'submits': w[9],
+                    'first': list(w[10:14]), 'last': list(w[14:18]),
+                    'probe_done': w[18], 'probe_hits': w[19],
+                    'controller': hex(w[20]), 'slot': hex(w[21]),
+                    'slot_off': w[22], 'mode': w[23],
+                }
             summary['mxic_diagnostic'] = {
                 'version': block[3], 'page_bytes': block[2], 'slots': block[4],
                 'calls': block[5], 'hd_calls': block[6],

@@ -84,6 +84,7 @@ llvm-nm --version
 | `--raw12-video-direct-write` | 用直接加锁写接口 `0x104739c9` 替代文件服务 `0x105c17e5` | 只与 `--raw12-video` 一起使用；真机空闲基准约 88 MB/s |
 | `--raw12-video-coalesce-gaps` | 将缺帧占位页放入输出槽预留前缀，与下一帧合并为一次文件服务写调用 | 只与 `--raw12-video` 一起使用；默认关闭，尚未真机验证 |
 | `--raw12-video-10bit` | 测试用：录制前把 12bit 样本右移 2 位（快速批量位操作）按 10-bit 压缩 | 只与 `--raw12-video` 一起使用；覆盖菜单并写入 `header[15]=10`，尚未真机验证 |
+| `--raw12-video-mxic-window` | 测试用：Z7II 式在 NVMe 写提交前后清零/恢复 `0x20012618` 并校验模式见证字 | 只与 `--raw12-video` 一起使用；建议同时加 `--raw12-video-mxic-test` 写诊断页；尚未真机验证 |
 | `--raw12-video-mxic-test` | 只读记录 RAW 写卡时 MXIC 寄存器状态 | 只与 `--raw12-video` 一起使用，不修改 MXIC |
 | `--raw12-video-hplus-table` | 只读快照候选 H+ 模式表及其配置块 | 需要 `--raw12-video` 和 `--raw12-video-mxic-test` |
 | `--nef-dump` | 正常拍摄 NEF 后导出原厂预设、码表、LUT、完成状态、寄存器及完整封装上下文候选 | 只读诊断，不启动自定义压缩；等待上限 600 秒；上下文扫描尚待真机验收 |
