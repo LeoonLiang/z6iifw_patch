@@ -202,9 +202,6 @@ static z62_u32 raw12_single_geometry(void)
 #endif
 
 #if Z62_RAW12_SINGLE_EXPORT || Z62_RAW12_VIDEO
-#if Z62_RAW12_SINGLE_EXPORT
-static z62_u32 raw12_export_next_name;
-#endif
 static z62_u32 raw12_export_exists(const char *path)
 {
     z62_u32 file[10];
@@ -215,29 +212,6 @@ static z62_u32 raw12_export_exists(const char *path)
     RH_CALL(0x104d6835,z62_u32,z62_u32 *)(file);
     return 1;
 }
-
-#if Z62_RAW12_SINGLE_EXPORT
-static int raw12_export_open_unique(void)
-{
-    char path[16]={'B',':','\\','R','A','W','1','2','0','0','0','.','Z','1','2',0};
-    z62_u32 start=raw12_export_next_name;
-    for(z62_u32 n=0;n<1000;++n) {
-        z62_u32 index=(start+n)%1000u;
-        path[8]=(unsigned char)('0'+index/100);
-        path[9]=(unsigned char)('0'+index/10%10);
-        path[10]=(unsigned char)('0'+index%10);
-        for(z62_u32 volume=0;volume<2;++volume) {
-            path[0]=volume ? 'A' : 'B';
-            if(raw12_export_exists(path)) continue;
-            int file=RH_CALL(0x105c1897,int,const char *,z62_u32)(path,0);
-            if(file<0) continue;
-            raw12_export_next_name=index+1;
-            return file;
-        }
-    }
-    return -1;
-}
-#endif
 #endif
 
 #if Z62_RAW12_SINGLE_EXPORT || Z62_RAW12_VIDEO

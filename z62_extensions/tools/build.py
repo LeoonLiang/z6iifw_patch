@@ -63,8 +63,10 @@ def main():
                         help='dump the original NEF job presets and codec tables after a still capture')
     parser.add_argument('--write-bench', action='store_true',
                         help='compare 256 KiB, 1 MiB and 4 MiB writes with volume and cache timing; no RAW capture')
+    parser.add_argument('--write-bench-4k24', action='store_true',
+                        help='4K24 frame-span write benchmark: 2/4/8 MiB and full 12,443,648-byte frame writes on A (CFB) first')
     parser.add_argument('--write-bench-volume', choices=('auto', 'A', 'B'), default='auto',
-                        help='restrict write-bench output to a volume (default: try B then A)')
+                        help='restrict write-bench output to a volume (default: 4K24 tries A then B, standard tries B then A)')
     parser.add_argument('--focus-probe', action='store_true',
                         help='enable focus diagnostics; implies --portrait')
     parser.add_argument('--pixel-shift-probe', action='store_true',
@@ -100,6 +102,8 @@ def main():
     parser.add_argument('--portrait-video-ui-diag', action='store_true',
                         help='capture video UI geometry and image angles to Z62UI.BIN (diagnostic)')
     args = parser.parse_args()
+    if args.write_bench_4k24:
+        args.write_bench = True
     if args.portrait_video_ui_diag:
         args.portrait_popup_diag = True
     if args.portrait_popup_diag and not (args.raw12_video and args.portrait_live_invalidate_probe_hook):
@@ -190,6 +194,7 @@ def main():
                          raw12_video_hplus_table=args.raw12_video_hplus_table,
                          nef_dump=args.nef_dump,
                          write_bench=args.write_bench, write_bench_volume=args.write_bench_volume,
+                         write_bench_4k24=args.write_bench_4k24,
                          focus_probe=args.focus_probe, pixel_shift_probe=args.pixel_shift_probe,
                          pixel_shift_probe_safe=args.pixel_shift_probe_safe,
                          pixel_shift_move_probe=args.pixel_shift_move_probe,
@@ -238,6 +243,7 @@ def main():
                f'Z62_RAW12_VIDEO_HPLUS_TABLE={int(args.raw12_video_hplus_table)}',
                f'Z62_NEF_DUMP={int(args.nef_dump)}',
                f'Z62_RAW12_WRITE_BENCH={int(args.write_bench)}',
+               f'Z62_RAW12_WRITE_BENCH_4K24={int(args.write_bench_4k24)}',
                f'Z62_RAW12_BENCH_VOLUME={ord(args.write_bench_volume) if args.write_bench_volume != "auto" else 0}',
                f'Z62_EVF_PORTRAIT={int(args.evf)}',
                f'Z62_PORTRAIT_NO_HOOKS={int(args.portrait_no_hooks)}',
