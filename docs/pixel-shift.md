@@ -12,10 +12,10 @@
   - `Shots: 4/16`：进入张数子页选择 `4 shots` / `16 shots`，选择后返回根页并更新显示。
   - `Format: Camera/Uncompressed/Lossless`：进入格式子页选择 `Camera setting` / `Uncompressed` / `Lossless`；`Camera setting` 直接使用相机当前 RAW 位数与压缩设置，`Uncompressed`/`Lossless` 在拍摄期间临时设为 14-bit 未压缩 / 14-bit 无损压缩并在结束后恢复。
   - `Delay: Off/1/2/3/5/10 s`：菜单关闭并回到实时取景后的开始拍摄延迟，默认 `2 s`；离开实时取景会重新计时。配置键 `0x5a62001d`。
-  - `Interval: Off/1/2/3/5/10 s`：相邻两张曝光开始之间的最小间隔，默认 `Off`（等价 0 s）；即使设为较短间隔，也仍会等待上一张写卡完成和相机空闲后再拍下一张。配置键 `0x5a62001e`。
+  - `Interval: ASAP/1/2/3/5/10 s`：相邻两张曝光开始之间的最小间隔，默认 `ASAP`（子页首项显示 `As Soon As Possible`，等价 0 s）；即使设为 ASAP 或较短间隔，也仍会等待上一张写卡完成和相机空闲后再拍下一张。配置键 `0x5a62001e`。
   - `Shoot`：按当前选择的张数、格式、延迟和间隔开始拍摄，自动关闭菜单回到实时取景。
   - `Off`：取消已准备或正在进行的任务（正在曝光/写卡时会在下一张前停止并恢复状态）。
-- 在子页按左键/返回会回到根页，在根页按左键/返回会退出到设定菜单。设置保存在模块配置中（默认 4 shots / Camera setting / Delay 2 s / Interval Off）。
+- 在子页按左键/返回会回到根页，在根页按左键/返回会退出到设定菜单。设置保存在模块配置中（默认 4 shots / Camera setting / Delay 2 s / Interval ASAP）。完整的使用和标定步骤见[像素位移拍摄与标定指南](pixel-shift-guide.md)。
 - 模块配置格式由 32 个键值槽扩展为 **512 个槽位**（`Z62MOD.CFG` 记录版本 2，文件 4112 字节）；加载旧 32 槽位版本 1 文件时会自动读取并迁移已有键值，下一次保存时写成新格式。
 - 拍摄时仍会临时设置静音拍摄、单张释放、关闭自拍，并临时开启机身防抖（如需要）；如果选择 `Camera setting`，建议相机当前设为 14-bit 未压缩或 14-bit 无损压缩（12-bit 无损压缩打标已放宽但 NX Studio 合并兼容性未验证，有损压缩格式不支持像素位移打标）。
 
@@ -69,10 +69,10 @@ Build `Z62APP.BIN` with `--pixel-shift` and copy it to the card root. In photo l
   - `Shots: 4/16`: opens a child page with `4 shots` / `16 shots`; choosing returns to the root page and updates the value.
   - `Format: Camera/Uncompressed/Lossless`: opens a child page with `Camera setting` / `Uncompressed` / `Lossless`; `Camera setting` keeps the camera's current RAW bit depth and compression, while the other two temporarily select 14-bit uncompressed / lossless compressed and restore afterward.
   - `Delay: Off/1/2/3/5/10 s`: start delay after the menu closes to live view, default `2 s`; leaving live view restarts the countdown. Config key `0x5a62001d`.
-  - `Interval: Off/1/2/3/5/10 s`: minimum interval between the starts of consecutive exposures, default `Off` (0 s). The next shot still waits for the previous card write and camera idle. Config key `0x5a62001e`.
+  - `Interval: ASAP/1/2/3/5/10 s`: minimum interval between the starts of consecutive exposures, default `ASAP` (the child page's first item reads `As Soon As Possible`, equivalent to 0 s). Even at ASAP or short values, the next shot still waits for the previous card write and camera idle. Config key `0x5a62001e`.
   - `Shoot`: arms the selected count, format, delay and interval, then closes the menu to live view.
   - `Off`: cancels an armed or running sequence; a running exposure is stopped before the next shot and state is restored.
-- Left/back in a child page returns to the root page; left/back in the root page exits to the setup menu. Settings are stored in the module configuration (defaults: 4 shots, Camera setting, Delay 2 s, Interval Off).
+- Left/back in a child page returns to the root page; left/back in the root page exits to the setup menu. Settings are stored in the module configuration (defaults: 4 shots, Camera setting, Delay 2 s, Interval ASAP). See the [pixel shift and calibration guide](pixel-shift-guide.md#english) for complete usage and calibration steps.
 - The module configuration format now has **512 key/value slots** (`Z62MOD.CFG` record version 2, 4112 bytes). A previous version-1 32-slot file is loaded and migrated in memory; the next save writes the new format.
 - The module temporarily sets silent photography, single release and self-timer off, and enables VR if needed. With `Camera setting`, 14-bit uncompressed or 14-bit lossless compressed RAW is recommended (12-bit lossless tagging is accepted but NX Studio merge compatibility is unverified; lossy compressed formats are not supported by pixel-shift tagging).
 

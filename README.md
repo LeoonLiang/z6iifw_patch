@@ -25,6 +25,7 @@
 | 12bit / 10bit RAW 视频 | 连续 RAW 录制为 ZRV v13；12bit 为推荐模式，10bit 有性能限制 | [RAW 视频使用说明](docs/module-usage.md#raw-视频) |
 | 实时亮度波形图 | 在照片和视频模式下，用后屏查看画面各位置的明暗分布 | [波形图使用说明](docs/waveform.md) |
 | 画幅辅助线 | 照片和视频模式后屏实时取景叠加 1:1、4:3、2:1、2.35:1、3:1 构图辅助线 | [画幅辅助线使用说明](docs/framing-guide.md) |
+| 像素位移拍摄与标定 | 4/16 张像素位移、延迟/间隔、电脑端 DNG 合并与每机身 D7 标定 | [像素位移拍摄与标定指南](docs/pixel-shift-guide.md) |
 
 全功能模块包含表中所有功能。安装和设置见[模块使用说明](docs/module-usage.md)。RAW 视频建议使用 12bit，10bit 性能说明和转码步骤见[RAW 视频章节](docs/module-usage.md#raw-视频)。
 
@@ -35,6 +36,10 @@
 ### 画幅辅助线
 
 在「设定菜单 → Framing guide」选择 `1:1`、`4:3`、`2:1`、`2.35:1` 或 `3:1`，返回后屏实时取景即可显示对应构图辅助线；选择 `Off` 关闭。该功能已在真机测试正常。照片模式按 3:2 全屏计算，视频模式按居中的 16:9 画面计算。辅助线只叠加在预览上，不裁切照片或录像文件。详见[画幅辅助线使用说明](docs/framing-guide.md)。
+
+### 像素位移拍摄与标定
+
+在「设定菜单 → Pixel shift shooting」选择 `Shots`（4/16）、`Format`、`Delay`、`Interval` 后执行 `Shoot`。`Interval` 的 `ASAP`（内页显示 `As Soon As Possible`）表示在等待写卡和相机空闲后尽快拍下一张；其他档位设置相邻曝光开始的最小间隔。电脑端可对带标签的 NEF 做内容对齐 DNG 合并，并用 `Z62PXCAL.BIN` 保存每台机身的 D7 标定偏移。完整操作、标定和排错见[像素位移拍摄与标定指南](docs/pixel-shift-guide.md)。
 
 ### 加载状态提示
 

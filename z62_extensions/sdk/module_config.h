@@ -282,7 +282,7 @@ static void module_config_pixel_refresh_labels(void)
     static const char *const shots[]={"Shots: 4","Shots: 16"};
     static const char *const formats[]={"Format: Camera","Format: Uncompressed","Format: Lossless"};
     static const char *const delays[]={"Delay: Off","Delay: 1 s","Delay: 2 s","Delay: 3 s","Delay: 5 s","Delay: 10 s"};
-    static const char *const gaps[]={"Interval: Off","Interval: 1 s","Interval: 2 s","Interval: 3 s","Interval: 5 s","Interval: 10 s"};
+    static const char *const gaps[]={"Interval: ASAP","Interval: 1 s","Interval: 2 s","Interval: 3 s","Interval: 5 s","Interval: 10 s"};
     z62_menu_set_label(26,shots[pixel_shift_shots()==Z62_PIXEL_SHIFT_MAX_SHOTS]);
     z62_menu_set_label(27,formats[pixel_shift_format()]);
     z62_menu_set_label(35,delays[pixel_shift_delay_index()]);
@@ -445,7 +445,7 @@ static const struct z62_native_menu_item module_config_pixel_delay_items[]={
     {Z62_MENU_SLOT+42u,0x2f83u,module_config_pixel_delay_5u,0x435u}
 };
 static const struct z62_native_menu_item module_config_pixel_gap_items[]={
-    {Z62_MENU_SLOT+37u,0x2f84u,module_config_pixel_gap_0u,0x435u},
+    {Z62_MENU_SLOT+43u,0x2f84u,module_config_pixel_gap_0u,0x435u},
     {Z62_MENU_SLOT+38u,0x2f85u,module_config_pixel_gap_1u,0x435u},
     {Z62_MENU_SLOT+39u,0x2f86u,module_config_pixel_gap_2u,0x435u},
     {Z62_MENU_SLOT+40u,0x2f87u,module_config_pixel_gap_3u,0x435u},
@@ -542,13 +542,14 @@ static void module_config_worker(void *ignored)
                 z62_menu_set_label(33,"Uncompressed");
                 z62_menu_set_label(34,"Lossless");
                 z62_menu_set_label(35,"Delay: 2 s");
-                z62_menu_set_label(36,"Interval: Off");
+                z62_menu_set_label(36,"Interval: ASAP");
                 z62_menu_set_label(37,"Off");
                 z62_menu_set_label(38,"1 s");
                 z62_menu_set_label(39,"2 s");
                 z62_menu_set_label(40,"3 s");
                 z62_menu_set_label(41,"5 s");
                 z62_menu_set_label(42,"10 s");
+                z62_menu_set_label(43,"As Soon As Possible");
             }
             if(!module_config_pixel_ready &&
                (z62_native_menu_prepare(&module_config_pixel_views[MODULE_CONFIG_PIXEL_ROOT],0,
