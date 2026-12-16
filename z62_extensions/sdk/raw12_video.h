@@ -12,6 +12,14 @@
 #ifndef Z62_RAW12_VIDEO_QUEUE_TRACE
 #define Z62_RAW12_VIDEO_QUEUE_TRACE 0
 #endif
+#ifndef Z62_RAW12_VIDEO_COALESCE_GAPS
+#define Z62_RAW12_VIDEO_COALESCE_GAPS 0
+#endif
+#if Z62_RAW12_VIDEO_COALESCE_GAPS
+#define RV_GAP_PREFIX_PAGES 16u
+static z62_u32 rv_stats_gap_pages;
+static z62_u32 rv_gap_write_pages;
+#endif
 /* Continuous RAW video MVP: capture each LiveView frame, submit it to the
  * native NEF task (0x103b7bc1, the path verified on camera for a single frame)
  * and write compressed frames through a separate card task. Frame ordinals
@@ -638,6 +646,15 @@ static z62_u32 rv_write_stream_record(void *packet,z62_u32 span,z62_u32 ordinal,
         return result;
     }
     z62_u32 elapsed_ms=(RH_WORD(RV_TICK)-start)/48000u;
+#if Z62_RAW12_VIDEO_COALESCE_GAPS
+    for(z62_u32 g=0;g<rv_stats_gap_pages;++g) {
+        z62_u32 *grow=rv_stats[rv_stats_count++];
+        grow[0]=start/48000u;
+        grow[1]=0;
+        grow[2]=1;
+        ++rv_written;
+    }
+#endif
     z62_u32 *row=rv_stats[rv_stats_count++];
     row[0]=start/48000u;
     row[1]=elapsed_ms;
@@ -667,6 +684,10 @@ static z62_u32 rv_write_missing(z62_u32 ordinal)
 static z62_u32 rv_write_packet(z62_u32 slot)
 {
     z62_u32 start=RH_WORD(RV_TICK);
+#if Z62_RAW12_VIDEO_COALESCE_GAPS
+    z62_u32 gap_pages=rv_gap_write_pages;
+    rv_gap_write_pages=0;
+#endif
     z62_u32 queued=rv_slot_ready_wait[slot] ? start-rv_slot_ready_wait[slot] : 0;
     rv_ready_wait_total+=queued;
     if(queued>rv_ready_wait_max) rv_ready_wait_max=queued;
@@ -700,6 +721,23 @@ static z62_u32 rv_write_packet(z62_u32 slot)
     z62_u32 span=(size+RV_PAGE_BYTES-1u)&~(RV_PAGE_BYTES-1u);
     unsigned char *bytes=(unsigned char *)packet;
     for(z62_u32 i=size;i<span;++i) bytes[i]=0;
+    unsigned char *write_bytes=bytes;
+    z62_u32 write_span=span;
+#if Z62_RAW12_VIDEO_COALESCE_GAPS
+    rv_stats_gap_pages=gap_pages;
+    if(rv_stats_gap_pages) {
+        write_bytes=bytes-rv_stats_gap_pages*RV_PAGE_BYTES;
+        write_span=span+rv_stats_gap_pages*RV_PAGE_BYTES;
+        for(z62_u32 g=0;g<rv_stats_gap_pages;++g) {
+            z62_u32 *gap=(z62_u32 *)(write_bytes+g*RV_PAGE_BYTES);
+            for(z62_u32 i=0;i<RV_PAGE_BYTES/4u;++i) gap[i]=0;
+            gap[0]=RV_FRAME_MAGIC;
+            gap[1]=64;
+            gap[3]=rv_written+g+1u;
+            gap[15]=3;
+        }
+    }
+#endif
     z62_u32 depth=1;
     for(z62_u32 i=0;i<RV_SLOTS;++i) {
         z62_u32 state=__atomic_load_n(&rv_state[i],__ATOMIC_ACQUIRE);
@@ -718,7 +756,10 @@ static z62_u32 rv_write_packet(z62_u32 slot)
     if(trace) trace->write_queue_before=queue_before;
 #endif
 #endif
-    z62_u32 result=rv_write_stream_record(packet,span,ordinal,slot,depth);
+    z62_u32 result=rv_write_stream_record(write_bytes,write_span,ordinal,slot,depth);
+#if Z62_RAW12_VIDEO_COALESCE_GAPS
+    rv_stats_gap_pages=0;
+#endif
     if(!result && rv_wb_slot_valid[slot] &&
        (!rv_wb_emitted_valid || !z62_white_balance_equal(&rv_wb_slot[slot],&rv_wb_emitted))) {
         rv_wb_emitted=rv_wb_slot[slot];
@@ -1284,7 +1325,11 @@ static z62_u32 rv_start(void)
 #endif
 #if Z62_RAW12_VIDEO_ZRV13
     const z62_u32 output_alignment=RV_PAGE_BYTES;
+#if Z62_RAW12_VIDEO_COALESCE_GAPS
+    const z62_u32 output_prefix=64u+RV_GAP_PREFIX_PAGES*RV_PAGE_BYTES;
+#else
     const z62_u32 output_prefix=64u;
+#endif
     const z62_u32 output_size=(rv_capacity+output_prefix+RV_PAGE_BYTES-1u)&~(RV_PAGE_BYTES-1u);
 #if Z62_RAW12_VIDEO_SOURCE_TRACE
     rv_page_allocation=rv_allocate(1u,2u*RV_PAGE_BYTES-1u,0,0);
@@ -1407,12 +1452,27 @@ static z62_u32 rv_drain_ready(void)
         z62_u32 ordinal=rv_ordinal[slot]-rv_first_written_ordinal+1u;
         if(rv_written+1u<ordinal) {
             rv_state_set(slot,RV_WRITING);
+#if Z62_RAW12_VIDEO_COALESCE_GAPS
+            z62_u32 gaps=ordinal-rv_written-1u;
+            if(gaps<=RV_GAP_PREFIX_PAGES &&
+               rv_stats_count+gaps+1u<=RV_STATS_CAPACITY) {
+                rv_gap_write_pages=gaps;
+            } else {
+                while(rv_written+1u<ordinal) {
+                    if(rv_write_missing(rv_written+1u)) {
+                        rv_state_set(slot,RV_READY);
+                        return 0;
+                    }
+                }
+            }
+#else
             while(rv_written+1u<ordinal) {
                 if(rv_write_missing(rv_written+1u)) {
                     rv_state_set(slot,RV_READY);
                     return 0;
                 }
             }
+#endif
         }
     }
 #endif

@@ -80,7 +80,9 @@ llvm-nm --version
 | `--raw12-video-source-trace` | 将默认采集的内存 source trace 导出到单独 RST 文件 | 只控制是否落盘，不控制 trace 采集；write-bench 和 queue-trace 依赖此选项 |
 | `--raw12-video-write-bench` | 停止并关闭每段 ZRV 后测试 256 KiB / 2 MiB 写入并把结果写入 RST | 需要 `--raw12-video-source-trace`；基准写入会产生测试数据 |
 | `--raw12-video-queue-trace` | 记录每帧 ZRV 写入前后的 ready/writing 槽数量 | 需要 `--raw12-video-source-trace` |
-| `--raw12-video-write-chunk {1048576,2097152}` | 限制 RAW 视频单次文件写入调用的最大字节数 | 只与 `--raw12-video` 一起使用，默认 2 MiB |
+| `--raw12-video-write-chunk {1048576,2097152,4194304}` | 限制 RAW 视频单次文件写入调用的最大字节数 | 只与 `--raw12-video` 一起使用，默认 2 MiB |
+| `--raw12-video-direct-write` | 用直接加锁写接口 `0x104739c9` 替代文件服务 `0x105c17e5` | 只与 `--raw12-video` 一起使用；真机空闲基准约 88 MB/s |
+| `--raw12-video-coalesce-gaps` | 将缺帧占位页放入输出槽预留前缀，与下一帧合并为一次文件服务写调用 | 只与 `--raw12-video` 一起使用；默认关闭，尚未真机验证 |
 | `--raw12-video-mxic-test` | 只读记录 RAW 写卡时 MXIC 寄存器状态 | 只与 `--raw12-video` 一起使用，不修改 MXIC |
 | `--raw12-video-hplus-table` | 只读快照候选 H+ 模式表及其配置块 | 需要 `--raw12-video` 和 `--raw12-video-mxic-test` |
 | `--nef-dump` | 正常拍摄 NEF 后导出原厂预设、码表、LUT、完成状态、寄存器及完整封装上下文候选 | 只读诊断，不启动自定义压缩；等待上限 600 秒；上下文扫描尚待真机验收 |
