@@ -81,7 +81,6 @@ llvm-nm --version
 | `--raw12-video-write-bench` | 停止并关闭每段 ZRV 后测试 256 KiB / 2 MiB 写入并把结果写入 RST | 需要 `--raw12-video-source-trace`；基准写入会产生测试数据 |
 | `--raw12-video-queue-trace` | 记录每帧 ZRV 写入前后的 ready/writing 槽数量 | 需要 `--raw12-video-source-trace` |
 | `--raw12-video-write-chunk {1048576,2097152,4194304}` | 限制 RAW 视频单次文件写入调用的最大字节数 | 只与 `--raw12-video` 一起使用，默认 2 MiB |
-| `--raw12-video-slots {4,5}` | RAW 视频采集环槽数（默认 4） | 只与 `--raw12-video` 一起使用；>4 时不能同时使用 `--raw12-video-source-trace`（RST v8 仅支持 4 槽） |
 | `--raw12-video-direct-write` | 用直接加锁写接口 `0x104739c9` 替代文件服务 `0x105c17e5` | 只与 `--raw12-video` 一起使用；真机空闲基准约 88 MB/s |
 | `--raw12-video-coalesce-gaps` | 将缺帧占位页放入输出槽预留前缀，与下一帧合并为一次文件服务写调用 | 只与 `--raw12-video` 一起使用；默认关闭，尚未真机验证 |
 | `--raw12-video-10bit` | 测试用：录制前把 12bit 样本右移 2 位（快速批量位操作）按 10-bit 压缩 | 只与 `--raw12-video` 一起使用；覆盖菜单并写入 `header[15]=10`，尚未真机验证 |
