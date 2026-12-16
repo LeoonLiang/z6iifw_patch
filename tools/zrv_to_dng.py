@@ -460,8 +460,9 @@ def main():
     uhd = (3800 <= width <= 3840 and 2136 <= height <= 2160
            and src_w <= 4096 and src_h <= 2304)
     max_frame_bytes = (16 if uhd else 4) * 1024 * 1024
-    supported_rates = ((24, 1), (25, 1), (30, 1), (50, 1), (60, 1),
-                       (24000, 1001), (30000, 1001), (60000, 1001))
+    supported_rates = ((24, 1), (25, 1), (30, 1), (50, 1), (60, 1), (100, 1), (120, 1),
+                       (24000, 1001), (30000, 1001), (60000, 1001),
+                       (100000, 1001), (120000, 1001))
     if (header[2] != Z62_TARGET or len(data) < PAGE_BYTES or not (fhd or uhd)
             or cfa != 0x02010100 or (src_w | src_h | crop_x | crop_y) & 1
             or crop_x + width > src_w or crop_y + height > src_h

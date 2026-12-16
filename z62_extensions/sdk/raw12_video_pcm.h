@@ -114,6 +114,10 @@ static z62_u32 rv_pcm_duration(z62_u32 count)
     case 24000u: return count*2002u;
     case 30000u: return count*1601u+(rv_pcm.phase+count*3u)/5u;
     case 60000u: return count*800u+(rv_pcm.phase+count*4u)/5u;
+    case 100000u: return count*480u+(rv_pcm.phase+count*12u)/25u;
+    case 100u: return count*480u;
+    case 120000u: return count*400u+(rv_pcm.phase+count*2u)/5u;
+    case 120u: return count*400u;
     default: return 0;
     }
 }
@@ -146,6 +150,8 @@ static z62_u32 *rv_pcm_group(z62_u32 count,z62_u32 *lead,z62_u32 *samples,z62_u3
     rv_pcm.position+=duration;
     if(raw12_single_fps_numerator==30000u) rv_pcm.phase=(rv_pcm.phase+count*3u)%5u;
     if(raw12_single_fps_numerator==60000u) rv_pcm.phase=(rv_pcm.phase+count*4u)%5u;
+    if(raw12_single_fps_numerator==100000u) rv_pcm.phase=(rv_pcm.phase+count*12u)%25u;
+    if(raw12_single_fps_numerator==120000u) rv_pcm.phase=(rv_pcm.phase+count*2u)%5u;
     if(available) {
         *lead=first;
         *samples=last-first;

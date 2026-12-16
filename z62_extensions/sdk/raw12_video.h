@@ -283,7 +283,7 @@ static struct rv_source_capture *rv_slot_trace[RV_SLOTS];
 #endif
 static z62_u32 rv_start_result;
 #if Z62_RAW12_VIDEO_SOURCE_TRACE_EXPORT || Z62_RAW12_VIDEO_MXIC_TEST
-static z62_u32 rv_start_seen,rv_start_diag_seq;
+static z62_u32 rv_start_seen,rv_start_diag_seq,rv_geom_diag_done;
 #endif
 enum { RV_ALLOC_LOG_CAPACITY=10, RV_OPTIONAL_POOL_RESERVE=2u<<20 };
 static z62_u32 rv_alloc_count;
@@ -1817,6 +1817,7 @@ static void rv_step(void)
 #if Z62_RAW12_VIDEO_SOURCE_TRACE_EXPORT || Z62_RAW12_VIDEO_MXIC_TEST
         if(rv_start_seen && rv_start_result) rv_start_diag_write(rv_start_result);
         rv_start_seen=0;
+        rv_geom_diag_done=0;
 #endif
         if(__atomic_load_n(&rv_open,__ATOMIC_ACQUIRE)) __atomic_store_n(&rv_stop_requested,1,__ATOMIC_SEQ_CST);
         return;
@@ -1838,6 +1839,12 @@ static void rv_step(void)
         if(!raw12_single_geometry()) {
 #if Z62_RAW12_VIDEO_MXIC_TEST
             rv_start_result=0x330au;
+#endif
+#if Z62_RAW12_VIDEO_SOURCE_TRACE_EXPORT || Z62_RAW12_VIDEO_MXIC_TEST
+            if(!rv_geom_diag_done) {
+                rv_geom_diag_done=1;
+                rv_start_diag_write(0x330au);
+            }
 #endif
             return;
         }

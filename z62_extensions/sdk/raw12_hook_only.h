@@ -194,7 +194,8 @@ static z62_u32 __attribute__((unused)) raw12_single_ram(z62_u32 address,z62_u32 
 static z62_u32 raw12_single_fps(z62_u32 code)
 {
     return code==23 || code==24 || code==25 || code==29 || code==30 ||
-           code==50 || code==59 || code==60;
+           code==50 || code==59 || code==60 ||
+           code==99 || code==100 || code==119 || code==120;
 }
 
 static z62_u32 raw12_single_geometry(void)
@@ -212,7 +213,7 @@ static z62_u32 raw12_single_geometry(void)
 #endif
     z62_u32 uhd=movie_width==3840u && movie_height==2160u;
     if((!uhd && movie_width!=1920u) || (!uhd && movie_height!=1080u) ||
-       (!raw12_single_fps(fps) && fps!=24u && fps!=50u && fps!=59u && fps!=60u)) return 0;
+       !raw12_single_fps(fps)) return 0;
     if((RH_WORD(0x20380300u)&255u)!=2 || (RH_WORD(0x203800a0u)&2u)==0) return 0;
     z62_u32 dimensions=RH_WORD(0x20380048u);
     raw12_single_width=dimensions>>16;
@@ -231,8 +232,9 @@ static z62_u32 raw12_single_geometry(void)
     raw12_single_movie_width=movie_width;
     raw12_single_movie_height=movie_height;
     raw12_single_fps_code=fps;
-    raw12_single_fps_denominator=(fps==23 || fps==29 || fps==59) ? 1001u : 1u;
-    raw12_single_fps_numerator=fps==23 ? 24000u : fps==29 ? 30000u : fps==59 ? 60000u : fps;
+    raw12_single_fps_denominator=(fps==23 || fps==29 || fps==59 || fps==99 || fps==119) ? 1001u : 1u;
+    raw12_single_fps_numerator=fps==23 ? 24000u : fps==29 ? 30000u : fps==59 ? 60000u :
+        fps==99 ? 100000u : fps==119 ? 120000u : fps;
     return raw12_single_frame_bytes && raw12_single_frame_bytes<=((uhd ? 16u : 4u)<<20);
 }
 #endif
