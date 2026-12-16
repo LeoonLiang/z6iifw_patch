@@ -80,7 +80,7 @@ def describe(parsed, name=''):
              f"failed={header['failed']}, volume={header['volume'] or '?'}, "
              f"total={header['total_bytes']} bytes"]
     for record in parsed['records']:
-        if not record['actual_calls'] and record['open_result'] == 0xffffffff:
+        if not record['actual_calls'] and not any(record[k] for k in ('kind','big_bytes','small_bytes','planned_big','planned_small')):
             continue
         lines.append(
             f"case {record['index']} kind={record['kind']}: big={record['big_bytes']} B "

@@ -3,6 +3,9 @@
 #define Z62_WRITE_ZRV_BENCH_H
 
 #if Z62_RAW12_WRITE_ZRV_BENCH
+#ifndef Z62_RAW12_WRITE_ZRV_BENCH_VIDEO
+#define Z62_RAW12_WRITE_ZRV_BENCH_VIDEO 0
+#endif
 #ifndef Z62_RAW12_BENCH_VOLUME
 #define Z62_RAW12_BENCH_VOLUME 65
 #endif
@@ -174,7 +177,11 @@ static void write_zrv_run_case(z62_u32 index,z62_u32 kind,z62_u32 big_bytes,z62_
     z62_u32 total_records=planned_big+planned_small;
     if(kind==2u) total_records=440u;
     for(z62_u32 call=0;call<total_records;++call) {
+#if Z62_RAW12_WRITE_ZRV_BENCH_VIDEO
+        if(RH_BYTE(RH_MOVIE_ACTIVE)!=1) { result=WZ_ABORT; break; }
+#else
         if(RH_BYTE(RH_MOVIE_ACTIVE)==1) { result=WZ_ABORT; break; }
+#endif
         int is_big=1;
         z62_u32 count=big_bytes;
         if(kind==2u) {
@@ -247,11 +254,19 @@ static void write_zrv_run_case(z62_u32 index,z62_u32 kind,z62_u32 big_bytes,z62_
 static void write_zrv_bench_step(void)
 {
     if(write_zrv_done) return;
+#if Z62_RAW12_WRITE_ZRV_BENCH_VIDEO
+    if(RH_BYTE(RH_MOVIE_ACTIVE)!=1) {
+        write_zrv_wait=0;
+        return;
+    }
+    if(++write_zrv_wait<20) return;
+#else
     if(RH_BYTE(RH_MOVIE_ACTIVE)==1) {
         write_zrv_wait=0;
         return;
     }
     if(++write_zrv_wait<500) return;
+#endif
     write_zrv_done=1;
     z62_u32 bench_start=RH_WORD(WZ_TICK);
     write_zrv_allocation=RH_CALL(0x1034c1f1,void *,z62_u32,z62_u32)((8u<<20)+63u,0);
@@ -264,9 +279,13 @@ static void write_zrv_bench_step(void)
         ((z62_u32 *)buffer)[i]=(i&((1u<<20)/4u-1u))*0x9e3779b9u;
     z62_u32 stage=0,completed=0,failed=0;
     write_zrv_run_case(0,0u,2u<<20,0u,32u,0u,buffer,&stage,&completed,&failed,bench_start);
+#if !Z62_RAW12_WRITE_ZRV_BENCH_VIDEO
     write_zrv_run_case(1,1u,WZ_FRAME_BYTES,0u,240u,0u,buffer,&stage,&completed,&failed,bench_start);
+#endif
     write_zrv_run_case(2,2u,WZ_FRAME_BYTES,WZ_PAGE_BYTES,240u,200u,buffer,&stage,&completed,&failed,bench_start);
+#if !Z62_RAW12_WRITE_ZRV_BENCH_VIDEO
     write_zrv_run_case(3,3u,WZ_FRAME_BYTES+WZ_PAGE_BYTES,0u,240u,0u,buffer,&stage,&completed,&failed,bench_start);
+#endif
     RH_CALL(0x1034c23f,void,void *)(write_zrv_allocation);
     write_zrv_allocation=0;
 }
