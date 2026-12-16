@@ -418,10 +418,13 @@ static int pxn_collect_new(z62_u32 card, z62_u32 baseline, z62_u32 *ids, unsigne
 
 static unsigned pxn_grid_index(unsigned index)
 {
-    static const unsigned char column_order[PXN_MAX_SHOTS] = {
-        0, 12, 15, 3, 4, 8, 11, 7, 1, 13, 14, 2, 5, 9, 10, 6
+    /* Balanced 16-shot order: each output subpixel phase group (g>>2) has the
+     * same sum of capture indices, so linear sequence drift cancels between
+     * the four 2x2 merge phases. The newest frame stays frame 7 (grid 6). */
+    static const unsigned char balanced_order[PXN_MAX_SHOTS] = {
+        0, 12, 8, 4, 7, 11, 15, 3, 5, 9, 1, 13, 14, 2, 10, 6
     };
-    return column_order[index];
+    return balanced_order[index];
 }
 
 static __attribute__((unused)) int pxn_tag_series(z62_u32 base_b, z62_u32 base_a, unsigned shots)
