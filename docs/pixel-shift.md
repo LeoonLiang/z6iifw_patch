@@ -2,7 +2,7 @@
 
 ## 中文
 
-当前实现 4 张整像素位移和 16 张半像素位移拍摄、相机端自动写入 NX Studio 像素位移元数据，以及电脑端 4 张合成。不机内合成。4 张相机端流程和自动打标已在真机验证，带标签的 NEF 可直接由 NX Studio 识别并完成像素位移合成；16 张、自动关闭菜单和半像素 D7 默认值尚未真机验证。
+当前实现 4 张整像素位移和 16 张半像素位移拍摄、相机端自动写入 NX Studio 像素位移元数据，以及电脑端 4 张合成。不机内合成。4 张和 16 张相机端流程、自动关闭菜单、自动打标以及 NX Studio 合成均已在真机验证，带标签的 NEF 可直接由 NX Studio 识别并完成像素位移合成。
 
 ### 相机端
 
@@ -14,7 +14,7 @@
 
 开始拍摄时自动临时设置 14-bit 未压缩 NEF、静音拍摄、单张释放，必要时临时开启机身防抖；4 张使用按真机测量标定的 D7 角点 `(0,0)/(25,0)/(25,24)/(0,24)`，结束后回中、恢复 D2/VR 上下文并恢复原属性。D7 步长按真机测量标定为约 X=0.99 px、Y=1.00 px；残差由电脑端合并工具继续做亚像素配准。
 
-16 张使用与 Z7II 相同的 4×4 半像素网格顺序：D7 目标为粗位移 `(0,25)×(0,24)` 加半像素相位；当前默认半格 D7 为 X=13、Y=12，是按 4 张实测步幅换算的估算值，尚未在 Z6II 真机标定（预期约 0.5 px）。16 张的 NEF MakerNote 使用同样的 `0x51/0x56/0x5e` 标签，分组和帧号按 Z7II 的列顺序 `{0,12,15,3,4,8,11,7,1,13,14,2,5,9,10,6}+1` 写入（`frame 1/16`–`16/16`），供 NX Studio 等软件识别；具体软件兼容性和半像素对齐精度需真机实测确认。拍摄完成后，模块通过目录查询找到本次新增的 NEF，在 MakerNote 追加 Nikon `0x51/0x56/0x5e` 标签，因此复制出的原片可以直接在尼康工坊（NX Studio）中识别为像素位移系列。请固定相机和使用静止、有纹理的目标。
+16 张使用与 Z7II 相同的 4×4 半像素网格顺序：D7 目标为粗位移 `(0,25)×(0,24)` 加半像素相位；默认半格 D7 为 X=13、Y=12。真机 `DSC_0907–0922` 实测并去除逐帧漂移后，D7 X=25 约 0.997 px、Y=24 约 0.976 px，半格 X=13 约 0.518 px、Y=12 约 0.488 px；网格拟合残差约 0.02 px。16 张的 NEF MakerNote 使用同样的 `0x51/0x56/0x5e` 标签，分组和帧号按 Z7II 的列顺序 `{0,12,15,3,4,8,11,7,1,13,14,2,5,9,10,6}+1` 写入（`frame 1/16`–`16/16`），供 NX Studio 等软件识别；真机 16 张系列已被 NX Studio 正常识别并合成。拍摄完成后，模块通过目录查询找到本次新增的 NEF，在 MakerNote 追加 Nikon `0x51/0x56/0x5e` 标签，因此复制出的原片可以直接在尼康工坊（NX Studio）中识别为像素位移系列。请固定相机和使用静止、有纹理的目标；本组 16 张观测到约每帧 +0.021 px（X）、−0.027 px（Y）的序列漂移（每张间隔约 3.6 s），对精度要求高时建议稳定支撑并复测。
 
 ### 电脑端
 
@@ -31,7 +31,7 @@ python3 tools/pixel_shift_merge.py merge tagged/*.NEF --output merged.dng
 
 ## English
 
-The current version implements four full-pixel-shift captures, sixteen half-pixel-shift captures with automatic on-camera NX Studio pixel-shift metadata, and PC-side merging for four-shot series, without in-camera merging. The four-shot camera-side flow and automatic tagging have been camera-verified; NX Studio recognizes the tagged NEFs directly and completes the pixel-shift merge. Sixteen-shot capture, automatic menu closing and the half-pixel D7 defaults have not yet been camera-verified.
+The current version implements four full-pixel-shift captures, sixteen half-pixel-shift captures with automatic on-camera NX Studio pixel-shift metadata, and PC-side merging for four-shot series, without in-camera merging. The four-shot and sixteen-shot camera-side flows, automatic menu closing, automatic tagging and NX Studio merging have been camera-verified; NX Studio recognizes the tagged NEFs directly and completes the pixel-shift merge.
 
 ### Camera side
 
@@ -43,7 +43,7 @@ Build `Z62APP.BIN` with `--pixel-shift` and copy it to the card root. In photo l
 
 The sequence temporarily selects 14-bit uncompressed NEF, silent photography and single-frame release, enables VR if needed, uses measured D7 corners `(0,0)/(25,0)/(25,24)/(0,24)` for four shots, then recenters and restores D2, VR context and all original settings. The calibrated D7 steps are about X=0.99 px and Y=1.00 px; residual subpixel offsets are still corrected by the PC merge tool.
 
-Sixteen shots use the same 4×4 half-pixel grid order as the Z7II: coarse D7 offsets `(0,25)×(0,24)` with half-pixel phases. The current defaults are half-step D7 X=13, Y=12, estimated from the four-shot calibration and not yet calibrated on the Z6II (expected about 0.5 px). Their NEF MakerNotes use the same `0x51/0x56/0x5e` tags, with group and frame numbers following the Z7II column order `{0,12,15,3,4,8,11,7,1,13,14,2,5,9,10,6}+1` (`frame 1/16`–`16/16`); software compatibility and half-pixel alignment accuracy need camera verification. After capture, the module finds the new NEFs through the catalog API and appends Nikon MakerNote tags `0x51/0x56/0x5e`, so the originals can be recognized by NX Studio for pixel-shift merge.
+Sixteen shots use the same 4×4 half-pixel grid order as the Z7II: coarse D7 offsets `(0,25)×(0,24)` with half-pixel phases. The defaults are half-step D7 X=13, Y=12. In the camera test `DSC_0907–0922`, after removing per-frame drift, D7 X=25 gave about 0.997 px and Y=24 about 0.976 px; half-steps X=13 and Y=12 gave about 0.518 px and 0.488 px, with grid-fit residuals around 0.02 px. Their NEF MakerNotes use the same `0x51/0x56/0x5e` tags, with group and frame numbers following the Z7II column order `{0,12,15,3,4,8,11,7,1,13,14,2,5,9,10,6}+1` (`frame 1/16`–`16/16`); the sixteen-shot series was recognized and merged normally by NX Studio. After capture, the module finds the new NEFs through the catalog API and appends Nikon MakerNote tags `0x51/0x56/0x5e`. The test series showed a sequence drift of about +0.021 px/frame in X and −0.027 px/frame in Y (about 3.6 s between frames); use a stable support and retest if high precision is needed.
 
 ### PC side
 
