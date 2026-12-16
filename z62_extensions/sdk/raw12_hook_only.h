@@ -44,6 +44,9 @@
 #ifndef Z62_RAW12_VIDEO_STANDBY_TEST
 #define Z62_RAW12_VIDEO_STANDBY_TEST 0
 #endif
+#ifndef Z62_RAW12_STANDBY_PROBE
+#define Z62_RAW12_STANDBY_PROBE 0
+#endif
 #ifndef Z62_RAW12_VIDEO_HPLUS_TABLE
 #define Z62_RAW12_VIDEO_HPLUS_TABLE 0
 #endif
@@ -166,7 +169,7 @@ static z62_u32 raw12_hook_event(z62_u32 code,z62_u32 status)
     return result;
 }
 
-#if Z62_RAW12_VIDEO
+#if Z62_RAW12_VIDEO || Z62_RAW12_STANDBY_PROBE
 static z62_u32 raw12_single_width;
 static z62_u32 raw12_single_height;
 static z62_u32 raw12_single_pitch;
@@ -177,7 +180,7 @@ static z62_u32 raw12_single_movie_width;
 static z62_u32 raw12_single_movie_height;
 static z62_u32 raw12_single_fps_code;
 
-static z62_u32 raw12_single_ram(z62_u32 address,z62_u32 size)
+static z62_u32 __attribute__((unused)) raw12_single_ram(z62_u32 address,z62_u32 size)
 {
     return address>=0x80000000u && size && address+size>=address;
 }
@@ -339,6 +342,9 @@ static z62_u32 raw12_export_write(int file,void *buffer,z62_u32 size)
 #if Z62_RAW12_WRITE_ZRV_BENCH
 #include "write_zrv_bench.h"
 #endif
+#if Z62_RAW12_STANDBY_PROBE
+#include "standby_probe.h"
+#endif
 #if Z62_RAW12_VIDEO
 #include "raw12_video.h"
 #endif
@@ -376,6 +382,9 @@ static void raw12_hook_worker(void *ignored)
             RH_WORD(RH_MIPU_SLOT)=(z62_u32)raw12_hook_event;
             ++raw12_hook_installs;
         }
+#if Z62_RAW12_STANDBY_PROBE
+        standby_probe_step();
+#endif
 #if Z62_RAW12_VIDEO || Z62_NEF_DUMP || Z62_RAW12_WRITE_BENCH || Z62_RAW12_WRITE_LATENCY_BENCH || Z62_RAW12_WRITE_ZRV_BENCH
         if(RH_WORD(RH_MIPU_SLOT)==(z62_u32)raw12_hook_event) {
 #if Z62_RAW12_VIDEO
