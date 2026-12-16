@@ -223,6 +223,12 @@ def read_trace(path):
         trace['audio'] = dict(native_blocks=blocks, pcm_sample_frames=samples,
                               partial_groups=partial, rejected_descriptors=rejected, buffer_allocated=bool(allocated))
     if version >= 8:
+        sink_state, sink_bytes = struct.unpack_from('<2I', data, 260)
+        if sink_state or sink_bytes:
+            trace['movie_sink'] = dict(installed=bool(sink_state >> 31),
+                                       opens=sink_state & 0x7fffffff,
+                                       enabled=bool(sink_bytes >> 31),
+                                       discarded_bytes=sink_bytes & 0x7fffffff)
         queue_write_samples = [row for row in rows.values() if row.get('write_us') is not None]
         buckets = {'lt_5ms': [], '5_20ms': [], '20_100ms': [], 'ge_100ms': []}
         for row in queue_write_samples:

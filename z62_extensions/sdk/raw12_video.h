@@ -1065,6 +1065,10 @@ static void rv_source_trace_write(void)
     extra[47]=rv_pcm.rejected;
     extra[48]=!!rv_pcm_owner;
 #endif
+#if Z62_RAW12_VIDEO_QUEUE_TRACE
+    extra[49]=(ms_opens&0x7fffffffu)|(ms_installed?0x80000000u:0u);
+    extra[50]=(ms_discarded_bytes&0x7fffffffu)|(ms_enabled?0x80000000u:0u);
+#endif
     z62_u32 trace_result=raw12_export_write(file,rv_source_trace,(rv_source_trace_count+1u)*sizeof(*rv_source_trace));
 #if Z62_RAW12_VIDEO_WRITE_BENCH
     _Alignas(64) z62_u32 bench_header[16]={RV_BENCH_MAGIC,1u,16u,RV_BENCH_CASES,
@@ -1457,9 +1461,18 @@ static void rv_reduce_to_10(unsigned char *base)
 static void rv_capture_step(void)
 {
     if(__atomic_load_n(&rv_stop_requested,__ATOMIC_SEQ_CST)) return;
-    z62_u32 slot=rv_capture_slot;
-    z62_u32 state=__atomic_load_n(&rv_state[slot],__ATOMIC_ACQUIRE);
-    if(state!=RV_FREE) {
+    z62_u32 preferred=rv_capture_slot;
+    z62_u32 slot=RV_SLOTS;
+    for(z62_u32 i=0;i<RV_SLOTS;++i) {
+        z62_u32 candidate=(preferred+i)%RV_SLOTS;
+        if(__atomic_load_n(&rv_state[candidate],__ATOMIC_ACQUIRE)==RV_FREE) {
+            slot=candidate;
+            break;
+        }
+    }
+    if(slot==RV_SLOTS) {
+        slot=preferred;
+        z62_u32 state=__atomic_load_n(&rv_state[slot],__ATOMIC_ACQUIRE);
 #if Z62_RAW12_VIDEO_SOURCE_TRACE
         z62_u32 frame=__atomic_load_n(&raw12_hook_frames,__ATOMIC_ACQUIRE);
         if(frame!=rv_last_frame && frame!=rv_trace_blocked_frame) {
