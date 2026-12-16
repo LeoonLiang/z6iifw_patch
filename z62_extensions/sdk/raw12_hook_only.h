@@ -408,28 +408,32 @@ static void rv_mxic_discover(void)
 {
     if(rv_mxic_win.probe_done) return;
     rv_mxic_win.probe_done=1;
-    for(z62_u32 addr=0xc1800000u;addr<=0xc6100000u-0x100u;addr+=4u) {
-        if(RH_WORD(addr)!=0x454d564eu) continue;
-        ++rv_mxic_win.probe_hits;
-        volatile z62_u32 *slot=0;
-        z62_u32 off=0;
-        for(z62_u32 o=0;o<=0x80u;o+=4u) {
-            z62_u32 value=RH_WORD(addr+o);
-            if(value==RVM_SUBMIT || value==(RVM_SUBMIT&~1u)) {
-                slot=(volatile z62_u32 *)(addr+o);
-                off=o;
-                break;
-            }
-        }
-        if(slot) {
+    const z62_u32 known=0xc2cf2c10u;
+    z62_u32 candidates[2]={known,0};
+    for(z62_u32 i=0;i<2u && candidates[i];++i) {
+        z62_u32 addr=candidates[i];
+        if(RH_WORD(addr)==0x454d564eu && RH_WORD(addr+0x34u)==RVM_SUBMIT) {
             rv_mxic_win.controller=addr;
-            rv_mxic_win.slot=addr+off;
-            rv_mxic_win.slot_off=off;
-            rv_mxic_slot=slot;
-            break;
+            rv_mxic_win.slot=addr+0x34u;
+            rv_mxic_win.slot_off=0x34u;
+            rv_mxic_slot=(volatile z62_u32 *)(addr+0x34u);
+            ++rv_mxic_win.probe_hits;
+            return;
         }
     }
-    if(!rv_mxic_slot) rv_mxic_win.mode=0;
+    /* Bounded fallback near the known NVMe controller, never a full-RAM scan. */
+    for(z62_u32 addr=0xc2c00000u;addr<=0xc2d00000u-0x100u;addr+=4u) {
+        if(RH_WORD(addr)!=0x454d564eu) continue;
+        ++rv_mxic_win.probe_hits;
+        if(RH_WORD(addr+0x34u)==RVM_SUBMIT) {
+            rv_mxic_win.controller=addr;
+            rv_mxic_win.slot=addr+0x34u;
+            rv_mxic_win.slot_off=0x34u;
+            rv_mxic_slot=(volatile z62_u32 *)(addr+0x34u);
+            return;
+        }
+    }
+    rv_mxic_win.mode=0;
 }
 
 static void rv_mxic_install(void)
