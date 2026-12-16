@@ -59,6 +59,12 @@ def main():
                         help='after closing each ZRV, benchmark 256 KiB and 2 MiB card writes and store results only in RST')
     parser.add_argument('--raw12-video-direct-write', action='store_true',
                         help='write ZRV via direct locked file API 0x104739c9 instead of file service 0x105c17e5')
+    parser.add_argument('--raw12-hook-priority', type=int, default=0,
+                        help='override RAW worker task priority (0 keeps template priority)')
+    parser.add_argument('--raw12-card-priority', type=int, default=0,
+                        help='override RAW card writer task priority (0 keeps template priority)')
+    parser.add_argument('--raw12-card-core', type=int, choices=(1, 2), default=1,
+                        help='RAW card writer task core mask (default 1)')
     parser.add_argument('--raw12-video-queue-trace', action='store_true',
                         help='record ready/writing slot counts immediately before and after every ZRV frame write')
     parser.add_argument('--nef-dump', action='store_true',
@@ -138,7 +144,7 @@ def main():
         args.portrait_page_hook, args.portrait_menu_refresh_hook, args.evf, args.movie,
         args.video_rotation, args.waveform, args.pixel_shift, args.raw12_video, args.raw12_video_mxic_test,
         args.raw12_video_hplus_table, args.raw12_video_source_trace, args.raw12_video_write_bench,
-        args.raw12_video_queue_trace, args.raw12_video_direct_write, args.nef_dump, args.write_bench, args.write_latency_bench, args.write_zrv_bench, args.write_zrv_bench_video, args.write_zrv_bench_direct, args.focus_probe,
+        args.raw12_video_queue_trace, args.raw12_video_direct_write, args.raw12_hook_priority, args.raw12_card_priority, args.raw12_card_core != 1, args.nef_dump, args.write_bench, args.write_latency_bench, args.write_zrv_bench, args.write_zrv_bench_video, args.write_zrv_bench_direct, args.focus_probe,
         args.menu_page_diag, args.menu_snapshot_diag, args.menu_sdk_test, args.raw_menu_test,
         args.portrait_popup_diag, args.portrait_video_ui_diag,
     )
@@ -165,6 +171,8 @@ def main():
         parser.error('--raw12-video-mxic-test requires --raw12-video')
     if args.raw12_video_direct_write and not args.raw12_video:
         parser.error('--raw12-video-direct-write requires --raw12-video')
+    if (args.raw12_hook_priority or args.raw12_card_priority or args.raw12_card_core != 1) and not (args.raw12_video or args.write_zrv_bench):
+        parser.error('task priority/core options require --raw12-video or --write-zrv-bench')
     if args.raw12_video_hplus_table and (not args.raw12_video or not args.raw12_video_mxic_test):
         parser.error('--raw12-video-hplus-table requires video and MXIC diagnostics')
     if (args.raw12_video_write_bench or args.raw12_video_queue_trace) and not args.raw12_video_source_trace:
@@ -205,6 +213,9 @@ def main():
                          raw12_video_write_bench=args.raw12_video_write_bench,
                          raw12_video_queue_trace=args.raw12_video_queue_trace,
                          raw12_video_direct_write=args.raw12_video_direct_write,
+                         raw12_hook_priority=args.raw12_hook_priority,
+                         raw12_card_priority=args.raw12_card_priority,
+                         raw12_card_core=args.raw12_card_core,
                          raw12_video_zrv13=args.raw12_video,
                          raw12_video_audio=args.raw12_video,
                          raw12_video_preview_ring=args.raw12_video,
@@ -260,6 +271,9 @@ def main():
                f'Z62_RAW12_VIDEO_WRITE_BENCH={int(args.raw12_video_write_bench)}',
                f'Z62_RAW12_VIDEO_QUEUE_TRACE={int(args.raw12_video_queue_trace)}',
                f'Z62_RAW12_VIDEO_DIRECT_WRITE={int(args.raw12_video_direct_write)}',
+               f'Z62_RAW12_HOOK_PRIORITY={args.raw12_hook_priority}',
+               f'Z62_RAW12_CARD_PRIORITY={args.raw12_card_priority}',
+               f'Z62_RAW12_CARD_CORE={args.raw12_card_core}',
                'Z62_RAW12_VIDEO_STABLE_PHASE=0',
                f'Z62_RAW12_VIDEO_PREVIEW_RING={int(args.raw12_video)}',
                f'Z62_RAW12_VIDEO_WRITE_CHUNK={args.raw12_video_write_chunk}',

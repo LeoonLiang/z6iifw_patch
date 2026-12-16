@@ -32,6 +32,15 @@
 #ifndef Z62_RAW12_VIDEO_DIRECT_WRITE
 #define Z62_RAW12_VIDEO_DIRECT_WRITE 0
 #endif
+#ifndef Z62_RAW12_HOOK_PRIORITY
+#define Z62_RAW12_HOOK_PRIORITY 0
+#endif
+#ifndef Z62_RAW12_CARD_PRIORITY
+#define Z62_RAW12_CARD_PRIORITY 0
+#endif
+#ifndef Z62_RAW12_CARD_CORE
+#define Z62_RAW12_CARD_CORE 1
+#endif
 #ifndef Z62_RAW12_VIDEO_HPLUS_TABLE
 #define Z62_RAW12_VIDEO_HPLUS_TABLE 0
 #endif
@@ -390,13 +399,19 @@ static z62_u32 raw12_hook_only_install(void)
     const unsigned char *original=(const unsigned char *)RH_CALL(0x103d655b,z62_u32,z62_u32)(0x10005);
     for(z62_u32 i=0;i<28;++i) raw12_hook_descriptor[i]=original[i];
     raw12_hook_descriptor[0]=1;
+#if Z62_RAW12_HOOK_PRIORITY
+    *(z62_u32 *)(raw12_hook_descriptor+4)=Z62_RAW12_HOOK_PRIORITY;
+#endif
     *(z62_u32 *)(raw12_hook_descriptor+8)=8192;
     *(unsigned short *)(raw12_hook_descriptor+26)=0;
     RH_CALL(0x103debc7,int,void *,void (*)(void *),void *)(raw12_hook_task,raw12_hook_worker,raw12_hook_descriptor);
     if((int)raw12_hook_task[0]<=0) return 1;
 #if Z62_RAW12_VIDEO
     for(z62_u32 i=0;i<28;++i) rv_card_descriptor[i]=original[i];
-    rv_card_descriptor[0]=1;
+    rv_card_descriptor[0]=Z62_RAW12_CARD_CORE;
+#if Z62_RAW12_CARD_PRIORITY
+    *(z62_u32 *)(rv_card_descriptor+4)=Z62_RAW12_CARD_PRIORITY;
+#endif
     *(z62_u32 *)(rv_card_descriptor+8)=8192;
     *(unsigned short *)(rv_card_descriptor+26)=0;
     RH_CALL(0x103debc7,int,void *,void (*)(void *),void *)(rv_card_task,rv_card_writer,rv_card_descriptor);
