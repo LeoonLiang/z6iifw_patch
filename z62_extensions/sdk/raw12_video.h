@@ -878,6 +878,17 @@ static z62_u32 rv_write_footer(void)
     mxic_diag[278]=rv_mxic_win.slot;
     mxic_diag[279]=rv_mxic_win.slot_off;
     mxic_diag[280]=rv_mxic_win.mode;
+    mxic_diag[281]=rv_mxic_win.active_calls;
+    mxic_diag[282]=rv_mxic_win.accepted;
+    mxic_diag[283]=rv_mxic_win.rej_caller;
+    mxic_diag[284]=rv_mxic_win.rej_event;
+    mxic_diag[285]=rv_mxic_win.rej_stack;
+    mxic_diag[286]=rv_mxic_win.inside;
+    mxic_diag[287]=rv_mxic_win.last_caller;
+    mxic_diag[288]=rv_mxic_win.last_bytes;
+    mxic_diag[289]=rv_mxic_win.last_address;
+    mxic_diag[290]=rv_mxic_win.last_event;
+    mxic_diag[291]=rv_mxic_win.last_status;
 #endif
     raw12_write_trace_context(4u,0xffffffffu,0xffffffffu);
     if(raw12_export_write(rv_file,mxic_diag,sizeof(mxic_diag))) return 1;
@@ -1278,8 +1289,13 @@ static z62_u32 rv_start(void)
     rv_mxic_win.checked=rv_mxic_win.windows=rv_mxic_win.confirmed=0;
     rv_mxic_win.handoffs=rv_mxic_win.faults=rv_mxic_win.restored=rv_mxic_win.disabled=0;
     rv_mxic_win.bytes=rv_mxic_win.ms=rv_mxic_win.submits=0;
+    rv_mxic_win.active_calls=rv_mxic_win.accepted=rv_mxic_win.rej_caller=0;
+    rv_mxic_win.rej_event=rv_mxic_win.rej_stack=rv_mxic_win.inside=0;
+    rv_mxic_win.last_caller=rv_mxic_win.last_bytes=rv_mxic_win.last_address=0;
+    rv_mxic_win.last_event=rv_mxic_win.last_status=0;
     for(z62_u32 i=0;i<4u;++i) rv_mxic_win.first[i]=rv_mxic_win.last[i]=0;
     rv_mxic_discover();
+    rv_mxic_install();
 #endif
     rv_wb_initial_valid=rv_wb_sample(&rv_wb_initial);
     rv_wb_emitted=rv_wb_initial;

@@ -260,11 +260,22 @@ struct rv_mxic_win_stats {
     z62_u32 checked,windows,confirmed,handoffs,faults,restored,disabled;
     z62_u32 bytes,ms,submits,first[4],last[4];
     z62_u32 probe_done,probe_hits,controller,slot,slot_off,mode;
+    z62_u32 active_calls,accepted,rej_caller,rej_event,rej_stack,inside;
+    z62_u32 last_caller,last_bytes,last_address,last_event,last_status;
 };
 static struct rv_mxic_win_stats rv_mxic_win;
 static z62_u32 rv_mxic_orig_submit;
 static volatile z62_u32 *rv_mxic_slot;
 static volatile z62_u32 rv_mxic_active;
+static z62_u32 rv_mxic_anchor;
+static z62_u32 rv_mxic_buf_begin,rv_mxic_buf_end;
+
+static z62_u32 rv_mxic_sp(void)
+{
+    z62_u32 sp;
+    __asm__ volatile("mov %0, sp" : "=r"(sp));
+    return sp;
+}
 
 static struct rv_mxic_snapshot rv_mxic_take(void)
 {
@@ -358,15 +369,36 @@ static int rv_mxic_submit_hook(void *protocol,z62_u32 ns,void *packet,void *even
         return 0;
     if(!rv_mxic_active)
         return RH_CALL(rv_mxic_orig_submit,int,void *,z62_u32,void *,void *)(protocol,ns,packet,event);
+    ++rv_mxic_win.active_calls;
+    z62_u32 caller=(z62_u32)__builtin_return_address(0)&~1u;
+    z62_u32 bytes=packet ? RH_WORD((z62_u32)packet+0x0cu) : 0;
+    z62_u32 address=packet ? RH_WORD((z62_u32)packet+8u) : 0;
+    rv_mxic_win.last_caller=caller;
+    rv_mxic_win.last_bytes=bytes;
+    rv_mxic_win.last_address=address;
+    rv_mxic_win.last_event=(z62_u32)event;
+    if(event) {
+        ++rv_mxic_win.rej_event;
+        return RH_CALL(rv_mxic_orig_submit,int,void *,z62_u32,void *,void *)(protocol,ns,packet,event);
+    }
+    if(caller!=0x1051676au) {
+        ++rv_mxic_win.rej_caller;
+        return RH_CALL(rv_mxic_orig_submit,int,void *,z62_u32,void *,void *)(protocol,ns,packet,event);
+    }
+    z62_u32 sp=rv_mxic_sp();
+    if(rv_mxic_anchor-sp>=4096u) {
+        ++rv_mxic_win.rej_stack;
+        return RH_CALL(rv_mxic_orig_submit,int,void *,z62_u32,void *,void *)(protocol,ns,packet,event);
+    }
+    ++rv_mxic_win.accepted;
+    if(rv_mxic_buf_end>rv_mxic_buf_begin && address>=rv_mxic_buf_begin &&
+       address<=rv_mxic_buf_end && bytes && bytes<=rv_mxic_buf_end-address)
+        ++rv_mxic_win.inside;
     int window=rv_mxic_begin();
     z62_u32 start=RH_WORD(RH_TICK);
     int status=RH_CALL(rv_mxic_orig_submit,int,void *,z62_u32,void *,void *)(protocol,ns,packet,event);
     z62_u32 elapsed=RH_WORD(RH_TICK)-start;
-    z62_u32 bytes=0;
-    if(packet) {
-        bytes=RH_WORD((z62_u32)packet+0x0cu);
-        if(bytes>(1u<<20)) bytes=0;
-    }
+    rv_mxic_win.last_status=(z62_u32)status;
     if(window) rv_mxic_end(status ? 0u : bytes,elapsed);
     ++rv_mxic_win.submits;
     return status;
@@ -397,8 +429,17 @@ static void rv_mxic_discover(void)
             break;
         }
     }
-    if(!rv_mxic_slot) { rv_mxic_win.mode=0; return; }
+    if(!rv_mxic_slot) rv_mxic_win.mode=0;
+}
+
+static void rv_mxic_install(void)
+{
+    if(!rv_mxic_slot || rv_mxic_orig_submit) return;
     z62_u32 actual=*rv_mxic_slot;
+    if(actual!=(RVM_SUBMIT&~1u) && actual!=RVM_SUBMIT) {
+        rv_mxic_win.mode=1;
+        return;
+    }
     z62_u32 expected=actual;
     z62_u32 hook=((z62_u32)rv_mxic_submit_hook)|1u;
     if(__atomic_compare_exchange_n(rv_mxic_slot,&expected,hook,0,__ATOMIC_ACQ_REL,__ATOMIC_RELAXED)) {
@@ -406,7 +447,6 @@ static void rv_mxic_discover(void)
         rv_mxic_win.mode=2;
     } else {
         rv_mxic_win.mode=1;
-        rv_mxic_slot=0;
     }
 }
 
@@ -455,12 +495,13 @@ static z62_u32 raw12_export_write(int file,void *buffer,z62_u32 size)
 #if Z62_RAW12_VIDEO_MXIC_WINDOW
         int rv_mxic_coarse=0;
         z62_u32 rv_mxic_t0=0;
-        if(!rv_mxic_slot) {
-            __atomic_store_n(&rv_mxic_active,1u,__ATOMIC_RELEASE);
+        rv_mxic_anchor=rv_mxic_sp();
+        rv_mxic_buf_begin=(z62_u32)request.buffer;
+        rv_mxic_buf_end=rv_mxic_buf_begin+count;
+        __atomic_store_n(&rv_mxic_active,1u,__ATOMIC_RELEASE);
+        if(!rv_mxic_orig_submit) {
             rv_mxic_coarse=rv_mxic_begin();
             rv_mxic_t0=RH_WORD(RH_TICK);
-        } else {
-            __atomic_store_n(&rv_mxic_active,1u,__ATOMIC_RELEASE);
         }
 #endif
 #if Z62_RAW12_VIDEO_DIRECT_WRITE

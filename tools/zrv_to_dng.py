@@ -284,6 +284,14 @@ def stream_frames(data, summary, audio=None):
                     'controller': hex(w[20]), 'slot': hex(w[21]),
                     'slot_off': w[22], 'mode': w[23],
                 }
+                w2 = struct.unpack_from('<11I', data, offset + 281 * 4)
+                summary['mxic_window'].update({
+                    'active_calls': w2[0], 'accepted': w2[1],
+                    'rej_caller': w2[2], 'rej_event': w2[3], 'rej_stack': w2[4],
+                    'inside': w2[5], 'last_caller': hex(w2[6]),
+                    'last_bytes': w2[7], 'last_address': hex(w2[8]),
+                    'last_event': hex(w2[9]), 'last_status': w2[10],
+                })
             summary['mxic_diagnostic'] = {
                 'version': block[3], 'page_bytes': block[2], 'slots': block[4],
                 'calls': block[5], 'hd_calls': block[6],
