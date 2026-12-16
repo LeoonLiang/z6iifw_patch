@@ -200,10 +200,11 @@ static z62_u32 rv_preview_read_slots(z62_u32 slots[4])
     return 1;
 }
 
-static z62_u32 rv_preview_matches(const struct rv_frontend_snapshot *snapshot,z62_u32 index)
+static z62_u32 rv_preview_geometry(const struct rv_frontend_snapshot *snapshot)
 {
-    if(index>=4u || snapshot->index!=index || snapshot->index_after!=index || snapshot->state!=3u ||
-       snapshot->address!=rv_preview_slots[index] || snapshot->tail-snapshot->address>rv_frame_bytes ||
+    if(snapshot->index>=4u || snapshot->index_after!=snapshot->index || snapshot->state!=3u ||
+       snapshot->address!=rv_preview_slots[snapshot->index] ||
+       snapshot->tail-snapshot->address>rv_frame_bytes ||
        RH_WORD(0x20069a08u)!=rv_input_pitch || RH_WORD(0x20069514u)!=2u ||
        RH_WORD(0x20069518u)!=(raw12_single_width<<16) ||
        RH_WORD(0x2006951cu)!=(raw12_single_height<<16) ||
@@ -211,7 +212,21 @@ static z62_u32 rv_preview_matches(const struct rv_frontend_snapshot *snapshot,z6
        (RH_WORD(0x2038030cu)&0xffffu)!=rv_input_pitch) return 0;
     for(z62_u32 i=0;i<8;++i)
         if(RH_WORD(0x20069a50u+4u*i)!=rv_preview_slots[i%4u]) return 0;
-    return RH_WORD(0x20069a74u)==index;
+    return RH_WORD(0x20069a74u)==snapshot->index;
+}
+
+static z62_u32 rv_preview_matches(const struct rv_frontend_snapshot *snapshot,z62_u32 index)
+{
+    if(index>=4u || snapshot->index!=index) return 0;
+    return rv_preview_geometry(snapshot);
+}
+
+static z62_u32 rv_preview_matches_advanced(const struct rv_frontend_snapshot *snapshot,
+                                           const struct rv_frontend_snapshot *before)
+{
+    if(snapshot->index==before->index ||
+       ((snapshot->index-before->index)&3u)!=1u) return 0;
+    return rv_preview_geometry(snapshot);
 }
 
 static z62_u32 rv_preview_source(z62_u32 frame,const struct rv_frontend_snapshot *snapshot)
@@ -1605,8 +1620,9 @@ static void rv_capture_step(void)
 #if Z62_RAW12_VIDEO_PREVIEW_RING
     struct rv_frontend_snapshot after;
     rv_frontend_read(&after);
-    z62_u32 source_valid=rv_preview_matches(&after,before.index) &&
-        __atomic_load_n(&raw12_hook_frames,__ATOMIC_ACQUIRE)==frame;
+    z62_u32 end_frame=__atomic_load_n(&raw12_hook_frames,__ATOMIC_ACQUIRE);
+    z62_u32 source_valid=end_frame==frame ? rv_preview_matches(&after,before.index) :
+        (end_frame==frame+1u && rv_preview_matches_advanced(&after,&before));
 #else
     z62_u32 source_valid=RH_WORD(0x20380310u)==source && rv_stable_event(frame,source);
 #endif

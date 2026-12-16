@@ -255,7 +255,7 @@ def analyze(zrv, rst=None):
             if ROW.unpack_from(data)[:4] != (ZRV_MAGIC, 13, Z62_TARGET, ROW.size):
                 raise ValueError('Expected a Z62 v13 ZRV')
             frames = {ordinal: hashlib.sha256(payload).hexdigest()
-                      for ordinal, payload in stream_frames(data, stream)}
+                      for ordinal, payload, _ in stream_frames(data, stream)}
     trace, rows = read_trace(rst) if rst else (None, {})
     valid_matches = {ordinal: rows[ordinal] for ordinal in frames
                      if ordinal in rows and rows[ordinal]['capture_result'] == 0}
