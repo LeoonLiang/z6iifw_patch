@@ -196,6 +196,14 @@ static z62_u32 raw12_single_geometry(void)
     z62_u32 movie_width=RH_WORD(0x24070e00u)&0x7fffu;
     z62_u32 movie_height=RH_WORD(0x24070e04u)&0x1fffu;
     z62_u32 fps=RH_WORD(0x24070e0cu)&0xffffu;
+#if Z62_RAW12_VIDEO_STANDBY_TEST
+    if(!movie_width && !movie_height && !fps &&
+       (RH_WORD(0x20380300u)&255u)==2u && (RH_WORD(0x203800a0u)&2u)!=0u) {
+        movie_width=1920u;
+        movie_height=1080u;
+        fps=59u;
+    }
+#endif
     z62_u32 uhd=movie_width==3840u && movie_height==2160u;
     if((!uhd && movie_width!=1920u) || (!uhd && movie_height!=1080u) ||
        (!raw12_single_fps(fps) && fps!=24u && fps!=50u && fps!=59u && fps!=60u)) return 0;

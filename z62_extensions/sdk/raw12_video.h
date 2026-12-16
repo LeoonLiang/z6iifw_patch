@@ -82,6 +82,7 @@ static z62_u32 rv_start_attempted;
 static z62_u32 rv_capture_slot;
 #if Z62_RAW12_VIDEO_STANDBY_TEST
 static z62_u32 rv_standby_deadline;
+static z62_u32 rv_standby_diag_written;
 #endif
 static z62_u32 rv_produced;
 static z62_u32 rv_written;
@@ -1702,11 +1703,30 @@ static void rv_step(void)
         z62_u32 result=rv_start();
         rv_start_result=result;
 #if Z62_RAW12_VIDEO_PREVIEW_RING
+#if Z62_RAW12_VIDEO_STANDBY_TEST
+        if(result==0x3308u) {
+            static z62_u32 standby_tries;
+            if(++standby_tries==100u) {
+                rv_standby_diag_written=1;
+#if Z62_RAW12_VIDEO_SOURCE_TRACE_EXPORT || Z62_RAW12_VIDEO_MXIC_TEST
+                rv_start_diag_write(result);
+#endif
+            }
+            return;
+        }
+#else
         if(result==0x3308u) return;
+#endif
 #endif
         rv_start_attempted=1;
 #if Z62_RAW12_VIDEO_STANDBY_TEST
         if(!result && !rv_standby_deadline) rv_standby_deadline=RH_WORD(RV_TICK)+3u*48000000u;
+        if(result && !rv_standby_diag_written) {
+            rv_standby_diag_written=1;
+#if Z62_RAW12_VIDEO_SOURCE_TRACE_EXPORT || Z62_RAW12_VIDEO_MXIC_TEST
+            rv_start_diag_write(result);
+#endif
+        }
 #endif
         if(result) rv_error=result;
         return;
