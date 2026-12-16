@@ -84,7 +84,7 @@ def read_nef(path):
     strip = u32(data, find_entry(data, raw_ifd, 0x111) + 8)
     strip_bytes = u32(data, find_entry(data, raw_ifd, 0x117) + 8)
     row_bytes = (width * 14 // 8 + 15) & ~15
-    if width != 6064 or height != 4040 or bits != 14 or compression != 34713 or photometric != 32803:
+    if width != 6064 or height != 4040 or bits not in (12, 14) or compression != 34713 or photometric != 32803:
         raise ValueError(f"{path}: unsupported RAW layout")
     if strip_bytes <= 0 or strip + strip_bytes > len(data):
         raise ValueError(f"{path}: unexpected RAW strip size")
@@ -113,7 +113,7 @@ def read_nef(path):
     if (left, top, crop_width, crop_height) != (8, 8, 6048, 4024):
         raise ValueError(f"{path}: unsupported crop {(left, top, crop_width, crop_height)}")
     if packed_format == 10:
-        if strip_bytes != row_bytes * height:
+        if bits != 14 or strip_bytes != row_bytes * height:
             raise ValueError(f"{path}: unexpected packed 14-bit RAW strip size")
     elif packed_format != 3:
         raise ValueError(f"{path}: expected MakerNote format 3 (lossless) or 10 (packed 14-bit), got {packed_format}")

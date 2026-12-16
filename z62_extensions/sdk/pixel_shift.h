@@ -14,9 +14,8 @@
 
 z62_u32 pixel_shift_install(void);
 z62_u32 pixel_shift_state(void);
-z62_u32 pixel_shift_arm(z62_u32 shots, z62_u32 compressed);
+z62_u32 pixel_shift_arm(z62_u32 shots);
 z62_u32 pixel_shift_armed_shots(void);
-z62_u32 pixel_shift_armed_compressed(void);
 z62_u32 pixel_shift_cancel(void);
 z62_u32 pixel_shift_close_menu(void);
 
@@ -122,7 +121,6 @@ static z62_u32 pxs_saved_state28, pxs_saved_command78, pxs_saved_write_context8;
 static unsigned char pxs_d2_selection[2], pxs_d2_flags;
 static int pxs_d2_valid;
 static volatile z62_u32 pxs_release_callbacks, pxs_release_event;
-static volatile z62_u32 pxs_compressed;
 
 static void pxs_copy_bytes(void *destination, const void *source, z62_u32 bytes)
 {
@@ -454,35 +452,30 @@ static int pxs_live_view(void)
 }
 
 struct pxs_saved_properties {
-    z62_u32 ids[6], values[6];
+    z62_u32 ids[4], values[4];
     z62_u32 count, changed;
     int vr_enabled;
 };
 
-static int pxs_prepare_capture(struct pxs_saved_properties *saved, z62_u32 compressed)
+static int pxs_prepare_capture(struct pxs_saved_properties *saved)
 {
     saved->count = 0;
     saved->changed = 0;
     saved->vr_enabled = 0;
-    const z62_u32 ids[5] = {
-        PXS_PROP_RAW_DEPTH, PXS_PROP_RAW_COMPRESSION, PXS_PROP_SILENT,
-        PXS_PROP_SELF_TIMER, PXS_PROP_RELEASE_MODE,
+    const z62_u32 ids[3] = {
+        PXS_PROP_SILENT, PXS_PROP_SELF_TIMER, PXS_PROP_RELEASE_MODE,
     };
-    const z62_u32 targets[5] = {1u, compressed ? 1u : 0u, 1u, 0u, 0u};
-    for (z62_u32 i = 0; i < 5u; ++i) {
+    const z62_u32 targets[3] = {1u, 0u, 0u};
+    for (z62_u32 i = 0; i < 3u; ++i) {
         saved->ids[i] = ids[i];
         saved->values[i] = pxs_property(ids[i]);
     }
-    if (pxs_property(PXS_PROP_VR_EFFECTIVE) != 0u && pxs_property(PXS_PROP_VR_MODE) == 0u) {
+    if (pxs_property(PXS_PROP_VR_MODE) == 0u) {
         saved->vr_enabled = 1;
-        saved->ids[5] = PXS_PROP_VR_MODE;
-        saved->values[5] = 0u;
-    } else if (pxs_property(PXS_PROP_VR_MODE) == 0u) {
-        saved->vr_enabled = 1;
-        saved->ids[5] = PXS_PROP_VR_MODE;
-        saved->values[5] = 0u;
+        saved->ids[3] = PXS_PROP_VR_MODE;
+        saved->values[3] = 0u;
     }
-    for (z62_u32 i = 0; i < 5u; ++i) {
+    for (z62_u32 i = 0; i < 3u; ++i) {
         if (saved->values[i] == targets[i]) continue;
         if (!pxs_set_property(saved->ids[i], targets[i])) goto fail;
         saved->changed |= 1u << i;
@@ -494,9 +487,9 @@ static int pxs_prepare_capture(struct pxs_saved_properties *saved, z62_u32 compr
     if (pxs_property(PXS_PROP_VR_EFFECTIVE) == 0u) goto fail;
     return 1;
 fail:
-    if (saved->vr_enabled && saved->values[5] != pxs_property(PXS_PROP_VR_MODE))
-        pxs_set_property(PXS_PROP_VR_MODE, saved->values[5]);
-    for (z62_u32 i = 5u; i-- > 0u;)
+    if (saved->vr_enabled && saved->values[3] != pxs_property(PXS_PROP_VR_MODE))
+        pxs_set_property(PXS_PROP_VR_MODE, saved->values[3]);
+    for (z62_u32 i = 3u; i-- > 0u;)
         if (saved->changed & (1u << i))
             pxs_set_property(saved->ids[i], saved->values[i]);
     return 0;
@@ -507,9 +500,9 @@ static void pxs_restore_properties(struct pxs_saved_properties *saved)
     if (saved->vr_enabled) {
         for (z62_u32 attempt = 0; attempt < 20u && !pxs_bus_idle(); ++attempt) pxs_sleep(50);
         if (pxs_property(PXS_PROP_VR_MODE) == 1u)
-            pxs_set_property(PXS_PROP_VR_MODE, saved->values[5]);
+            pxs_set_property(PXS_PROP_VR_MODE, saved->values[3]);
     }
-    for (z62_u32 i = 5u; i-- > 0u;)
+    for (z62_u32 i = 3u; i-- > 0u;)
         if (saved->changed & (1u << i))
             pxs_set_property(saved->ids[i], saved->values[i]);
 }
@@ -599,8 +592,7 @@ static int pxs_run_sequence(void)
     z62_u32 base_a = pxn_card_newest(0u);
     pxs_snapshot_vr_context();
     pxs_snapshot_d2();
-    z62_u32 compressed = __atomic_load_n(&pxs_compressed, __ATOMIC_ACQUIRE) ? 1u : 0u;
-    if (!pxs_prepare_capture(&saved, compressed)) {
+    if (!pxs_prepare_capture(&saved)) {
         pxs_restore_vr_context();
         return 0;
     }
@@ -695,14 +687,13 @@ z62_u32 pixel_shift_state(void)
     return __atomic_load_n(&pxs_state, __ATOMIC_ACQUIRE);
 }
 
-z62_u32 pixel_shift_arm(z62_u32 shots, z62_u32 compressed)
+z62_u32 pixel_shift_arm(z62_u32 shots)
 {
     if (shots != 4u && shots != Z62_PIXEL_SHIFT_MAX_SHOTS) return 1u;
     z62_u32 expected = PXS_STATE_IDLE;
     if (!__atomic_compare_exchange_n(&pxs_state, &expected, PXS_STATE_ARMED, 0,
                                      __ATOMIC_ACQ_REL, __ATOMIC_RELAXED)) return 1u;
     __atomic_store_n(&pxs_shots, shots, __ATOMIC_RELEASE);
-    __atomic_store_n(&pxs_compressed, compressed ? 1u : 0u, __ATOMIC_RELEASE);
     __atomic_store_n(&pxs_cancel, 0u, __ATOMIC_RELEASE);
     return 0u;
 }
@@ -710,11 +701,6 @@ z62_u32 pixel_shift_arm(z62_u32 shots, z62_u32 compressed)
 z62_u32 pixel_shift_armed_shots(void)
 {
     return __atomic_load_n(&pxs_shots, __ATOMIC_ACQUIRE);
-}
-
-z62_u32 pixel_shift_armed_compressed(void)
-{
-    return __atomic_load_n(&pxs_compressed, __ATOMIC_ACQUIRE);
 }
 
 z62_u32 pixel_shift_close_menu(void)

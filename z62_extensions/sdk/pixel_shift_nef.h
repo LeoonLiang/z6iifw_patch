@@ -170,7 +170,8 @@ static z62_u32 pxn_find_note(unsigned char *scan, z62_u32 *file, z62_u32 *where,
         pxn_tag_value(scan, 0xfe, 4) ||
         pxn_tag_value(scan, 0x100, 4) != PXN_RAW_WIDTH ||
         pxn_tag_value(scan, 0x101, 4) != PXN_RAW_HEIGHT ||
-        pxn_tag_value(scan, 0x102, 3) != 14 || pxn_tag_value(scan, 0x103, 3) != 34713) return 0;
+        (pxn_tag_value(scan, 0x102, 3) != 14 && pxn_tag_value(scan, 0x102, 3) != 12) ||
+        pxn_tag_value(scan, 0x103, 3) != 34713) return 0;
     z62_u32 strip = pxn_tag_value(scan, 0x111, 4);
     z62_u32 strip_bytes = pxn_tag_value(scan, 0x117, 4);
     if (pxn_tag_value(scan, 0x106, 3) != 32803 ||

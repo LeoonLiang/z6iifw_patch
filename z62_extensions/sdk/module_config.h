@@ -272,9 +272,9 @@ static z62_u32 module_config_guide_value(void)
 static struct z62_native_menu module_config_pixel_page;
 static z62_u32 module_config_pixel_ready;
 
-static z62_u32 module_config_pixel_arm(z62_u32 shots,z62_u32 compressed)
+static z62_u32 module_config_pixel_arm(z62_u32 shots)
 {
-    if(pixel_shift_arm(shots,compressed)) return 1;
+    if(pixel_shift_arm(shots)) return 1;
     module_config_menu.rows[MODULE_CONFIG_PIXEL_SHIFT_ROW][5]=0xd2u;
     pixel_shift_close_menu();
     return 0;
@@ -282,22 +282,12 @@ static z62_u32 module_config_pixel_arm(z62_u32 shots,z62_u32 compressed)
 static z62_u32 module_config_pixel_arm4(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
 {
     (void)a;(void)b;(void)c;(void)d;
-    return module_config_pixel_arm(4u,0u);
+    return module_config_pixel_arm(4u);
 }
 static z62_u32 module_config_pixel_arm16(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
 {
     (void)a;(void)b;(void)c;(void)d;
-    return module_config_pixel_arm(Z62_PIXEL_SHIFT_MAX_SHOTS,0u);
-}
-static z62_u32 module_config_pixel_arm4_compressed(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
-{
-    (void)a;(void)b;(void)c;(void)d;
-    return module_config_pixel_arm(4u,1u);
-}
-static z62_u32 module_config_pixel_arm16_compressed(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
-{
-    (void)a;(void)b;(void)c;(void)d;
-    return module_config_pixel_arm(Z62_PIXEL_SHIFT_MAX_SHOTS,1u);
+    return module_config_pixel_arm(Z62_PIXEL_SHIFT_MAX_SHOTS);
 }
 static z62_u32 module_config_pixel_off(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
 {
@@ -309,18 +299,15 @@ static z62_u32 module_config_pixel_off(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
 static const struct z62_native_menu_item module_config_pixel_items[]={
     {Z62_MENU_SLOT+26u,0x2f73u,module_config_pixel_arm4,0x435u},
     {Z62_MENU_SLOT+27u,0x2f74u,module_config_pixel_arm16,0x435u},
-    {Z62_MENU_SLOT+29u,0x2f76u,module_config_pixel_arm4_compressed,0x435u},
-    {Z62_MENU_SLOT+30u,0x2f77u,module_config_pixel_arm16_compressed,0x435u},
     {Z62_MENU_SLOT+28u,0x2f75u,module_config_pixel_off,0u}
 };
 static z62_u32 module_config_open_pixel(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
 {
     (void)a;(void)b;(void)c;(void)d;
-    if(pixel_shift_state()!=0u) {
-        z62_u32 compressed=pixel_shift_armed_compressed() ? 1u : 0u;
-        z62_u32 sixteen=pixel_shift_armed_shots()==Z62_PIXEL_SHIFT_MAX_SHOTS ? 1u : 0u;
-        module_config_pixel_page.selected=compressed*2u+sixteen;
-    } else module_config_pixel_page.selected=0u;
+    if(pixel_shift_state()!=0u && pixel_shift_armed_shots()==Z62_PIXEL_SHIFT_MAX_SHOTS)
+        module_config_pixel_page.selected=1u;
+    else
+        module_config_pixel_page.selected=0u;
     return z62_native_menu_show(&module_config_pixel_page);
 }
 static z62_u32 module_config_pixel_value(void)
@@ -399,13 +386,11 @@ static void module_config_worker(void *ignored)
             if(!module_config_pixel_ready) {
                 z62_menu_set_label(26,"Shoot 4 shots");
                 z62_menu_set_label(27,"Shoot 16 shots");
-                z62_menu_set_label(29,"Lossless 4 shots");
-                z62_menu_set_label(30,"Lossless 16 shots");
                 z62_menu_set_label(28,"Off");
             }
             if(!module_config_pixel_ready &&
                z62_native_menu_prepare(&module_config_pixel_page,0,
-                                       module_config_pixel_items,5)) {
+                                       module_config_pixel_items,3)) {
                 MODULE_CONFIG_CALL(0x103dec95u,void,z62_u32)(10u);
                 continue;
             }
