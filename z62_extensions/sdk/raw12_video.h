@@ -15,6 +15,9 @@
 #ifndef Z62_RAW12_VIDEO_COALESCE_GAPS
 #define Z62_RAW12_VIDEO_COALESCE_GAPS 0
 #endif
+#ifndef Z62_RAW12_VIDEO_10BIT
+#define Z62_RAW12_VIDEO_10BIT 0
+#endif
 #if Z62_RAW12_VIDEO_COALESCE_GAPS
 #define RV_GAP_PREFIX_PAGES 16u
 static z62_u32 rv_stats_gap_pages;
@@ -1240,7 +1243,11 @@ static void rv_close(void)
 
 static z62_u32 rv_start(void)
 {
+#if Z62_RAW12_VIDEO_10BIT
+    rv_bit_depth=10u;
+#else
     rv_bit_depth=12u;
+#endif
     rv_wb_initial_valid=rv_wb_sample(&rv_wb_initial);
     rv_wb_emitted=rv_wb_initial;
     rv_wb_emitted_valid=rv_wb_initial_valid;
@@ -1531,13 +1538,38 @@ static void rv_card_writer(void *ignored)
     }
 }
 
+static inline z62_u32 rv_load_unaligned(const unsigned char *p)
+{
+    z62_u32 value;
+    __builtin_memcpy(&value,p,4);
+    return value;
+}
+
+static inline void rv_store_unaligned(unsigned char *p,z62_u32 value)
+{
+    __builtin_memcpy(p,&value,4);
+}
+
 static void rv_reduce_to_10(unsigned char *base)
 {
     if(rv_bit_depth!=10u) return;
     for(z62_u32 y=0;y<rv_height;++y) {
-        volatile unsigned char *row=base+y*rv_input_pitch;
-        for(z62_u32 x=0;x<rv_width;x+=2u) {
-            z62_raw12_pair_to_10((unsigned char *)row+x*3u/2u);
+        unsigned char *row=base+y*rv_input_pitch;
+        z62_u32 chunks=rv_width/8u;
+        for(z62_u32 c=0;c<chunks;++c) {
+            unsigned char *p=row+c*12u;
+            z62_u32 v0=rv_load_unaligned(p);
+            z62_u32 v1=rv_load_unaligned(p+3);
+            z62_u32 v2=rv_load_unaligned(p+6);
+            z62_u32 v3=rv_load_unaligned(p+9);
+            rv_store_unaligned(p,((v0>>2)&0x3FF3FFu));
+            rv_store_unaligned(p+3,((v1>>2)&0x3FF3FFu));
+            rv_store_unaligned(p+6,((v2>>2)&0x3FF3FFu));
+            rv_store_unaligned(p+9,((v3>>2)&0x3FF3FFu));
+        }
+        for(z62_u32 x=chunks*8u;x<rv_width;x+=2u) {
+            unsigned char *pair=row+(x/2u)*3u;
+            z62_raw12_pair_to_10(pair);
         }
     }
     RH_CALL(0x1034bdadu,void,void *,z62_u32)(base,rv_height*rv_input_pitch);

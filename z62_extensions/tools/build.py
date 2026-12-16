@@ -61,6 +61,8 @@ def main():
                         help='write ZRV via direct locked file API 0x104739c9 instead of file service 0x105c17e5')
     parser.add_argument('--raw12-video-coalesce-gaps', action='store_true',
                         help='prepend missing-frame gap pages into the next frame write so gaps and frame share one file-service call')
+    parser.add_argument('--raw12-video-10bit', action='store_true',
+                        help='TEST: right-shift RAW video samples to 10 bits with fast byte masking before NEF compression')
     parser.add_argument('--raw12-video-standby-test', action='store_true',
                         help='TEST: start a 3 s RAW clip in movie standby without pressing REC')
     parser.add_argument('--raw12-standby-probe', action='store_true',
@@ -154,7 +156,7 @@ def main():
         args.portrait_page_hook, args.portrait_menu_refresh_hook, args.evf, args.movie,
         args.video_rotation, args.waveform, args.pixel_shift, args.raw12_video, args.raw12_video_mxic_test,
         args.raw12_video_hplus_table, args.raw12_video_source_trace, args.raw12_video_write_bench,
-        args.raw12_video_queue_trace, args.raw12_video_direct_write, args.raw12_video_coalesce_gaps, args.raw12_video_standby_test, args.raw12_standby_probe, args.raw12_hook_priority, args.raw12_card_priority, args.raw12_card_core != 1, args.nef_dump, args.write_bench, args.write_latency_bench, args.write_zrv_bench, args.write_zrv_bench_video, args.write_zrv_bench_direct, args.write_zrv_bench_dual, args.focus_probe,
+        args.raw12_video_queue_trace, args.raw12_video_direct_write, args.raw12_video_coalesce_gaps, args.raw12_video_10bit, args.raw12_video_standby_test, args.raw12_standby_probe, args.raw12_hook_priority, args.raw12_card_priority, args.raw12_card_core != 1, args.nef_dump, args.write_bench, args.write_latency_bench, args.write_zrv_bench, args.write_zrv_bench_video, args.write_zrv_bench_direct, args.write_zrv_bench_dual, args.focus_probe,
         args.menu_page_diag, args.menu_snapshot_diag, args.menu_sdk_test, args.raw_menu_test,
         args.portrait_popup_diag, args.portrait_video_ui_diag,
     )
@@ -183,6 +185,8 @@ def main():
         parser.error('--raw12-video-direct-write requires --raw12-video')
     if args.raw12_video_coalesce_gaps and not args.raw12_video:
         parser.error('--raw12-video-coalesce-gaps requires --raw12-video')
+    if args.raw12_video_10bit and not args.raw12_video:
+        parser.error('--raw12-video-10bit requires --raw12-video')
     if args.raw12_video_standby_test and not args.raw12_video:
         parser.error('--raw12-video-standby-test requires --raw12-video')
     if args.raw12_standby_probe and (args.raw12_video or args.nef_dump or args.write_bench or args.write_latency_bench or args.write_zrv_bench or args.write_zrv_bench_video or args.write_zrv_bench_direct):
@@ -230,6 +234,7 @@ def main():
                          raw12_video_queue_trace=args.raw12_video_queue_trace,
                          raw12_video_direct_write=args.raw12_video_direct_write,
                          raw12_video_coalesce_gaps=args.raw12_video_coalesce_gaps,
+                         raw12_video_10bit=args.raw12_video_10bit,
                          raw12_video_standby_test=args.raw12_video_standby_test,
                          raw12_standby_probe=args.raw12_standby_probe,
                          raw12_hook_priority=args.raw12_hook_priority,
@@ -292,6 +297,7 @@ def main():
                f'Z62_RAW12_VIDEO_QUEUE_TRACE={int(args.raw12_video_queue_trace)}',
                f'Z62_RAW12_VIDEO_DIRECT_WRITE={int(args.raw12_video_direct_write)}',
                f'Z62_RAW12_VIDEO_COALESCE_GAPS={int(args.raw12_video_coalesce_gaps)}',
+               f'Z62_RAW12_VIDEO_10BIT={int(args.raw12_video_10bit)}',
                f'Z62_RAW12_VIDEO_STANDBY_TEST={int(args.raw12_video_standby_test)}',
                f'Z62_RAW12_STANDBY_PROBE={int(args.raw12_standby_probe)}',
                f'Z62_RAW12_HOOK_PRIORITY={args.raw12_hook_priority}',
