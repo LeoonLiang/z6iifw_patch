@@ -5,13 +5,14 @@
 #if Z62_RAW12_STANDBY_PROBE
 #define SBP_MAGIC 0x31504253u
 #define SBP_VERSION 1u
-#define SBP_SAMPLES 150u
+#define SBP_SAMPLES 400u
 #define SBP_INTERVAL_TICKS 4800000u
 #define SBP_WORDS 28u
 
 static z62_u32 standby_probe_start;
 static z62_u32 standby_probe_count;
 static z62_u32 standby_probe_done;
+static z62_u32 standby_probe_snapshot_done;
 static z62_u32 standby_probe_next_name;
 static _Alignas(64) z62_u32 standby_probe_data[16+SBP_SAMPLES*SBP_WORDS];
 
@@ -36,10 +37,8 @@ static int standby_probe_open_unique(void)
     return -1;
 }
 
-static void standby_probe_write(void)
+static void standby_probe_write_file(void)
 {
-    if(standby_probe_done) return;
-    standby_probe_done=1;
     z62_u32 now=RH_WORD(RH_TICK);
     z62_u32 *head=standby_probe_data;
     for(z62_u32 i=0;i<16u;++i) head[i]=0;
@@ -64,6 +63,13 @@ static void standby_probe_write(void)
     raw12_export_write(file,standby_probe_data,
                        (16u+standby_probe_count*SBP_WORDS)*sizeof(z62_u32));
     RH_CALL(0x105c1749,z62_u32,int)(file);
+}
+
+static void standby_probe_write(void)
+{
+    if(standby_probe_done) return;
+    standby_probe_done=1;
+    standby_probe_write_file();
 }
 
 static void standby_probe_sample(z62_u32 tick)
@@ -106,19 +112,19 @@ static void standby_probe_step(void)
 {
     if(standby_probe_done) return;
     z62_u32 tick=RH_WORD(RH_TICK);
-    if(!standby_probe_start) {
-        z62_u32 dims=RH_WORD(0x20380048u);
-        z62_u32 width=dims>>16,height=dims&0xffffu;
-        z62_u32 pitch=RH_WORD(0x2038030cu)&0xffffu;
-        if((RH_WORD(0x20380300u)&255u)!=2u || width<1920u || height<1080u || pitch<2880u) return;
-        standby_probe_start=tick;
-    }
+    if(!standby_probe_start) standby_probe_start=tick;
     if(standby_probe_count>=SBP_SAMPLES) {
         standby_probe_write();
         return;
     }
     z62_u32 due=standby_probe_start+standby_probe_count*SBP_INTERVAL_TICKS;
-    if((int)(tick-due)>=0) standby_probe_sample(tick);
+    if((int)(tick-due)>=0) {
+        standby_probe_sample(tick);
+        if(!standby_probe_snapshot_done && standby_probe_count) {
+            standby_probe_snapshot_done=1;
+            standby_probe_write_file();
+        }
+    }
 }
 #endif
 #endif
