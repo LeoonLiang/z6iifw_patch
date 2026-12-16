@@ -4,8 +4,10 @@
 #include "z62.h"
 
 #define Z62_USER_CONFIG_MAGIC 0x314d435au
-#define Z62_USER_CONFIG_VERSION 1u
-#define Z62_USER_CONFIG_SLOTS 32u
+#define Z62_USER_CONFIG_VERSION 2u
+#define Z62_USER_CONFIG_SLOTS 512u
+#define Z62_USER_CONFIG_V1_VERSION 1u
+#define Z62_USER_CONFIG_V1_SLOTS 32u
 #define Z62_USER_CONFIG_OK 0x043a0080u
 #define Z62_USER_CONFIG_CALL(a,r,...) ((r (*)(__VA_ARGS__))(a))
 
@@ -26,19 +28,44 @@ struct z62_user_config_record {
     z62_u32 values[Z62_USER_CONFIG_SLOTS];
 };
 
+struct z62_user_config_record_v1 {
+    z62_u32 magic;
+    z62_u32 version;
+    z62_u32 slots;
+    z62_u32 checksum;
+    z62_u32 keys[Z62_USER_CONFIG_V1_SLOTS];
+    z62_u32 values[Z62_USER_CONFIG_V1_SLOTS];
+};
+
 static struct z62_user_config_record z62_user_config_data;
+static struct z62_user_config_record z62_user_config_pending;
+static _Alignas(64) z62_u32 z62_user_config_raw[
+    (sizeof(struct z62_user_config_record)+4u+3u)/4u];
 static z62_u32 z62_user_config_loaded;
 static z62_u32 z62_user_config_status;
 
-static inline z62_u32 z62_user_config_checksum(const struct z62_user_config_record *record)
+static inline z62_u32 z62_user_config_checksum_parts(const z62_u32 *header,
+                                                     const z62_u32 *keys,
+                                                     const z62_u32 *values,
+                                                     z62_u32 slots)
 {
     z62_u32 value=0x9e3779b9u;
-    for(z62_u32 i=0;i<3u;++i) value=((value<<5)|(value>>27))^((const z62_u32 *)record)[i];
-    for(z62_u32 i=0;i<Z62_USER_CONFIG_SLOTS;++i)
-        value=((value<<5)|(value>>27))^record->keys[i];
-    for(z62_u32 i=0;i<Z62_USER_CONFIG_SLOTS;++i)
-        value=((value<<5)|(value>>27))^record->values[i];
+    for(z62_u32 i=0;i<3u;++i) value=((value<<5)|(value>>27))^header[i];
+    for(z62_u32 i=0;i<slots;++i) value=((value<<5)|(value>>27))^keys[i];
+    for(z62_u32 i=0;i<slots;++i) value=((value<<5)|(value>>27))^values[i];
     return value;
+}
+
+static inline z62_u32 z62_user_config_checksum(const struct z62_user_config_record *record)
+{
+    return z62_user_config_checksum_parts(&record->magic,record->keys,record->values,
+                                          Z62_USER_CONFIG_SLOTS);
+}
+
+static inline z62_u32 z62_user_config_checksum_v1(const struct z62_user_config_record_v1 *record)
+{
+    return z62_user_config_checksum_parts(&record->magic,record->keys,record->values,
+                                          Z62_USER_CONFIG_V1_SLOTS);
 }
 
 static inline void z62_user_config_defaults(void)
@@ -54,6 +81,22 @@ static inline void z62_user_config_defaults(void)
     z62_user_config_data.checksum=z62_user_config_checksum(&z62_user_config_data);
 }
 
+static inline z62_u32 z62_user_config_read_file(z62_u32 *file,z62_u32 size,z62_u32 *actual)
+{
+    for(z62_u32 i=0;i<(sizeof(z62_user_config_raw)/sizeof(z62_user_config_raw[0]));++i)
+        z62_user_config_raw[i]=0;
+    struct { z62_u32 kind; void *buffer; z62_u32 capacity; } request={
+        1,z62_user_config_raw,size+1u
+    };
+    Z62_USER_CONFIG_CALL(0x1034bde9u,void,void *,z62_u32)(z62_user_config_raw,
+                                                           sizeof(z62_user_config_raw));
+    z62_u32 result=Z62_USER_CONFIG_CALL(0x104d6927u,z62_u32,z62_u32 *,void *,z62_u32,z62_u32 *)(
+        file,&request,size+1u,actual);
+    Z62_USER_CONFIG_CALL(0x1034bde9u,void,void *,z62_u32)(z62_user_config_raw,
+                                                           sizeof(z62_user_config_raw));
+    return result;
+}
+
 static inline void z62_user_config_load(void)
 {
     if(z62_user_config_loaded) return;
@@ -61,32 +104,53 @@ static inline void z62_user_config_load(void)
     z62_user_config_status=0;
     z62_user_config_defaults();
     z62_u32 file[10],actual=0;
-    _Alignas(64) z62_u32 raw[(sizeof(z62_user_config_data)+4u+3u)/4u];
     for(z62_u32 i=0;i<10u;++i) ((volatile z62_u32 *)file)[i]=0;
-    for(z62_u32 i=0;i<(sizeof(raw)/sizeof(raw[0]));++i) raw[i]=0;
     Z62_USER_CONFIG_CALL(0x104d67a5u,void,z62_u32 *,const char *)(file,"B:\\Z62MOD.CFG");
     if(Z62_USER_CONFIG_CALL(0x104d67a9u,z62_u32,z62_u32 *,z62_u32,z62_u32)(file,0,0)!=Z62_USER_CONFIG_OK)
         return;
     z62_u32 size=file[6],result=1;
-    if(size==sizeof(z62_user_config_data) && file[7]==0) {
-        struct { z62_u32 kind; void *buffer; z62_u32 capacity; } request={1,raw,size+1u};
-        Z62_USER_CONFIG_CALL(0x1034bde9u,void,void *,z62_u32)(raw,sizeof(raw));
-        result=Z62_USER_CONFIG_CALL(0x104d6927u,z62_u32,z62_u32 *,void *,z62_u32,z62_u32 *)(file,&request,size+1u,&actual);
-        Z62_USER_CONFIG_CALL(0x1034bde9u,void,void *,z62_u32)(raw,sizeof(raw));
-    }
+    z62_u32 new_size=sizeof(struct z62_user_config_record);
+    z62_u32 old_size=sizeof(struct z62_user_config_record_v1);
+    if(file[7]==0 && (size==new_size || size==old_size))
+        result=z62_user_config_read_file(file,size,&actual);
     z62_u32 closed=Z62_USER_CONFIG_CALL(0x104d6835u,z62_u32,z62_u32 *)(file);
-    struct z62_user_config_record loaded;
-    for(z62_u32 i=0;i<sizeof(loaded)/4u;++i) ((z62_u32 *)&loaded)[i]=raw[i];
-    if(result!=Z62_USER_CONFIG_OK || closed!=Z62_USER_CONFIG_OK || actual!=sizeof(loaded) ||
-       loaded.magic!=Z62_USER_CONFIG_MAGIC ||
-       loaded.version!=Z62_USER_CONFIG_VERSION ||
-       loaded.slots!=Z62_USER_CONFIG_SLOTS ||
-       loaded.checksum!=z62_user_config_checksum(&loaded)) {
+    if(result!=Z62_USER_CONFIG_OK || closed!=Z62_USER_CONFIG_OK || actual!=size) {
         z62_user_config_defaults();
         z62_user_config_status=1;
-    } else {
-        z62_user_config_data=loaded;
+        return;
     }
+    if(size==new_size) {
+        const struct z62_user_config_record *candidate=
+            (const struct z62_user_config_record *)z62_user_config_raw;
+        if(candidate->magic!=Z62_USER_CONFIG_MAGIC ||
+           candidate->version!=Z62_USER_CONFIG_VERSION ||
+           candidate->slots!=Z62_USER_CONFIG_SLOTS ||
+           candidate->checksum!=z62_user_config_checksum(candidate)) {
+            z62_user_config_defaults();
+            z62_user_config_status=1;
+            return;
+        }
+        __aeabi_memcpy4(&z62_user_config_data,candidate,sizeof(z62_user_config_data));
+        return;
+    }
+    const struct z62_user_config_record_v1 *old=
+        (const struct z62_user_config_record_v1 *)z62_user_config_raw;
+    if(old->magic!=Z62_USER_CONFIG_MAGIC ||
+       old->version!=Z62_USER_CONFIG_V1_VERSION ||
+       old->slots!=Z62_USER_CONFIG_V1_SLOTS ||
+       old->checksum!=z62_user_config_checksum_v1(old)) {
+        z62_user_config_defaults();
+        z62_user_config_status=1;
+        return;
+    }
+    z62_u32 slot=0;
+    for(z62_u32 i=0;i<Z62_USER_CONFIG_V1_SLOTS && slot<Z62_USER_CONFIG_SLOTS;++i) {
+        if(!old->keys[i]) continue;
+        z62_user_config_data.keys[slot]=old->keys[i];
+        z62_user_config_data.values[slot]=old->values[i];
+        ++slot;
+    }
+    z62_user_config_data.checksum=z62_user_config_checksum(&z62_user_config_data);
 }
 
 static inline z62_u32 z62_user_config_get(z62_u32 key,z62_u32 fallback)
@@ -102,31 +166,36 @@ static inline z62_u32 z62_user_config_set_many(const z62_u32 *keys,const z62_u32
 {
     if(!keys || !values || !count || count>Z62_USER_CONFIG_SLOTS) return 1;
     z62_user_config_load();
-    struct z62_user_config_record updated=z62_user_config_data;
+    struct z62_user_config_record *updated=&z62_user_config_pending;
+    __aeabi_memcpy4(updated,&z62_user_config_data,sizeof(*updated));
     for(z62_u32 item=0;item<count;++item) {
         if(!keys[item]) return 1;
         z62_u32 slot=Z62_USER_CONFIG_SLOTS;
         for(z62_u32 i=0;i<Z62_USER_CONFIG_SLOTS;++i) {
-            if(updated.keys[i]==keys[item]) { slot=i; break; }
-            if(!updated.keys[i] && slot==Z62_USER_CONFIG_SLOTS) slot=i;
+            if(updated->keys[i]==keys[item]) { slot=i; break; }
+            if(!updated->keys[i] && slot==Z62_USER_CONFIG_SLOTS) slot=i;
         }
         if(slot==Z62_USER_CONFIG_SLOTS) return 2;
-        updated.keys[slot]=keys[item];
-        updated.values[slot]=values[item];
+        updated->keys[slot]=keys[item];
+        updated->values[slot]=values[item];
     }
-    updated.checksum=z62_user_config_checksum(&updated);
+    updated->checksum=z62_user_config_checksum(updated);
     int opened=Z62_USER_CONFIG_CALL(0x105c1897u,int,const char *,z62_u32)("B:\\Z62MOD.CFG",0);
     if(opened<0) return (z62_u32)opened;
-    struct { z62_u32 kind; void *buffer; z62_u32 capacity; } request={1,&updated,sizeof(updated)};
-    Z62_USER_CONFIG_CALL(0x1034bdadu,void,void *,z62_u32)(&updated,sizeof(updated));
+    struct { z62_u32 kind; void *buffer; z62_u32 capacity; } request={
+        1,updated,sizeof(*updated)
+    };
+    Z62_USER_CONFIG_CALL(0x1034bdadu,void,void *,z62_u32)(updated,sizeof(*updated));
     z62_u32 actual=0;
-    z62_u32 result=Z62_USER_CONFIG_CALL(0x105c17e5u,z62_u32,int,void *,z62_u32,z62_u32 *)(opened,&request,sizeof(updated),&actual);
+    z62_u32 result=Z62_USER_CONFIG_CALL(0x105c17e5u,z62_u32,int,void *,z62_u32,z62_u32 *)(
+        opened,&request,sizeof(*updated),&actual);
     z62_u32 closed=Z62_USER_CONFIG_CALL(0x105c1749u,z62_u32,int)(opened);
     if(result) return result;
     if(closed) return closed;
-    if(actual!=sizeof(updated)) return 3;
-    z62_user_config_data=updated;
-    Z62_USER_CONFIG_CALL(0x1034bdadu,void,void *,z62_u32)(&z62_user_config_data,sizeof(z62_user_config_data));
+    if(actual!=sizeof(*updated)) return 3;
+    __aeabi_memcpy4(&z62_user_config_data,updated,sizeof(z62_user_config_data));
+    Z62_USER_CONFIG_CALL(0x1034bdadu,void,void *,z62_u32)(&z62_user_config_data,
+                                                            sizeof(z62_user_config_data));
     z62_user_config_status=0;
     return Z62_USER_CONFIG_OK;
 }

@@ -8,12 +8,15 @@
 
 使用 `--pixel-shift` 构建 `Z62APP.BIN`，放到存储卡根目录。照片模式进入实时取景后，在设定菜单找到 `Pixel shift shooting`：
 
-- 菜单采用三级结构：
+- 菜单采用三级结构，根页为 6 行：`Shots`、`Format`、`Delay`、`Interval`、`Shoot`、`Off`：
   - `Shots: 4/16`：进入张数子页选择 `4 shots` / `16 shots`，选择后返回根页并更新显示。
   - `Format: Camera/Uncompressed/Lossless`：进入格式子页选择 `Camera setting` / `Uncompressed` / `Lossless`；`Camera setting` 直接使用相机当前 RAW 位数与压缩设置，`Uncompressed`/`Lossless` 在拍摄期间临时设为 14-bit 未压缩 / 14-bit 无损压缩并在结束后恢复。
-  - `Shoot`：按当前选择的张数和格式开始拍摄，自动关闭菜单回到实时取景，约 2 秒倒计时后开始。
+  - `Delay: Off/1/2/3/5/10 s`：菜单关闭并回到实时取景后的开始拍摄延迟，默认 `2 s`；离开实时取景会重新计时。配置键 `0x5a62001d`。
+  - `Interval: Off/1/2/3/5/10 s`：相邻两张曝光开始之间的最小间隔，默认 `Off`（等价 0 s）；即使设为较短间隔，也仍会等待上一张写卡完成和相机空闲后再拍下一张。配置键 `0x5a62001e`。
+  - `Shoot`：按当前选择的张数、格式、延迟和间隔开始拍摄，自动关闭菜单回到实时取景。
   - `Off`：取消已准备或正在进行的任务（正在曝光/写卡时会在下一张前停止并恢复状态）。
-- 在子页按左键/返回会回到根页，在根页按左键/返回会退出到设定菜单。设置保存在模块配置中（默认 4 shots / Camera setting）。
+- 在子页按左键/返回会回到根页，在根页按左键/返回会退出到设定菜单。设置保存在模块配置中（默认 4 shots / Camera setting / Delay 2 s / Interval Off）。
+- 模块配置格式由 32 个键值槽扩展为 **512 个槽位**（`Z62MOD.CFG` 记录版本 2，文件 4112 字节）；加载旧 32 槽位版本 1 文件时会自动读取并迁移已有键值，下一次保存时写成新格式。
 - 拍摄时仍会临时设置静音拍摄、单张释放、关闭自拍，并临时开启机身防抖（如需要）；如果选择 `Camera setting`，建议相机当前设为 14-bit 未压缩或 14-bit 无损压缩（12-bit 无损压缩打标已放宽但 NX Studio 合并兼容性未验证，有损压缩格式不支持像素位移打标）。
 
 开始拍摄时保留相机当前的 RAW 位数/压缩选项，仅临时设置静音拍摄、单张释放，必要时临时开启机身防抖；4 张使用按真机测量标定的 D7 角点 `(0,0)/(25,0)/(25,24)/(0,24)`，结束后回中、恢复 D2/VR 上下文并恢复原属性。D7 步长按真机测量标定为约 X=0.99 px、Y=1.00 px；残差由电脑端合并工具继续做亚像素配准。
@@ -35,6 +38,19 @@ python3 tools/pixel_shift_merge.py tag DSC_xxxx.NEF ... --output-dir tagged/
 
 `merge` 支持 14-bit 未压缩 packed 和 14-bit 无损压缩 NEF；无损解码通过 `tools/nef_lossless.c` 在首次运行时自动用 `cc` 编译到临时目录。4 张合并用 2×2 Bayer 平均 + 亚像素仿射配准修正残差，输出 `6048×4024` 16-bit 线性 RGB DNG。16 张合并按 MakerNote 帧号排序并以帧号 1 为参考，逐帧用原始 Bayer 2×2 平均做亚像素仿射配准（平移、旋转、缩放、剪切），再按 4×4 半像素网格重建每个 `2×2` 输出子相位并合成 `12096×8048` 16-bit 线性 RGB DNG；默认使用完整仿射变换，`--translation-only` 只修正平移，`--no-align` 按名义网格合成。该流程直接使用内容配准后的实际位置，不依赖 NX Studio 的名义网格假设；真机 `DSC_0961–0976` 测试中 DNG 四个裁切区域的输出相位残差约 `0.003–0.009 px`（NX Studio NEFX 同组约 `0.014–0.030 px`）。`exiftool -validate` 通过。
 
+**机身 D7 标定（PC 生成，相机读取）：**
+
+```sh
+# 按拍摄顺序传入 4 张或 16 张 NEF，生成卡根标定文件（可同时保留另一档位）
+python3 tools/pixel_shift_merge.py calibrate /path/to/DSC_09*.NEF \
+  --output "/Volumes/NIKON Z 6_2/Z62PXCAL.BIN" --json calibration.json
+```
+
+- 标定文件 `Z62PXCAL.BIN` 固定 96 字节：magic `PXCL`、版本 1、profile mask（bit0=4 张，bit1=16 张）、checksum、`int16` 的 4 张 dx/dy 偏移和 16 张 dx/dy 偏移。PC 会保留文件中已有的另一个张数档位；相机读取 `B:\Z62PXCAL.BIN`，缺失时尝试 `A:\Z62PXCAL.BIN`；文件不存在或无效时使用固件默认 D7 目标。删除该文件即可停用标定。
+- 相机在拍摄序列开始前读取对应张数的偏移，并在 `pxs_target()` 中叠加到每个网格位置的 D7 目标；帧号对应的 grid 0（中心）偏移始终为 0。偏移是相对当前固件名义目标的微调值（通常为 ±1~2 个 D7 单位），4 张和 16 张 profile 分别独立生效。
+- PC 端复用现有 RAW 解码与 2×2 Bayer 内容配准：以帧号 1 为参考测量各帧仿射位移，按拍摄序号拟合线性序列漂移并扣除，再拟合实测位置对 D7 指令的响应斜率（px/D7），把静态位置误差换算成整数 D7 偏移；16 张按 4 个输出子相位组做整数分配，尽量同时消掉相位组平均误差和单帧误差。输入的 4 张/16 张文件需按实际拍摄顺序给出（文件名顺序即可）；16 张要求带有完整的相机像素位移帧号标签。
+- 标定是静态网格修正，不改变每张实际拍摄时的随机抖动；若单次序列噪声较大，建议在相机稳定支撑下重拍一组再运行 `calibrate` 覆盖对应档位。当前尚未真机验证 `calibrate` 结果写入后的相机行为。
+
 **NX Studio 合并无损压缩原片的已知问题：** NX Studio 合并无损压缩 NEF 组时，会把原片的 MakerNote 压缩标记 `0x93=3`（Lossless）带到输出的 NEFX，但合并结果实际是 14-bit packed RGB（`0x51` 格式 10）。这种 NEFX 在 Finder 中可预览、NX Studio 也能完成合并，但 NX Studio 再次加载/显影时会报“加载图像失败”。可用修复脚本生成 `_NX_compatible` 副本（只把 MakerNote `0x93` 从 3 改为 10）：
 
 ```sh
@@ -49,12 +65,15 @@ The current version implements four full-pixel-shift captures, sixteen half-pixe
 
 Build `Z62APP.BIN` with `--pixel-shift` and copy it to the card root. In photo live view, open `Pixel shift shooting` in the setup menu:
 
-- The pixel-shift page uses a three-level menu:
+- The pixel-shift page uses a three-level, six-row menu: `Shots`, `Format`, `Delay`, `Interval`, `Shoot`, `Off`:
   - `Shots: 4/16`: opens a child page with `4 shots` / `16 shots`; choosing returns to the root page and updates the value.
   - `Format: Camera/Uncompressed/Lossless`: opens a child page with `Camera setting` / `Uncompressed` / `Lossless`; `Camera setting` keeps the camera's current RAW bit depth and compression, while the other two temporarily select 14-bit uncompressed / lossless compressed and restore afterward.
-  - `Shoot`: arms the selected count and format, closes the menu to live view, and starts after a two-second countdown.
+  - `Delay: Off/1/2/3/5/10 s`: start delay after the menu closes to live view, default `2 s`; leaving live view restarts the countdown. Config key `0x5a62001d`.
+  - `Interval: Off/1/2/3/5/10 s`: minimum interval between the starts of consecutive exposures, default `Off` (0 s). The next shot still waits for the previous card write and camera idle. Config key `0x5a62001e`.
+  - `Shoot`: arms the selected count, format, delay and interval, then closes the menu to live view.
   - `Off`: cancels an armed or running sequence; a running exposure is stopped before the next shot and state is restored.
-- Left/back in a child page returns to the root page; left/back in the root page exits to the setup menu. Settings are stored in the module configuration (defaults: 4 shots, Camera setting).
+- Left/back in a child page returns to the root page; left/back in the root page exits to the setup menu. Settings are stored in the module configuration (defaults: 4 shots, Camera setting, Delay 2 s, Interval Off).
+- The module configuration format now has **512 key/value slots** (`Z62MOD.CFG` record version 2, 4112 bytes). A previous version-1 32-slot file is loaded and migrated in memory; the next save writes the new format.
 - The module temporarily sets silent photography, single release and self-timer off, and enables VR if needed. With `Camera setting`, 14-bit uncompressed or 14-bit lossless compressed RAW is recommended (12-bit lossless tagging is accepted but NX Studio merge compatibility is unverified; lossy compressed formats are not supported by pixel-shift tagging).
 
 The sequence keeps the camera's current RAW bit depth and compression, temporarily selects silent photography and single-frame release, enables VR if needed, uses measured D7 corners `(0,0)/(25,0)/(25,24)/(0,24)` for four shots, then recenters and restores D2, VR context and all original settings. The calibrated D7 steps are about X=0.99 px and Y=1.00 px; residual subpixel offsets are still corrected by the PC merge tool.
@@ -64,5 +83,18 @@ Sixteen shots use a 4×4 half-pixel grid with coarse D7 offsets `(0,25)×(0,24)`
 ### PC side
 
 Copy the NEFs from the card and run `merge` (use `tag` only for older untagged files). For four shots the output is a `6048×4024` 16-bit linear RGB DNG; for sixteen shots the output is `12096×8048` (2× linear resolution). `merge` accepts both 14-bit packed uncompressed and 14-bit lossless compressed NEFs; the lossless decoder in `tools/nef_lossless.c` is compiled automatically with `cc` into a temporary directory on first use. For sixteen shots, inputs may be in any order: they are sorted by MakerNote frame number, frame 1 is the reference, and each frame is registered against it with the same subpixel affine fit (translation, rotation, scale, shear). The four 2×2 output subpixel phases are then accumulated from actual content-aligned positions; `--translation-only` disables rotation/scale/shear correction and `--no-align` uses the nominal grid. This bypasses NX Studio's nominal-grid assumption. On `DSC_0961–0976`, the output DNG phase residuals across four tested crops were about `0.003–0.009 px` versus `0.014–0.030 px` for NX Studio NEFX; `exiftool -validate` passed.
+
+**Per-body D7 calibration (PC-generated, camera-loaded):**
+
+```sh
+# Pass 4 or 16 NEFs in capture order; the other shot-count profile is preserved.
+python3 tools/pixel_shift_merge.py calibrate /path/to/DSC_09*.NEF \
+  --output "/Volumes/NIKON Z 6_2/Z62PXCAL.BIN" --json calibration.json
+```
+
+- `Z62PXCAL.BIN` is a fixed 96-byte file: magic `PXCL`, version 1, profile mask (bit0 = 4-shot, bit1 = 16-shot), checksum, int16 dx/dy offsets for 4-shot and 16-shot grids. The camera reads `B:\Z62PXCAL.BIN`, falling back to `A:\Z62PXCAL.BIN`; a missing or invalid file leaves the firmware defaults unchanged. Delete the file to disable calibration.
+- The camera loads the offsets for the active shot count before a sequence and adds them to each grid position's D7 target in `pxs_target()`; grid 0 (center) stays at zero. Offsets are small integer D7 trims relative to the firmware nominal targets and are stored independently for 4-shot and 16-shot profiles.
+- The PC command reuses the existing RAW decode and 2×2 Bayer content registration. It measures positions relative to frame 1, removes a linear per-shot sequence drift, estimates the actual px-per-D7 response from the series, converts static position errors into integer D7 offsets, and for 16 shots distributes rounded offsets within each 2×2 output phase group to reduce phase-average error. Pass files in capture order (filename order); 16-shot calibration requires complete camera frame tags `1/16..16/16`.
+- This is a static grid calibration and cannot remove frame-to-frame random jitter; rerun `calibrate` on a clean, stable series to update a profile. Camera-side verification of the loaded calibration file is still pending.
 
 **Known NX Studio issue with lossless-compressed sources:** when merging a lossless-compressed NEF series, NX Studio carries the source MakerNote compression tag `0x93=3` into the merged NEFX even though the merged image is 14-bit packed RGB (`0x51` format 10). Finder Quick Look can preview it and merging completes, but NX Studio fails to load it again with “Failed to load images”. Use `python3 tools/repair_nefx.py /path/to/DSC_xxxx_merged.NEFX` to create an `_NX_compatible` copy with only MakerNote `0x93` changed from 3 to 10.

@@ -4,11 +4,19 @@
 #include "z62.h"
 
 #define Z62_PIXEL_SHIFT_CONFIG_KEY 0x5a62001cu
+#define Z62_PIXEL_SHIFT_DELAY_CONFIG_KEY 0x5a62001du
+#define Z62_PIXEL_SHIFT_GAP_CONFIG_KEY 0x5a62001eu
 #define Z62_PIXEL_SHIFT_D7_X 25
 #define Z62_PIXEL_SHIFT_D7_Y 24
 #define Z62_PIXEL_SHIFT_HALF_X 13
 #define Z62_PIXEL_SHIFT_HALF_Y 12
 #define Z62_PIXEL_SHIFT_DELAY_MS 2000u
+#define Z62_PIXEL_SHIFT_TIMING_CHOICES 6u
+#define Z62_PIXEL_SHIFT_DEFAULT_DELAY_INDEX 2u
+#define Z62_PIXEL_SHIFT_DEFAULT_GAP_INDEX 0u
+#define Z62_PIXEL_SHIFT_CAL_MAGIC 0x4c435850u
+#define Z62_PIXEL_SHIFT_CAL_VERSION 1u
+#define Z62_PIXEL_SHIFT_CAL_BYTES 96u
 #define PXS_NEF_MIN_BYTES 0x100000u
 #define Z62_PIXEL_SHIFT_MAX_SHOTS 16u
 #define Z62_PIXEL_SHIFT_FORMAT_CAMERA 0u
@@ -21,8 +29,12 @@ z62_u32 pixel_shift_arm(z62_u32 shots,z62_u32 format);
 z62_u32 pixel_shift_armed_shots(void);
 z62_u32 pixel_shift_shots(void);
 z62_u32 pixel_shift_format(void);
+z62_u32 pixel_shift_delay_index(void);
+z62_u32 pixel_shift_gap_index(void);
 z62_u32 pixel_shift_set_shots(z62_u32 shots);
 z62_u32 pixel_shift_set_format(z62_u32 format);
+z62_u32 pixel_shift_set_delay(z62_u32 index);
+z62_u32 pixel_shift_set_gap(z62_u32 index);
 z62_u32 pixel_shift_cancel(void);
 z62_u32 pixel_shift_close_menu(void);
 
@@ -129,6 +141,85 @@ static unsigned char pxs_d2_selection[2], pxs_d2_flags;
 static int pxs_d2_valid;
 static volatile z62_u32 pxs_release_callbacks, pxs_release_event;
 static volatile z62_u32 pxs_format;
+static signed short pxs_cal_dx[Z62_PIXEL_SHIFT_MAX_SHOTS];
+static signed short pxs_cal_dy[Z62_PIXEL_SHIFT_MAX_SHOTS];
+static z62_u32 pxs_cal_shots;
+static _Alignas(64) unsigned char pxs_cal_file[Z62_PIXEL_SHIFT_CAL_BYTES];
+static const z62_u32 pxs_timing_ms[Z62_PIXEL_SHIFT_TIMING_CHOICES]={
+    0u, 1000u, 2000u, 3000u, 5000u, 10000u
+};
+
+#if Z62_RAW12_MENU_TEST
+static volatile z62_u32 pxs_test_config;
+static volatile z62_u32 pxs_test_delay=Z62_PIXEL_SHIFT_DEFAULT_DELAY_INDEX;
+static volatile z62_u32 pxs_test_gap=Z62_PIXEL_SHIFT_DEFAULT_GAP_INDEX;
+static z62_u32 pxs_config_value(void)
+{
+    return pxs_test_config;
+}
+static z62_u32 pxs_set_config_value(z62_u32 value)
+{
+    pxs_test_config = value;
+    return 0u;
+}
+static z62_u32 pxs_delay_value(void)
+{
+    return pxs_test_delay;
+}
+static z62_u32 pxs_gap_value(void)
+{
+    return pxs_test_gap;
+}
+static z62_u32 pxs_set_delay_value(z62_u32 value)
+{
+    pxs_test_delay = value;
+    return 0u;
+}
+static z62_u32 pxs_set_gap_value(z62_u32 value)
+{
+    pxs_test_gap = value;
+    return 0u;
+}
+#else
+static z62_u32 pxs_config_value(void)
+{
+    return z62_user_config_get(Z62_PIXEL_SHIFT_CONFIG_KEY, 0u);
+}
+static z62_u32 pxs_set_config_value(z62_u32 value)
+{
+    return z62_user_config_set(Z62_PIXEL_SHIFT_CONFIG_KEY, value) == Z62_USER_CONFIG_OK ? 0u : 1u;
+}
+static z62_u32 pxs_delay_value(void)
+{
+    z62_u32 value = z62_user_config_get(Z62_PIXEL_SHIFT_DELAY_CONFIG_KEY,
+                                        Z62_PIXEL_SHIFT_DEFAULT_DELAY_INDEX);
+    return value < Z62_PIXEL_SHIFT_TIMING_CHOICES ? value : Z62_PIXEL_SHIFT_DEFAULT_DELAY_INDEX;
+}
+static z62_u32 pxs_gap_value(void)
+{
+    z62_u32 value = z62_user_config_get(Z62_PIXEL_SHIFT_GAP_CONFIG_KEY,
+                                        Z62_PIXEL_SHIFT_DEFAULT_GAP_INDEX);
+    return value < Z62_PIXEL_SHIFT_TIMING_CHOICES ? value : Z62_PIXEL_SHIFT_DEFAULT_GAP_INDEX;
+}
+static z62_u32 pxs_set_delay_value(z62_u32 value)
+{
+    return z62_user_config_set(Z62_PIXEL_SHIFT_DELAY_CONFIG_KEY, value) == Z62_USER_CONFIG_OK ? 0u : 1u;
+}
+static z62_u32 pxs_set_gap_value(z62_u32 value)
+{
+    return z62_user_config_set(Z62_PIXEL_SHIFT_GAP_CONFIG_KEY, value) == Z62_USER_CONFIG_OK ? 0u : 1u;
+}
+#endif
+
+static z62_u32 pxs_delay_ms(void)
+{
+    return pxs_timing_ms[pxs_delay_value()];
+}
+
+static z62_u32 pxs_gap_ms(void)
+{
+    return pxs_timing_ms[pxs_gap_value()];
+}
 
 static void pxs_copy_bytes(void *destination, const void *source, z62_u32 bytes)
 {
@@ -586,6 +677,77 @@ static int pxs_wait_capture_done(z62_u32 base_b, z62_u32 base_a)
     return 0;
 }
 
+static z62_u32 pxs_cal_checksum(const unsigned char *data)
+{
+    z62_u32 value = 0x9e3779b9u;
+    for (z62_u32 i = 0; i < Z62_PIXEL_SHIFT_CAL_BYTES / 4u; ++i) {
+        if (i == 3u) continue;
+        value = ((value << 5) | (value >> 27)) ^ pxn_u32(data + 4u * i);
+    }
+    return value;
+}
+
+static int pxs_cal_read_path(const char *path)
+{
+    z62_u32 file[10];
+    for (z62_u32 i = 0; i < 10u; ++i) file[i] = 0;
+    PXS_CALL(0x104d67a5u, void, z62_u32 *, const char *)(file, path);
+    if (PXS_CALL(0x104d67a9u, z62_u32, z62_u32 *, z62_u32, z62_u32)(file, 0, 0) != PXN_OK)
+        return 0;
+    z62_u32 actual = 0;
+    struct pxn_request request = {1, pxs_cal_file, Z62_PIXEL_SHIFT_CAL_BYTES};
+    PXS_CALL(0x1034bde9u, void, void *, z62_u32)(pxs_cal_file, Z62_PIXEL_SHIFT_CAL_BYTES);
+    z62_u32 result = PXS_CALL(0x104d6927u, z62_u32, z62_u32 *, void *, z62_u32, z62_u32 *)(
+        file, &request, Z62_PIXEL_SHIFT_CAL_BYTES, &actual);
+    PXS_CALL(0x1034bde9u, void, void *, z62_u32)(pxs_cal_file, Z62_PIXEL_SHIFT_CAL_BYTES);
+    int ok = file[6] == Z62_PIXEL_SHIFT_CAL_BYTES && file[7] == 0 &&
+             result == PXN_OK && actual == Z62_PIXEL_SHIFT_CAL_BYTES;
+    pxn_close(file);
+    return ok;
+}
+
+static void pxs_load_calibration(z62_u32 shots)
+{
+    for (z62_u32 i = 0; i < Z62_PIXEL_SHIFT_MAX_SHOTS; ++i) {
+        pxs_cal_dx[i] = 0;
+        pxs_cal_dy[i] = 0;
+    }
+    pxs_cal_shots = 0;
+    if (shots != 4u && shots != Z62_PIXEL_SHIFT_MAX_SHOTS) return;
+    if (!pxs_cal_read_path("B:\\Z62PXCAL.BIN") &&
+        !pxs_cal_read_path("A:\\Z62PXCAL.BIN")) return;
+    if (pxn_u32(pxs_cal_file) != Z62_PIXEL_SHIFT_CAL_MAGIC ||
+        pxn_u32(pxs_cal_file + 4u) != Z62_PIXEL_SHIFT_CAL_VERSION ||
+        pxn_u32(pxs_cal_file + 12u) != pxs_cal_checksum(pxs_cal_file)) return;
+    z62_u32 mask = pxn_u32(pxs_cal_file + 8u);
+    if (!(mask & (shots == 4u ? 1u : 2u))) return;
+    z62_u32 dx_at = shots == 4u ? 16u : 32u;
+    z62_u32 dy_at = shots == 4u ? 24u : 64u;
+    for (z62_u32 i = 0; i < shots; ++i) {
+        pxs_cal_dx[i] = (signed short)pxn_u16(pxs_cal_file + dx_at + 2u * i);
+        pxs_cal_dy[i] = (signed short)pxn_u16(pxs_cal_file + dy_at + 2u * i);
+    }
+    pxs_cal_dx[0] = 0;
+    pxs_cal_dy[0] = 0;
+    pxs_cal_shots = shots;
+}
+
+static z62_u32 pxs_ticks_now(void)
+{
+    return PXS_WORD(0x04266008u);
+}
+
+static int pxs_wait_gap(z62_u32 started, z62_u32 gap_ms)
+{
+    if (!gap_ms) return 1;
+    z62_u32 limit = gap_ms * 48000u;
+    while ((z62_u32)(pxs_ticks_now() - started) < limit) {
+        if (__atomic_load_n(&pxs_cancel, __ATOMIC_ACQUIRE)) return 0;
+        pxs_sleep(20);
+    }
+    return 1;
+}
+
 static void pxs_target(z62_u32 shot, z62_u32 shots, int *x, int *y)
 {
     static const unsigned char corners[4][2] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
@@ -595,6 +757,10 @@ static void pxs_target(z62_u32 shot, z62_u32 shots, int *x, int *y)
          phase[0] * (Z62_PIXEL_SHIFT_HALF_X - coarse[0]);
     *y = Z62_PIXEL_SHIFT_D7_Y * coarse[1] +
          phase[1] * Z62_PIXEL_SHIFT_HALF_Y;
+    if (pxs_cal_shots == shots && shot < Z62_PIXEL_SHIFT_MAX_SHOTS) {
+        *x += pxs_cal_dx[shot];
+        *y += pxs_cal_dy[shot];
+    }
 }
 
 static int pxs_run_sequence(void)
@@ -603,6 +769,9 @@ static int pxs_run_sequence(void)
     z62_u32 shots = __atomic_load_n(&pxs_shots, __ATOMIC_ACQUIRE);
     if (shots != 4u && shots != Z62_PIXEL_SHIFT_MAX_SHOTS) return 0;
     if (!pxs_vr_queue_ready()) return 0;
+    pxs_load_calibration(shots);
+    z62_u32 gap_ms = pxs_gap_ms();
+    z62_u32 frame_started = 0;
     z62_u32 base_b = pxn_card_newest(1u);
     z62_u32 base_a = pxn_card_newest(0u);
     pxs_snapshot_vr_context();
@@ -623,6 +792,10 @@ static int pxs_run_sequence(void)
             cancelled = 1;
             break;
         }
+        if (shot && !pxs_wait_gap(frame_started, gap_ms)) {
+            cancelled = 1;
+            break;
+        }
         z62_u32 shot_base_b = pxn_card_newest(1u);
         z62_u32 shot_base_a = pxn_card_newest(0u);
         int x, y;
@@ -638,6 +811,7 @@ static int pxs_run_sequence(void)
             ok = 0;
             break;
         }
+        frame_started = pxs_ticks_now();
         if (pxs_capture_release()) {
             ok = 0;
             break;
@@ -667,20 +841,20 @@ static int pxs_run_sequence(void)
 static void pxs_worker(void *ignored)
 {
     (void)ignored;
-    z62_u32 remaining = Z62_PIXEL_SHIFT_DELAY_MS;
+    z62_u32 remaining = pxs_delay_ms();
     for (;;) {
         if (PXS_STATE_ARMED != __atomic_load_n(&pxs_state, __ATOMIC_ACQUIRE)) {
             pxs_sleep(100);
             continue;
         }
         if (!pxs_live_view()) {
-            remaining = Z62_PIXEL_SHIFT_DELAY_MS;
+            remaining = pxs_delay_ms();
             pxs_sleep(100);
             continue;
         }
         if (remaining) {
             if (!pxs_live_view()) {
-                remaining = Z62_PIXEL_SHIFT_DELAY_MS;
+                remaining = pxs_delay_ms();
                 pxs_sleep(100);
                 continue;
             }
@@ -693,7 +867,7 @@ static void pxs_worker(void *ignored)
         pxs_run_sequence();
         __atomic_store_n(&pxs_state, PXS_STATE_IDLE, __ATOMIC_RELEASE);
         pxs_cancel = 0;
-        remaining = Z62_PIXEL_SHIFT_DELAY_MS;
+        remaining = pxs_delay_ms();
         pxs_sleep(200);
     }
 }
@@ -721,28 +895,6 @@ z62_u32 pixel_shift_armed_shots(void)
     return __atomic_load_n(&pxs_shots, __ATOMIC_ACQUIRE);
 }
 
-#if Z62_RAW12_MENU_TEST
-static volatile z62_u32 pxs_test_config;
-static z62_u32 pxs_config_value(void)
-{
-    return pxs_test_config;
-}
-static z62_u32 pxs_set_config_value(z62_u32 value)
-{
-    pxs_test_config = value;
-    return 0u;
-}
-#else
-static z62_u32 pxs_config_value(void)
-{
-    return z62_user_config_get(Z62_PIXEL_SHIFT_CONFIG_KEY, 0u);
-}
-static z62_u32 pxs_set_config_value(z62_u32 value)
-{
-    return z62_user_config_set(Z62_PIXEL_SHIFT_CONFIG_KEY, value) == Z62_USER_CONFIG_OK ? 0u : 1u;
-}
-#endif
-
 z62_u32 pixel_shift_shots(void)
 {
     return (pxs_config_value() & 1u) ? Z62_PIXEL_SHIFT_MAX_SHOTS : 4u;
@@ -752,6 +904,16 @@ z62_u32 pixel_shift_format(void)
 {
     z62_u32 format = (pxs_config_value() >> 1) & 3u;
     return format <= Z62_PIXEL_SHIFT_FORMAT_LOSSLESS ? format : Z62_PIXEL_SHIFT_FORMAT_CAMERA;
+}
+
+z62_u32 pixel_shift_delay_index(void)
+{
+    return pxs_delay_value();
+}
+
+z62_u32 pixel_shift_gap_index(void)
+{
+    return pxs_gap_value();
 }
 
 z62_u32 pixel_shift_set_shots(z62_u32 shots)
@@ -766,6 +928,18 @@ z62_u32 pixel_shift_set_format(z62_u32 format)
     if (format > Z62_PIXEL_SHIFT_FORMAT_LOSSLESS) return 1u;
     z62_u32 value = (pxs_config_value() & ~6u) | (format << 1);
     return pxs_set_config_value(value);
+}
+
+z62_u32 pixel_shift_set_delay(z62_u32 index)
+{
+    if (index >= Z62_PIXEL_SHIFT_TIMING_CHOICES) return 1u;
+    return pxs_set_delay_value(index);
+}
+
+z62_u32 pixel_shift_set_gap(z62_u32 index)
+{
+    if (index >= Z62_PIXEL_SHIFT_TIMING_CHOICES) return 1u;
+    return pxs_set_gap_value(index);
 }
 
 z62_u32 pixel_shift_close_menu(void)

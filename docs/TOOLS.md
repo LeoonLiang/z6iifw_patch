@@ -282,7 +282,12 @@ python3 tools/pixel_shift_merge.py merge tagged/DSC_0887.NEF tagged/DSC_0888.NEF
   tagged/DSC_0889.NEF tagged/DSC_0890.NEF --output merged.dng --json shifts.json
 # 十六张：按 MakerNote 帧号排序，逐帧仿射配准，合成 12096×8048 16-bit 线性 RGB DNG
 python3 tools/pixel_shift_merge.py merge /path/to/DSC_09*.NEF --output merged16.dng --json shifts16.json
+# 从一组 4/16 张 NEF 计算每位置 D7 偏移，写入卡根标定文件（保留另一张数档位）
+python3 tools/pixel_shift_merge.py calibrate /path/to/DSC_09*.NEF \
+  --output "/Volumes/NIKON Z 6_2/Z62PXCAL.BIN" --json calibration.json
 ```
+
+- `calibrate` 接受 4 或 16 张按拍摄顺序传入的 NEF；16 张要求完整帧号标签。逐帧用原始 Bayer 2×2 平均做亚像素仿射配准，扣除线性序列漂移，拟合 px/D7 响应斜率后计算整数 D7 偏移；16 张按 4 个输出子相位组做整数分配。输出 `Z62PXCAL.BIN` 固定 96 字节（`PXCL`、版本 1、mask、checksum、4 张与 16 张的 int16 dx/dy 偏移），相机从 `B:\Z62PXCAL.BIN`（或 `A:\`）读取并叠加到 `pxs_target()`；删除文件可停用。
 
 - `tag` 在原文件副本末尾追加新的 MakerNote 副本并更新 Exif 的 MakerNote 引用；保留旧 Makernote。默认 group 由所在目录的前导数字和文件编号推导，也可用 `--group`、`--card` 覆盖。
 - `merge` 接受 4 或 16 个 NEF。四张路径通过 2×2 Bayer 平均和亚像素仿射配准估计相对中心帧的位移，与名义角点 `(0,0)/(-1,0)/(-1,+1)/(0,+1)` 的残差用于同 Bayer 颜色邻点插值；`--no-align` 跳过配准直接按名义角点合成。十六张路径要求完整的相机标签帧 1/16–16/16（输入顺序任意，按帧号排序），以帧号 1 为参考逐帧做亚像素仿射配准（平移、旋转、缩放、剪切），按 4×4 半像素网格把 16 帧样本累积到 2 倍分辨率的 2×2 子相位；`--translation-only` 忽略旋转/缩放/剪切，`--no-align` 使用名义网格。它不依赖 NX Studio 的名义网格合并。

@@ -21,6 +21,14 @@ GRID_POSITIONS = (
     (0, 1), (2, 1), (2, 3), (0, 3),
 )
 NOMINAL_16 = tuple((-0.5 * x, 0.5 * y) for x, y in GRID_POSITIONS)
+D7_STEP_X = 25
+D7_STEP_Y = 24
+HALF_D7_X = 13
+HALF_D7_Y = 12
+PXCAL_MAGIC = 0x4c435850
+PXCAL_VERSION = 1
+PXCAL_BYTES = 96
+PXCAL_WORDS = PXCAL_BYTES // 4
 TYPE_WIDTHS = {1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 7: 1, 8: 2, 9: 4, 10: 8, 11: 4, 12: 8}
 DNG_HEADER_BYTES = 2048
 DNG_STRIP_ROWS = 128
@@ -652,6 +660,170 @@ def command_merge(args):
     print(f"wrote {output}")
 
 
+def grid_d7_target(grid, shots):
+    corners = ((0, 0), (1, 0), (1, 1), (0, 1))
+    coarse = corners[grid & 3]
+    phase = corners[(grid >> 2) & 3] if shots >= 16 else (0, 0)
+    x = D7_STEP_X * coarse[0] + phase[0] * (HALF_D7_X - coarse[0])
+    y = D7_STEP_Y * coarse[1] + phase[1] * HALF_D7_Y
+    return x, y
+
+
+def pxcal_checksum(data):
+    words = struct.unpack_from(f"<{PXCAL_WORDS}I", data, 0)
+    value = 0x9e3779b9
+    for index, word in enumerate(words):
+        if index == 3:
+            continue
+        value = (((value << 5) | (value >> 27)) & 0xffffffff) ^ word
+    return value
+
+
+def load_pxcal(path):
+    path = Path(path)
+    if not path.exists():
+        return None
+    data = path.read_bytes()
+    if len(data) != PXCAL_BYTES:
+        return None
+    if (u32(data, 0) != PXCAL_MAGIC or u32(data, 4) != PXCAL_VERSION or
+            u32(data, 12) != pxcal_checksum(data)):
+        return None
+    def signed16(offset, count):
+        return list(struct.unpack_from(f"<{count}h", data, offset))
+    return {
+        "mask": u32(data, 8),
+        "dx4": signed16(16, 4), "dy4": signed16(24, 4),
+        "dx16": signed16(32, 16), "dy16": signed16(64, 16),
+    }
+
+
+def write_pxcal(path, profile):
+    data = bytearray(PXCAL_BYTES)
+    struct.pack_into("<IIII", data, 0, PXCAL_MAGIC, PXCAL_VERSION, profile["mask"], 0)
+    struct.pack_into("<4h", data, 16, *profile["dx4"])
+    struct.pack_into("<4h", data, 24, *profile["dy4"])
+    struct.pack_into("<16h", data, 32, *profile["dx16"])
+    struct.pack_into("<16h", data, 64, *profile["dy16"])
+    struct.pack_into("<I", data, 12, pxcal_checksum(data))
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+
+
+def quantize_calibration(desired, shots):
+    desired = np.asarray(desired, dtype=np.float64)
+    offsets = np.rint(desired).astype(np.int32)
+    if shots == 16:
+        for phase in range(4):
+            indices = list(range(4 * phase, 4 * phase + 4))
+            for axis in range(2):
+                values = desired[indices, axis]
+                total = int(round(float(np.sum(values))))
+                chosen = np.floor(values).astype(np.int32)
+                difference = total - int(chosen.sum())
+                for _ in range(abs(difference)):
+                    error = values - chosen
+                    index = int(np.argmax(error) if difference > 0 else np.argmin(error))
+                    chosen[index] += 1 if difference > 0 else -1
+                offsets[indices, axis] = chosen
+    offsets[0, :] = 0
+    return offsets
+
+
+def command_calibrate(args):
+    shots = len(args.nef)
+    if shots not in (4, 16):
+        raise SystemExit("calibrate expects four or sixteen NEF files in capture order")
+    infos = [read_nef(path) for path in args.nef]
+    tagged = all(info["shots"] == shots and info["frame"] is not None for info in infos)
+    if tagged:
+        groups = {info["group"] for info in infos}
+        if len(groups) != 1 or None in groups:
+            raise SystemExit("calibration inputs do not share one pixel-shift group")
+        if sorted(info["frame"] for info in infos) != list(range(1, shots + 1)):
+            raise SystemExit("calibration inputs need one complete frame series")
+        grid_to_input = {info["frame"] - 1: index for index, info in enumerate(infos)}
+    elif shots == 4:
+        grid_to_input = {index: index for index in range(4)}
+    else:
+        raise SystemExit("16-shot calibration requires camera-tagged frames 1/16..16/16")
+    ordered_infos = [infos[grid_to_input[grid]] for grid in range(shots)]
+    chrono = [grid_to_input[grid] for grid in range(shots)]
+    raw_frames = [decode_raw(info) for info in ordered_infos]
+    for info in ordered_infos:
+        info["data"] = b""
+    cells = [raw.reshape(raw.shape[0] // 2, 2, raw.shape[1] // 2, 2)
+             .mean(axis=(1, 3)).astype(np.float32) for raw in raw_frames]
+    high = [measure.high_pass(cell) for cell in cells]
+    measured = [(0.0, 0.0)]
+    for grid in range(1, shots):
+        result = measure.register(high[0], high[grid], True)
+        measured.append((result["dx"], result["dy"]))
+    nominal = NOMINAL_16 if shots == 16 else NOMINAL_SHIFTS
+    times = np.array([chrono[grid] - chrono[0] for grid in range(shots)], dtype=np.float64)
+    d7 = np.array([grid_d7_target(grid, shots) for grid in range(shots)], dtype=np.float64)
+    measured_array = np.array(measured, dtype=np.float64)
+    residual = measured_array - np.array(nominal, dtype=np.float64)
+    if np.max(np.abs(residual)) > 0.75:
+        raise SystemExit("measured positions do not match the expected pixel-shift grid")
+    denominator = float(np.sum(times * times))
+    drift = (times @ residual / denominator) if denominator else np.zeros(2)
+    static_error = residual - times[:, None] * drift[None, :]
+    response = []
+    expected = (-1.0 / D7_STEP_X, 1.0 / D7_STEP_Y)
+    for axis in range(2):
+        matrix = np.column_stack([d7[:, axis], times])
+        try:
+            slope, _ = np.linalg.lstsq(matrix, measured_array[:, axis], rcond=None)[0]
+        except np.linalg.LinAlgError:
+            slope = expected[axis]
+        if (not np.isfinite(slope) or slope * expected[axis] <= 0 or
+                not 0.5 < slope / expected[axis] < 1.5):
+            slope = expected[axis]
+        response.append(float(slope))
+    desired = -static_error / np.array(response, dtype=np.float64)[None, :]
+    offsets = quantize_calibration(desired, shots)
+    output = args.output or Path("Z62PXCAL.BIN")
+    profile = load_pxcal(output) or {
+        "mask": 0,
+        "dx4": [0] * 4, "dy4": [0] * 4,
+        "dx16": [0] * 16, "dy16": [0] * 16,
+    }
+    if shots == 4:
+        profile["dx4"] = [int(value) for value in offsets[:, 0]]
+        profile["dy4"] = [int(value) for value in offsets[:, 1]]
+        profile["mask"] |= 1
+    else:
+        profile["dx16"] = [int(value) for value in offsets[:, 0]]
+        profile["dy16"] = [int(value) for value in offsets[:, 1]]
+        profile["mask"] |= 2
+    write_pxcal(output, profile)
+    print("grid frame  d7_x d7_y  measured_dx measured_dy  static_x static_y  offset_dx offset_dy")
+    frames = [infos[grid_to_input[grid]]["frame"] or (grid + 1) for grid in range(shots)]
+    for grid in range(shots):
+        print(f"{grid:4d} {frames[grid]:5d}  {int(d7[grid, 0]):4d} {int(d7[grid, 1]):4d}  "
+              f"{measured[grid][0]:+11.4f} {measured[grid][1]:+11.4f}  "
+              f"{static_error[grid, 0]:+8.4f} {static_error[grid, 1]:+8.4f}  "
+              f"{offsets[grid, 0]:+9d} {offsets[grid, 1]:+9d}")
+    print(f"drift_px_per_shot=({drift[0]:+.5f}, {drift[1]:+.5f}) "
+          f"response_px_per_d7=({response[0]:+.6f}, {response[1]:+.6f})")
+    print(f"wrote {output} (profile: {'4' if shots == 4 else '16'}-shot, mask=0x{profile['mask']:x})")
+    if args.json:
+        Path(args.json).write_text(json.dumps({
+            "inputs": [str(path) for path in args.nef],
+            "shots": shots,
+            "nominal": nominal,
+            "measured": measured,
+            "d7_target": d7.tolist(),
+            "static_error_px": static_error.tolist(),
+            "drift_px_per_shot": drift.tolist(),
+            "response_px_per_d7": response,
+            "d7_offset": offsets.tolist(),
+            "output": str(output),
+        }, indent=2) + "\n")
+
+
 def command_merge_16(args):
     infos = [read_nef(path) for path in args.nef]
     if any(info["shots"] != 16 or info["frame"] is None for info in infos):
@@ -745,6 +917,11 @@ def main():
                        help="ignore measured rotation/scale/shear for 16-shot merge")
     merge.add_argument("--json", type=Path)
     merge.set_defaults(function=command_merge)
+    calibrate = sub.add_parser("calibrate", help="measure NEFs and write Z62PXCAL.BIN D7 offsets")
+    calibrate.add_argument("nef", nargs="+", type=Path)
+    calibrate.add_argument("--output", type=Path, default=Path("Z62PXCAL.BIN"))
+    calibrate.add_argument("--json", type=Path)
+    calibrate.set_defaults(function=command_calibrate)
     args = parser.parse_args()
     args.function(args)
     return 0
