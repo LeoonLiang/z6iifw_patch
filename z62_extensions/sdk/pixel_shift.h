@@ -618,7 +618,8 @@ static int pxs_run_sequence(void)
         z62_u32 shot_base_b = pxn_card_newest(1u);
         z62_u32 shot_base_a = pxn_card_newest(0u);
         int x, y;
-        pxs_target(shot, shots, &x, &y);
+        z62_u32 grid = shots == Z62_PIXEL_SHIFT_MAX_SHOTS ? pxn_grid_index(shot) : shot;
+        pxs_target(grid, shots, &x, &y);
         unsigned char payload[10];
         pxs_make_payload(payload, x, y);
         if (pxs_send_position_retry(payload)) {
