@@ -107,7 +107,10 @@ static void standby_probe_step(void)
     if(standby_probe_done) return;
     z62_u32 tick=RH_WORD(RH_TICK);
     if(!standby_probe_start) {
-        if((RH_WORD(0x20380300u)&255u)!=2u) return;
+        z62_u32 dims=RH_WORD(0x20380048u);
+        z62_u32 width=dims>>16,height=dims&0xffffu;
+        z62_u32 pitch=RH_WORD(0x2038030cu)&0xffffu;
+        if((RH_WORD(0x20380300u)&255u)!=2u || width<1920u || height<1080u || pitch<2880u) return;
         standby_probe_start=tick;
     }
     if(standby_probe_count>=SBP_SAMPLES) {
