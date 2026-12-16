@@ -80,6 +80,9 @@ static volatile z62_u32 rv_stop_requested;
 static z62_u32 rv_capture_active;
 static z62_u32 rv_start_attempted;
 static z62_u32 rv_capture_slot;
+#if Z62_RAW12_VIDEO_STANDBY_TEST
+static z62_u32 rv_standby_deadline;
+#endif
 static z62_u32 rv_produced;
 static z62_u32 rv_written;
 static z62_u32 rv_dropped;
@@ -1654,6 +1657,12 @@ static void rv_capture_step(void)
 
 static void rv_step(void)
 {
+#if Z62_RAW12_VIDEO_STANDBY_TEST
+    if(RH_BYTE(RH_MOVIE_ACTIVE)==1) {
+        if(__atomic_load_n(&rv_open,__ATOMIC_ACQUIRE)) __atomic_store_n(&rv_stop_requested,1,__ATOMIC_SEQ_CST);
+        return;
+    }
+#else
     if(RH_BYTE(RH_MOVIE_ACTIVE)!=1) {
         rv_start_attempted=0;
 #if Z62_RAW12_VIDEO_SOURCE_TRACE_EXPORT || Z62_RAW12_VIDEO_MXIC_TEST
@@ -1663,6 +1672,7 @@ static void rv_step(void)
         if(__atomic_load_n(&rv_open,__ATOMIC_ACQUIRE)) __atomic_store_n(&rv_stop_requested,1,__ATOMIC_SEQ_CST);
         return;
     }
+#endif
     if(!__atomic_load_n(&rv_open,__ATOMIC_ACQUIRE)) {
         if(__atomic_load_n(&rv_stop_requested,__ATOMIC_SEQ_CST) || rv_start_attempted) return;
 #if Z62_RAW12_VIDEO_SOURCE_TRACE_EXPORT
@@ -1695,9 +1705,16 @@ static void rv_step(void)
         if(result==0x3308u) return;
 #endif
         rv_start_attempted=1;
+#if Z62_RAW12_VIDEO_STANDBY_TEST
+        if(!result && !rv_standby_deadline) rv_standby_deadline=RH_WORD(RV_TICK)+3u*48000000u;
+#endif
         if(result) rv_error=result;
         return;
     }
+#if Z62_RAW12_VIDEO_STANDBY_TEST
+    if(rv_standby_deadline && (int)(RH_WORD(RV_TICK)-rv_standby_deadline)>=0)
+        __atomic_store_n(&rv_stop_requested,1,__ATOMIC_SEQ_CST);
+#endif
     __atomic_store_n(&rv_capture_active,1,__ATOMIC_SEQ_CST);
     if(__atomic_load_n(&rv_open,__ATOMIC_ACQUIRE) && !__atomic_load_n(&rv_stop_requested,__ATOMIC_SEQ_CST))
         rv_capture_step();
