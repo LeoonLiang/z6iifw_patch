@@ -85,6 +85,14 @@ z62_u32 pixel_shift_close_menu(void);
 #define PXS_DISPLAY_SCENE 0xc181dabdu
 #define PXS_DISPLAY_OUTPUTS 0xc181d3ccu
 #define PXS_DISPLAY_ACTIVE 0xc181d3acu
+/* Z6II equivalents of Z7II photo_capture_idle, verified in QEMU at idle. */
+#define PXS_CAPTURE_PHASE 0xc23e2b80u
+#define PXS_CAPTURE_BUSY1 0xc23e2b81u
+#define PXS_CAPTURE_FLAG8 0xc18692dcu
+#define PXS_CAPTURE_FLAG9 0xc18692ddu
+#define PXS_CAPTURE_FLAG15 0xc18692e3u
+#define PXS_CAPTURE_WORD4C 0xc1869320u
+#define PXS_CAPTURE_WORD50 0xc1869324u
 
 #define PXS_STATE_IDLE 0u
 #define PXS_STATE_ARMED 1u
@@ -503,15 +511,32 @@ static void pxs_restore_properties(struct pxs_saved_properties *saved)
             pxs_set_property(saved->ids[i], saved->values[i]);
 }
 
+static int pxs_capture_idle(void)
+{
+    return PXS_BYTE(PXS_CAPTURE_PHASE) == 2u &&
+           !PXS_BYTE(PXS_CAPTURE_BUSY1) &&
+           !PXS_BYTE(PXS_CAPTURE_FLAG8) &&
+           !PXS_BYTE(PXS_CAPTURE_FLAG9) &&
+           !PXS_BYTE(PXS_CAPTURE_FLAG15) &&
+           !PXS_WORD(PXS_CAPTURE_WORD4C) &&
+           !PXS_WORD(PXS_CAPTURE_WORD50);
+}
+
 static int pxs_wait_capture_done(void)
 {
-    for (z62_u32 attempt = 0; attempt < 30u; ++attempt) {
+    for (z62_u32 attempt = 0; attempt < 150u; ++attempt) {
         if (__atomic_load_n(&pxs_release_callbacks, __ATOMIC_ACQUIRE)) break;
-        pxs_sleep(100);
+        pxs_sleep(20);
     }
     if (!__atomic_load_n(&pxs_release_callbacks, __ATOMIC_ACQUIRE)) return 0;
-    pxs_sleep(3000);
-    return 1;
+    for (z62_u32 attempt = 0; attempt < 1500u; ++attempt) {
+        if (__atomic_load_n(&pxs_cancel, __ATOMIC_ACQUIRE)) return 0;
+        if (pxs_capture_idle() &&
+            !PXS_WORD(PXS_BODY_VR_STATE + 0x20u) &&
+            pxs_bus_idle()) return 1;
+        pxs_sleep(20);
+    }
+    return 0;
 }
 
 static void pxs_target(z62_u32 shot, z62_u32 shots, int *x, int *y)
