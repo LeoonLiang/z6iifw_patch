@@ -4,6 +4,7 @@
 #include "z62.h"
 #include "user_config.h"
 #if Z62_RAW12_VIDEO
+#include "movie_sink.h"
 #include "exposure_index.h"
 #endif
 
@@ -338,6 +339,7 @@ static void raw12_hook_worker(void *ignored)
     for(;;) {
         ++raw12_hook_worker_iterations;
 #if Z62_RAW12_VIDEO
+        movie_sink_refresh();
         z62_ei_update();
 #endif
         z62_u32 callback=RH_WORD(RH_MIPU_SLOT);

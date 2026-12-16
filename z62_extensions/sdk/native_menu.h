@@ -140,7 +140,8 @@ static z62_u32 z62_native_menu_show(struct z62_native_menu *menu)
     return 0;
 }
 
-static void z62_native_menu_bind_back(struct z62_native_menu *menu,z62_menu_callback action)
+static void __attribute__((unused))
+z62_native_menu_bind_back(struct z62_native_menu *menu,z62_menu_callback action)
 {
     if(!menu || !menu->ready) return;
     for(z62_u32 row=0;row<menu->count;++row)

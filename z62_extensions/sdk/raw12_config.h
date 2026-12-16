@@ -1,6 +1,21 @@
 /* SPDX-License-Identifier: MIT */
 #ifndef Z62_RAW12_CONFIG_H
 #define Z62_RAW12_CONFIG_H
+#include "user_config.h"
+
 #define Z62_RAW12_CONFIG_KEY 0x5a620100u
 #define Z62_RAW12_BIT_DEPTH_CONFIG_KEY 0x5a620101u
+#define Z62_RAW12_VOLUME_CONFIG_KEY 0x5a620102u
+#define Z62_RAW12_SUPPRESS_MOV_CONFIG_KEY 0x5a620103u
+
+static inline z62_u32 z62_raw12_volume_mode(void)
+{
+    z62_u32 mode=z62_user_config_get(Z62_RAW12_VOLUME_CONFIG_KEY,0u);
+    return mode<=2u ? mode : 0u;
+}
+
+static inline z62_u32 z62_raw12_suppress_mov(void)
+{
+    return z62_user_config_get(Z62_RAW12_SUPPRESS_MOV_CONFIG_KEY,0u)!=0u;
+}
 #endif

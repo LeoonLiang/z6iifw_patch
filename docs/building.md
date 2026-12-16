@@ -107,6 +107,8 @@ llvm-nm --version
 
 RAW 配置的二级菜单提供 OFF、12-bit、10bit。10bit 模式在私有采集副本上把每个 12bit 样本右移 2 位，再交给原厂 12bit NEF 无损压缩；它不是传感器原生 10bit。ZRV v13 的 `header[7]` 始终表示 12bit NEF 码流，`header[15]` 记录有效位深 10 或 12。每段录像开始时读取一次配置，下一段录像才应用新的位深。
 
+同一 RAW 二级页还提供两项：`ZRV card: Auto / A (CFB) / B (SD)` 切换 ZRV 文件写入位置（配置键 `0x5a620102`，Auto 保持旧行为：先 A 后 B，A/B 为只写指定卷；修改在下一段录像生效）和实验性的 `Suppress MOV: Off / On`（配置键 `0x5a620103`，仅在 RAW 视频启用时隐藏原厂 MOV/MP4 文件写入以消除同卡并发写；默认 Off）。Suppress MOV 通过替换原厂电影文件回调表 `0xC1F2D598` 的 open/write/seek/flush/close 回调实现，关闭时完全透传；启用后原厂录像状态机继续运行但不会生成 MOV 文件，若 ZRV 启动失败可能同时没有 MOV 文件，因此默认关闭并需真机确认。
+
 ```sh
 python3 tools/zrv_to_dng.py Z62V000.ZRV --output frame.dng
 ```

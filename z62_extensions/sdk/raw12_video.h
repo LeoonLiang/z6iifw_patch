@@ -488,15 +488,18 @@ static z62_u32 rv_file_seq;
 
 static int rv_open_unique(void)
 {
-    /* Prefer A and advance the sequence even if exists() is unreliable. */
+    /* Mode 0: A then B (legacy), 1: A only (CFB), 2: B only (SD). */
     char path[16]={'A',':','\\','Z','6','2','V','0','0','0','.','Z','R','V',0,0};
+    z62_u32 mode=z62_raw12_volume_mode();
     rv_open_a_fail=0;
     z62_u32 n=rv_file_seq;
     for(z62_u32 attempt=0;attempt<1000;++attempt,++n) {
         path[7]=(unsigned char)('0'+n/100%10);
         path[8]=(unsigned char)('0'+n/10%10);
         path[9]=(unsigned char)('0'+n%10);
-        for(z62_u32 volume=0;volume<2;++volume) {
+        for(z62_u32 pass=0;pass<2u;++pass) {
+            if(mode && pass) break;
+            z62_u32 volume=(mode==1u) ? 0u : (mode==2u) ? 1u : pass;
             path[0]=volume ? 'B' : 'A';
             if(raw12_export_exists(path)) { if(!volume) rv_open_a_fail|=2u; continue; }
             int file=RH_CALL(0x105c1897,int,const char *,z62_u32)(path,0);
