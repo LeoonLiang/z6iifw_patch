@@ -89,6 +89,10 @@ llvm-nm --version
 | `--write-bench` | 分别以 256 KiB、1 MiB、4 MiB 写调用测试 64 MiB，缓存维护固定为 256 KiB | 无；QEMU 三份内容已逐字节校验；不采集 RAW；真机待验证 |
 | `--write-bench-4k24` | 按 4K24 满帧跨度测试 2 MiB、4 MiB、8 MiB 和整帧 12,443,648 B 单次写入，每档 8 帧 | 隐含 `--write-bench`；QEMU 四份内容已逐字节校验；真机 A 卷 CFB 四档写入通过，4K24 RAW 实拍仍未验证 |
 | `--write-latency-bench` | 写入延迟分布基准：256 KiB–8 MiB 突发写、2 MiB 29.97 fps 定速写，记录每次写/缓存/打开/关闭耗时和长尾直方图 | 独立于 `--write-bench`/`--write-bench-4k24`；QEMU 内容和状态校验通过；真机待验证 |
+| `--write-zrv-bench` | 空闲状态按 ZRV 1.5 MiB 帧与 4 KiB 占位模式测试 A 卷写入，输出 `WZBxxx.BIN`/`WZSxxx.BIN` | 独立基准；约 1.2 GB 测试数据 |
+| `--write-zrv-bench-video` | 普通录像进行中运行 ZRV 模式写入基准 | 隐含 `--write-zrv-bench`；约 445 MB 测试数据 |
+| `--write-zrv-bench-direct` | 用直接加锁写接口 `0x104739c9` 替代文件服务运行 ZRV 基准 | 需配合 `--write-zrv-bench` 或 `--write-zrv-bench-video` |
+| `--write-zrv-bench-dual` | 普通录像期间两任务并发运行直接写（`WZD`）与文件服务写（`WZF`），状态写 `WDSxxx.BIN` | 隐含 `--write-zrv-bench-video`；每路 240×1,900,000 B，约 912 MB；尚未真机验证 |
 | `--write-bench-volume {auto,A,B}` | 限制基准输出卷；延迟/4K24 模式 `auto` 先 A 后 B，标准模式先 B 后 A，日志记录实际卷 | 只能与写速基准选项一起使用，默认 `auto` |
 | `--focus-probe` | 对焦属性和原生绘制诊断，生成 `FOCUSPROP.BIN` | 自动启用 `--portrait` |
 | `--pixel-shift-probe` | 独立只读 BodyVR/拍照属性探针，采样 10 次并写 `PSPxxx.BIN` | 独立构建，不能与其它功能组合；不发移动命令、不拍 NEF |
