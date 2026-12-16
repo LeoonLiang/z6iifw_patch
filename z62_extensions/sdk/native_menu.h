@@ -139,4 +139,18 @@ static z62_u32 z62_native_menu_show(struct z62_native_menu *menu)
     Z62_NATIVE_MENU_CALL(0x1063dd8bu,void,z62_u32,z62_u32)(2,Z62_NATIVE_MENU_ID);
     return 0;
 }
+
+static void z62_native_menu_bind_back(struct z62_native_menu *menu,z62_menu_callback action)
+{
+    if(!menu || !menu->ready) return;
+    for(z62_u32 row=0;row<menu->count;++row)
+        for(z62_u32 i=0;i<Z62_NATIVE_MENU_EVENTS;++i) {
+            z62_u32 *entry=menu->events[row][i];
+            if(entry[0]==0x257u || entry[0]==0x272u) {
+                entry[1]=(z62_u32)action;
+                entry[2]=0;
+                entry[3]=0x435u;
+            }
+        }
+}
 #endif

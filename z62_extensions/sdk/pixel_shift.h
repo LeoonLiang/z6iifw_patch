@@ -11,11 +11,18 @@
 #define Z62_PIXEL_SHIFT_DELAY_MS 2000u
 #define PXS_NEF_MIN_BYTES 0x100000u
 #define Z62_PIXEL_SHIFT_MAX_SHOTS 16u
+#define Z62_PIXEL_SHIFT_FORMAT_CAMERA 0u
+#define Z62_PIXEL_SHIFT_FORMAT_UNCOMPRESSED 1u
+#define Z62_PIXEL_SHIFT_FORMAT_LOSSLESS 2u
 
 z62_u32 pixel_shift_install(void);
 z62_u32 pixel_shift_state(void);
-z62_u32 pixel_shift_arm(z62_u32 shots);
+z62_u32 pixel_shift_arm(z62_u32 shots,z62_u32 format);
 z62_u32 pixel_shift_armed_shots(void);
+z62_u32 pixel_shift_shots(void);
+z62_u32 pixel_shift_format(void);
+z62_u32 pixel_shift_set_shots(z62_u32 shots);
+z62_u32 pixel_shift_set_format(z62_u32 format);
 z62_u32 pixel_shift_cancel(void);
 z62_u32 pixel_shift_close_menu(void);
 
@@ -121,6 +128,7 @@ static z62_u32 pxs_saved_state28, pxs_saved_command78, pxs_saved_write_context8;
 static unsigned char pxs_d2_selection[2], pxs_d2_flags;
 static int pxs_d2_valid;
 static volatile z62_u32 pxs_release_callbacks, pxs_release_event;
+static volatile z62_u32 pxs_format;
 
 static void pxs_copy_bytes(void *destination, const void *source, z62_u32 bytes)
 {
@@ -452,30 +460,37 @@ static int pxs_live_view(void)
 }
 
 struct pxs_saved_properties {
-    z62_u32 ids[4], values[4];
+    z62_u32 ids[6], values[6];
     z62_u32 count, changed;
     int vr_enabled;
 };
 
-static int pxs_prepare_capture(struct pxs_saved_properties *saved)
+static int pxs_prepare_capture(struct pxs_saved_properties *saved, z62_u32 format)
 {
     saved->count = 0;
     saved->changed = 0;
     saved->vr_enabled = 0;
-    const z62_u32 ids[3] = {
-        PXS_PROP_SILENT, PXS_PROP_SELF_TIMER, PXS_PROP_RELEASE_MODE,
+    const z62_u32 ids[5] = {
+        PXS_PROP_RAW_DEPTH, PXS_PROP_RAW_COMPRESSION, PXS_PROP_SILENT,
+        PXS_PROP_SELF_TIMER, PXS_PROP_RELEASE_MODE,
     };
-    const z62_u32 targets[3] = {1u, 0u, 0u};
-    for (z62_u32 i = 0; i < 3u; ++i) {
+    for (z62_u32 i = 0; i < 5u; ++i) {
         saved->ids[i] = ids[i];
         saved->values[i] = pxs_property(ids[i]);
     }
+    z62_u32 targets[5] = {1u, 0u, 1u, 0u, 0u};
+    if (format == Z62_PIXEL_SHIFT_FORMAT_CAMERA) {
+        targets[0] = saved->values[0];
+        targets[1] = saved->values[1];
+    } else if (format == Z62_PIXEL_SHIFT_FORMAT_LOSSLESS) {
+        targets[1] = 1u;
+    }
     if (pxs_property(PXS_PROP_VR_MODE) == 0u) {
         saved->vr_enabled = 1;
-        saved->ids[3] = PXS_PROP_VR_MODE;
-        saved->values[3] = 0u;
+        saved->ids[5] = PXS_PROP_VR_MODE;
+        saved->values[5] = 0u;
     }
-    for (z62_u32 i = 0; i < 3u; ++i) {
+    for (z62_u32 i = 0; i < 5u; ++i) {
         if (saved->values[i] == targets[i]) continue;
         if (!pxs_set_property(saved->ids[i], targets[i])) goto fail;
         saved->changed |= 1u << i;
@@ -487,9 +502,9 @@ static int pxs_prepare_capture(struct pxs_saved_properties *saved)
     if (pxs_property(PXS_PROP_VR_EFFECTIVE) == 0u) goto fail;
     return 1;
 fail:
-    if (saved->vr_enabled && saved->values[3] != pxs_property(PXS_PROP_VR_MODE))
-        pxs_set_property(PXS_PROP_VR_MODE, saved->values[3]);
-    for (z62_u32 i = 3u; i-- > 0u;)
+    if (saved->vr_enabled && saved->values[5] != pxs_property(PXS_PROP_VR_MODE))
+        pxs_set_property(PXS_PROP_VR_MODE, saved->values[5]);
+    for (z62_u32 i = 5u; i-- > 0u;)
         if (saved->changed & (1u << i))
             pxs_set_property(saved->ids[i], saved->values[i]);
     return 0;
@@ -500,9 +515,9 @@ static void pxs_restore_properties(struct pxs_saved_properties *saved)
     if (saved->vr_enabled) {
         for (z62_u32 attempt = 0; attempt < 20u && !pxs_bus_idle(); ++attempt) pxs_sleep(50);
         if (pxs_property(PXS_PROP_VR_MODE) == 1u)
-            pxs_set_property(PXS_PROP_VR_MODE, saved->values[3]);
+            pxs_set_property(PXS_PROP_VR_MODE, saved->values[5]);
     }
-    for (z62_u32 i = 3u; i-- > 0u;)
+    for (z62_u32 i = 5u; i-- > 0u;)
         if (saved->changed & (1u << i))
             pxs_set_property(saved->ids[i], saved->values[i]);
 }
@@ -592,7 +607,8 @@ static int pxs_run_sequence(void)
     z62_u32 base_a = pxn_card_newest(0u);
     pxs_snapshot_vr_context();
     pxs_snapshot_d2();
-    if (!pxs_prepare_capture(&saved)) {
+    z62_u32 format = __atomic_load_n(&pxs_format, __ATOMIC_ACQUIRE);
+    if (!pxs_prepare_capture(&saved, format)) {
         pxs_restore_vr_context();
         return 0;
     }
@@ -687,13 +703,15 @@ z62_u32 pixel_shift_state(void)
     return __atomic_load_n(&pxs_state, __ATOMIC_ACQUIRE);
 }
 
-z62_u32 pixel_shift_arm(z62_u32 shots)
+z62_u32 pixel_shift_arm(z62_u32 shots, z62_u32 format)
 {
     if (shots != 4u && shots != Z62_PIXEL_SHIFT_MAX_SHOTS) return 1u;
+    if (format > Z62_PIXEL_SHIFT_FORMAT_LOSSLESS) return 1u;
     z62_u32 expected = PXS_STATE_IDLE;
     if (!__atomic_compare_exchange_n(&pxs_state, &expected, PXS_STATE_ARMED, 0,
                                      __ATOMIC_ACQ_REL, __ATOMIC_RELAXED)) return 1u;
     __atomic_store_n(&pxs_shots, shots, __ATOMIC_RELEASE);
+    __atomic_store_n(&pxs_format, format, __ATOMIC_RELEASE);
     __atomic_store_n(&pxs_cancel, 0u, __ATOMIC_RELEASE);
     return 0u;
 }
@@ -701,6 +719,53 @@ z62_u32 pixel_shift_arm(z62_u32 shots)
 z62_u32 pixel_shift_armed_shots(void)
 {
     return __atomic_load_n(&pxs_shots, __ATOMIC_ACQUIRE);
+}
+
+#if Z62_RAW12_MENU_TEST
+static volatile z62_u32 pxs_test_config;
+static z62_u32 pxs_config_value(void)
+{
+    return pxs_test_config;
+}
+static z62_u32 pxs_set_config_value(z62_u32 value)
+{
+    pxs_test_config = value;
+    return 0u;
+}
+#else
+static z62_u32 pxs_config_value(void)
+{
+    return z62_user_config_get(Z62_PIXEL_SHIFT_CONFIG_KEY, 0u);
+}
+static z62_u32 pxs_set_config_value(z62_u32 value)
+{
+    return z62_user_config_set(Z62_PIXEL_SHIFT_CONFIG_KEY, value) == Z62_USER_CONFIG_OK ? 0u : 1u;
+}
+#endif
+
+z62_u32 pixel_shift_shots(void)
+{
+    return (pxs_config_value() & 1u) ? Z62_PIXEL_SHIFT_MAX_SHOTS : 4u;
+}
+
+z62_u32 pixel_shift_format(void)
+{
+    z62_u32 format = (pxs_config_value() >> 1) & 3u;
+    return format <= Z62_PIXEL_SHIFT_FORMAT_LOSSLESS ? format : Z62_PIXEL_SHIFT_FORMAT_CAMERA;
+}
+
+z62_u32 pixel_shift_set_shots(z62_u32 shots)
+{
+    if (shots != 4u && shots != Z62_PIXEL_SHIFT_MAX_SHOTS) return 1u;
+    z62_u32 value = (pxs_config_value() & ~1u) | (shots == Z62_PIXEL_SHIFT_MAX_SHOTS ? 1u : 0u);
+    return pxs_set_config_value(value);
+}
+
+z62_u32 pixel_shift_set_format(z62_u32 format)
+{
+    if (format > Z62_PIXEL_SHIFT_FORMAT_LOSSLESS) return 1u;
+    z62_u32 value = (pxs_config_value() & ~6u) | (format << 1);
+    return pxs_set_config_value(value);
 }
 
 z62_u32 pixel_shift_close_menu(void)

@@ -8,9 +8,13 @@
 
 使用 `--pixel-shift` 构建 `Z62APP.BIN`，放到存储卡根目录。照片模式进入实时取景后，在设定菜单找到 `Pixel shift shooting`：
 
-- `Shoot 4 shots` / `Shoot 16 shots`：选择后自动关闭菜单回到实时取景，约 2 秒倒计时后拍摄对应张数；倒计时中重新进入菜单会重新计时。
-- 拍摄时不再强制修改 RAW 位数和压缩方式，而是直接使用相机当前设置（建议 14-bit 未压缩或 14-bit 无损压缩；12-bit 无损压缩的目录/打标已放宽，但 NX Studio 合并兼容性未验证；有损压缩格式不支持像素位移打标）。模块只临时设置静音拍摄、单张释放、关闭自拍，并临时开启机身防抖（如需要）。
-- `Off`：取消已准备或正在进行的任务（正在曝光/写卡时会在下一张前停止并恢复状态）。
+- 菜单采用三级结构：
+  - `Shots: 4/16`：进入张数子页选择 `4 shots` / `16 shots`，选择后返回根页并更新显示。
+  - `Format: Camera/Uncompressed/Lossless`：进入格式子页选择 `Camera setting` / `Uncompressed` / `Lossless`；`Camera setting` 直接使用相机当前 RAW 位数与压缩设置，`Uncompressed`/`Lossless` 在拍摄期间临时设为 14-bit 未压缩 / 14-bit 无损压缩并在结束后恢复。
+  - `Shoot`：按当前选择的张数和格式开始拍摄，自动关闭菜单回到实时取景，约 2 秒倒计时后开始。
+  - `Off`：取消已准备或正在进行的任务（正在曝光/写卡时会在下一张前停止并恢复状态）。
+- 在子页按左键/返回会回到根页，在根页按左键/返回会退出到设定菜单。设置保存在模块配置中（默认 4 shots / Camera setting）。
+- 拍摄时仍会临时设置静音拍摄、单张释放、关闭自拍，并临时开启机身防抖（如需要）；如果选择 `Camera setting`，建议相机当前设为 14-bit 未压缩或 14-bit 无损压缩（12-bit 无损压缩打标已放宽但 NX Studio 合并兼容性未验证，有损压缩格式不支持像素位移打标）。
 
 开始拍摄时保留相机当前的 RAW 位数/压缩选项，仅临时设置静音拍摄、单张释放，必要时临时开启机身防抖；4 张使用按真机测量标定的 D7 角点 `(0,0)/(25,0)/(25,24)/(0,24)`，结束后回中、恢复 D2/VR 上下文并恢复原属性。D7 步长按真机测量标定为约 X=0.99 px、Y=1.00 px；残差由电脑端合并工具继续做亚像素配准。
 
@@ -43,9 +47,13 @@ The current version implements four full-pixel-shift captures, sixteen half-pixe
 
 Build `Z62APP.BIN` with `--pixel-shift` and copy it to the card root. In photo live view, open `Pixel shift shooting` in the setup menu:
 
-- `Shoot 4 shots` / `Shoot 16 shots`: closes the menu back to live view and starts after a two-second countdown, capturing the chosen count. Re-entering the menu resets the countdown.
-- The module no longer forces RAW bit depth or compression; it uses the camera's current RAW settings (14-bit uncompressed or 14-bit lossless compressed recommended). 12-bit lossless tagging is accepted, but NX Studio merge compatibility is unverified; lossy compressed formats are not supported by pixel-shift tagging. The module only temporarily sets silent photography, single release and self-timer off, and enables VR if needed.
-- `Off`: cancels an armed or running sequence; a running exposure is stopped before the next shot and state is restored.
+- The pixel-shift page uses a three-level menu:
+  - `Shots: 4/16`: opens a child page with `4 shots` / `16 shots`; choosing returns to the root page and updates the value.
+  - `Format: Camera/Uncompressed/Lossless`: opens a child page with `Camera setting` / `Uncompressed` / `Lossless`; `Camera setting` keeps the camera's current RAW bit depth and compression, while the other two temporarily select 14-bit uncompressed / lossless compressed and restore afterward.
+  - `Shoot`: arms the selected count and format, closes the menu to live view, and starts after a two-second countdown.
+  - `Off`: cancels an armed or running sequence; a running exposure is stopped before the next shot and state is restored.
+- Left/back in a child page returns to the root page; left/back in the root page exits to the setup menu. Settings are stored in the module configuration (defaults: 4 shots, Camera setting).
+- The module temporarily sets silent photography, single release and self-timer off, and enables VR if needed. With `Camera setting`, 14-bit uncompressed or 14-bit lossless compressed RAW is recommended (12-bit lossless tagging is accepted but NX Studio merge compatibility is unverified; lossy compressed formats are not supported by pixel-shift tagging).
 
 The sequence keeps the camera's current RAW bit depth and compression, temporarily selects silent photography and single-frame release, enables VR if needed, uses measured D7 corners `(0,0)/(25,0)/(25,24)/(0,24)` for four shots, then recenters and restores D2, VR context and all original settings. The calibrated D7 steps are about X=0.99 px and Y=1.00 px; residual subpixel offsets are still corrected by the PC merge tool.
 

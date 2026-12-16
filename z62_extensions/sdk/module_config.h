@@ -269,46 +269,121 @@ static z62_u32 module_config_guide_value(void)
 
 #if Z62_WITH_PIXEL_SHIFT
 #define MODULE_CONFIG_PIXEL_SHIFT_ROW ((Z62_WITH_LOADED_INDICATOR ? 1u : 0u) + 1u + (Z62_WITH_WAVEFORM ? 2u : 0u) + (Z62_RAW12_VIDEO ? 1u : 0u))
-static struct z62_native_menu module_config_pixel_page;
+enum { MODULE_CONFIG_PIXEL_ROOT, MODULE_CONFIG_PIXEL_SHOTS_VIEW, MODULE_CONFIG_PIXEL_FORMAT_VIEW, MODULE_CONFIG_PIXEL_VIEWS };
+static struct z62_native_menu module_config_pixel_views[MODULE_CONFIG_PIXEL_VIEWS];
 static z62_u32 module_config_pixel_ready;
+static z62_u32 module_config_pixel_root_selected;
 
-static z62_u32 module_config_pixel_arm(z62_u32 shots)
+static void module_config_pixel_refresh_labels(void)
 {
-    if(pixel_shift_arm(shots)) return 1;
+    static const char *const shots[]={"Shots: 4","Shots: 16"};
+    static const char *const formats[]={"Format: Camera","Format: Uncompressed","Format: Lossless"};
+    z62_menu_set_label(26,shots[pixel_shift_shots()==Z62_PIXEL_SHIFT_MAX_SHOTS]);
+    z62_menu_set_label(27,formats[pixel_shift_format()]);
+}
+
+static z62_u32 module_config_pixel_show(z62_u32 view)
+{
+    if(view==MODULE_CONFIG_PIXEL_ROOT) {
+        module_config_pixel_refresh_labels();
+        module_config_pixel_views[view].selected=module_config_pixel_root_selected;
+    } else if(view==MODULE_CONFIG_PIXEL_SHOTS_VIEW) {
+        module_config_pixel_views[view].selected=pixel_shift_shots()==Z62_PIXEL_SHIFT_MAX_SHOTS ? 1u : 0u;
+    } else {
+        module_config_pixel_views[view].selected=pixel_shift_format();
+    }
+    return z62_native_menu_show(&module_config_pixel_views[view]);
+}
+
+static z62_u32 module_config_pixel_back(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
+{
+    (void)a;(void)b;(void)c;(void)d;
+    return module_config_pixel_show(MODULE_CONFIG_PIXEL_ROOT);
+}
+static z62_u32 module_config_pixel_open_shots(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
+{
+    (void)a;(void)b;(void)c;(void)d;
+    module_config_pixel_root_selected=0;
+    return module_config_pixel_show(MODULE_CONFIG_PIXEL_SHOTS_VIEW);
+}
+static z62_u32 module_config_pixel_open_format(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
+{
+    (void)a;(void)b;(void)c;(void)d;
+    module_config_pixel_root_selected=1;
+    return module_config_pixel_show(MODULE_CONFIG_PIXEL_FORMAT_VIEW);
+}
+static z62_u32 module_config_pixel_set_shots(z62_u32 shots)
+{
+    if(pixel_shift_set_shots(shots)) return 1;
+    module_config_pixel_root_selected=0;
+    return module_config_pixel_show(MODULE_CONFIG_PIXEL_ROOT);
+}
+static z62_u32 module_config_pixel_set4(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
+{
+    (void)a;(void)b;(void)c;(void)d;
+    return module_config_pixel_set_shots(4u);
+}
+static z62_u32 module_config_pixel_set16(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
+{
+    (void)a;(void)b;(void)c;(void)d;
+    return module_config_pixel_set_shots(Z62_PIXEL_SHIFT_MAX_SHOTS);
+}
+static z62_u32 module_config_pixel_set_format(z62_u32 format)
+{
+    if(pixel_shift_set_format(format)) return 1;
+    module_config_pixel_root_selected=1;
+    return module_config_pixel_show(MODULE_CONFIG_PIXEL_ROOT);
+}
+static z62_u32 module_config_pixel_set_camera(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
+{
+    (void)a;(void)b;(void)c;(void)d;
+    return module_config_pixel_set_format(Z62_PIXEL_SHIFT_FORMAT_CAMERA);
+}
+static z62_u32 module_config_pixel_set_uncompressed(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
+{
+    (void)a;(void)b;(void)c;(void)d;
+    return module_config_pixel_set_format(Z62_PIXEL_SHIFT_FORMAT_UNCOMPRESSED);
+}
+static z62_u32 module_config_pixel_set_lossless(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
+{
+    (void)a;(void)b;(void)c;(void)d;
+    return module_config_pixel_set_format(Z62_PIXEL_SHIFT_FORMAT_LOSSLESS);
+}
+static z62_u32 module_config_pixel_shoot(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
+{
+    (void)a;(void)b;(void)c;(void)d;
+    if(pixel_shift_arm(pixel_shift_shots(),pixel_shift_format())) return 1;
     module_config_menu.rows[MODULE_CONFIG_PIXEL_SHIFT_ROW][5]=0xd2u;
     pixel_shift_close_menu();
     return 0;
-}
-static z62_u32 module_config_pixel_arm4(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
-{
-    (void)a;(void)b;(void)c;(void)d;
-    return module_config_pixel_arm(4u);
-}
-static z62_u32 module_config_pixel_arm16(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
-{
-    (void)a;(void)b;(void)c;(void)d;
-    return module_config_pixel_arm(Z62_PIXEL_SHIFT_MAX_SHOTS);
 }
 static z62_u32 module_config_pixel_off(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
 {
     (void)a;(void)b;(void)c;(void)d;
     pixel_shift_cancel();
     module_config_menu.rows[MODULE_CONFIG_PIXEL_SHIFT_ROW][5]=0xd1u;
-    return 0;
+    return module_config_pixel_show(MODULE_CONFIG_PIXEL_ROOT);
 }
-static const struct z62_native_menu_item module_config_pixel_items[]={
-    {Z62_MENU_SLOT+26u,0x2f73u,module_config_pixel_arm4,0x435u},
-    {Z62_MENU_SLOT+27u,0x2f74u,module_config_pixel_arm16,0x435u},
-    {Z62_MENU_SLOT+28u,0x2f75u,module_config_pixel_off,0u}
+static const struct z62_native_menu_item module_config_pixel_root_items[]={
+    {Z62_MENU_SLOT+26u,0x2f73u,module_config_pixel_open_shots,0x435u},
+    {Z62_MENU_SLOT+27u,0x2f74u,module_config_pixel_open_format,0x435u},
+    {Z62_MENU_SLOT+28u,0x2f75u,module_config_pixel_shoot,0x435u},
+    {Z62_MENU_SLOT+29u,0x2f76u,module_config_pixel_off,0x435u}
+};
+static const struct z62_native_menu_item module_config_pixel_shots_items[]={
+    {Z62_MENU_SLOT+30u,0x2f77u,module_config_pixel_set4,0x435u},
+    {Z62_MENU_SLOT+31u,0x2f78u,module_config_pixel_set16,0x435u}
+};
+static const struct z62_native_menu_item module_config_pixel_format_items[]={
+    {Z62_MENU_SLOT+32u,0x2f79u,module_config_pixel_set_camera,0x435u},
+    {Z62_MENU_SLOT+33u,0x2f7au,module_config_pixel_set_uncompressed,0x435u},
+    {Z62_MENU_SLOT+34u,0x2f7bu,module_config_pixel_set_lossless,0x435u}
 };
 static z62_u32 module_config_open_pixel(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
 {
     (void)a;(void)b;(void)c;(void)d;
-    if(pixel_shift_state()!=0u && pixel_shift_armed_shots()==Z62_PIXEL_SHIFT_MAX_SHOTS)
-        module_config_pixel_page.selected=1u;
-    else
-        module_config_pixel_page.selected=0u;
-    return z62_native_menu_show(&module_config_pixel_page);
+    module_config_pixel_root_selected=0;
+    return module_config_pixel_show(MODULE_CONFIG_PIXEL_ROOT);
 }
 static z62_u32 module_config_pixel_value(void)
 {
@@ -384,15 +459,32 @@ static void module_config_worker(void *ignored)
 #endif
 #if Z62_WITH_PIXEL_SHIFT
             if(!module_config_pixel_ready) {
-                z62_menu_set_label(26,"Shoot 4 shots");
-                z62_menu_set_label(27,"Shoot 16 shots");
-                z62_menu_set_label(28,"Off");
+                z62_menu_set_label(26,"Shots: 4");
+                z62_menu_set_label(27,"Format: Camera");
+                z62_menu_set_label(28,"Shoot");
+                z62_menu_set_label(29,"Off");
+                z62_menu_set_label(30,"4 shots");
+                z62_menu_set_label(31,"16 shots");
+                z62_menu_set_label(32,"Camera setting");
+                z62_menu_set_label(33,"Uncompressed");
+                z62_menu_set_label(34,"Lossless");
             }
             if(!module_config_pixel_ready &&
-               z62_native_menu_prepare(&module_config_pixel_page,0,
-                                       module_config_pixel_items,3)) {
+               (z62_native_menu_prepare(&module_config_pixel_views[MODULE_CONFIG_PIXEL_ROOT],0,
+                                        module_config_pixel_root_items,4) ||
+                z62_native_menu_prepare(&module_config_pixel_views[MODULE_CONFIG_PIXEL_SHOTS_VIEW],0,
+                                        module_config_pixel_shots_items,2) ||
+                z62_native_menu_prepare(&module_config_pixel_views[MODULE_CONFIG_PIXEL_FORMAT_VIEW],0,
+                                        module_config_pixel_format_items,3))) {
                 MODULE_CONFIG_CALL(0x103dec95u,void,z62_u32)(10u);
                 continue;
+            }
+            if(!module_config_pixel_ready) {
+                z62_native_menu_bind_back(&module_config_pixel_views[MODULE_CONFIG_PIXEL_SHOTS_VIEW],
+                                          module_config_pixel_back);
+                z62_native_menu_bind_back(&module_config_pixel_views[MODULE_CONFIG_PIXEL_FORMAT_VIEW],
+                                          module_config_pixel_back);
+                module_config_pixel_refresh_labels();
             }
             module_config_pixel_ready=1;
 #endif
