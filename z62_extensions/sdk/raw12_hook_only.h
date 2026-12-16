@@ -26,6 +26,9 @@
 #ifndef Z62_RAW12_VIDEO_MXIC_TEST
 #define Z62_RAW12_VIDEO_MXIC_TEST 0
 #endif
+#ifndef Z62_RAW12_WRITE_ZRV_BENCH
+#define Z62_RAW12_WRITE_ZRV_BENCH 0
+#endif
 #ifndef Z62_RAW12_VIDEO_HPLUS_TABLE
 #define Z62_RAW12_VIDEO_HPLUS_TABLE 0
 #endif
@@ -314,11 +317,14 @@ static z62_u32 raw12_export_write(int file,void *buffer,z62_u32 size)
 #if Z62_RAW12_WRITE_LATENCY_BENCH
 #include "write_latency_bench.h"
 #endif
+#if Z62_RAW12_WRITE_ZRV_BENCH
+#include "write_zrv_bench.h"
+#endif
 #if Z62_RAW12_VIDEO
 #include "raw12_video.h"
 #endif
 
-#if Z62_RAW12_VIDEO || Z62_NEF_DUMP || Z62_RAW12_WRITE_BENCH || Z62_RAW12_WRITE_LATENCY_BENCH
+#if Z62_RAW12_VIDEO || Z62_NEF_DUMP || Z62_RAW12_WRITE_BENCH || Z62_RAW12_WRITE_LATENCY_BENCH || Z62_RAW12_WRITE_ZRV_BENCH
 static void raw12_capture_step(void)
 {
 #if Z62_RAW12_VIDEO
@@ -327,6 +333,8 @@ static void raw12_capture_step(void)
     nef_dump_step();
 #elif Z62_RAW12_WRITE_LATENCY_BENCH
     write_latency_bench_step();
+#elif Z62_RAW12_WRITE_ZRV_BENCH
+    write_zrv_bench_step();
 #elif Z62_RAW12_WRITE_BENCH
     raw12_write_bench_step();
 #endif
@@ -349,7 +357,7 @@ static void raw12_hook_worker(void *ignored)
             RH_WORD(RH_MIPU_SLOT)=(z62_u32)raw12_hook_event;
             ++raw12_hook_installs;
         }
-#if Z62_RAW12_VIDEO || Z62_NEF_DUMP || Z62_RAW12_WRITE_BENCH || Z62_RAW12_WRITE_LATENCY_BENCH
+#if Z62_RAW12_VIDEO || Z62_NEF_DUMP || Z62_RAW12_WRITE_BENCH || Z62_RAW12_WRITE_LATENCY_BENCH || Z62_RAW12_WRITE_ZRV_BENCH
         if(RH_WORD(RH_MIPU_SLOT)==(z62_u32)raw12_hook_event) {
 #if Z62_RAW12_VIDEO
             if(z62_user_config_get(RH_RAW12_CONFIG_KEY,1u)) raw12_capture_step();
