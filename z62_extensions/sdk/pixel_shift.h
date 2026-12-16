@@ -646,10 +646,16 @@ z62_u32 pixel_shift_armed_shots(void)
 z62_u32 pixel_shift_close_menu(void)
 {
     /*
-     * QEMU verified that stock event 0x252 closes the custom page stack and
-     * returns the UI mode to live view. Display redraw still needs a camera test.
+     * Stock MENU key input in menu mode maps to events 0x250/0x24b.
+     * Two pairs unwind the custom child page to the menu base page and close
+     * it back to live view. QEMU restored the same live-view frame as a stock
+     * MENU close; camera verification is still required.
      */
-    return PXS_CALL(0x10450dcbu, z62_u32, z62_u32)(0x252u);
+    PXS_CALL(0x10450dcbu, z62_u32, z62_u32)(0x250u);
+    PXS_CALL(0x10450dcbu, z62_u32, z62_u32)(0x24bu);
+    PXS_CALL(0x10450dcbu, z62_u32, z62_u32)(0x250u);
+    PXS_CALL(0x10450dcbu, z62_u32, z62_u32)(0x24bu);
+    return 0u;
 }
 
 z62_u32 pixel_shift_cancel(void)

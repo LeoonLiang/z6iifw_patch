@@ -9,7 +9,7 @@
 使用 `--pixel-shift` 构建 `Z62APP.BIN`，放到存储卡根目录。照片模式进入实时取景后，在设定菜单找到 `Pixel shift shooting`：
 
 - `Shoot 4 shots`：选择后自动关闭菜单回到实时取景，约 5 秒倒计时后拍摄四张；倒计时中重新进入菜单会重新计时。
-- `Shoot 16 shots`：选择后自动关闭菜单回到实时取景，约 5 秒倒计时后拍摄 16 张；总耗时约为四张模式的 4 倍（约一分钟以上，取决于写卡速度）。菜单自动关闭依赖原厂菜单事件 `0x252`，QEMU 中已验证菜单状态和页栈回到取景状态，但界面重绘和真机效果仍需验证。
+- `Shoot 16 shots`：选择后自动关闭菜单回到实时取景，约 5 秒倒计时后拍摄 16 张；总耗时约为四张模式的 4 倍（约一分钟以上，取决于写卡速度）。菜单自动关闭通过原厂 MENU 键事件对 `0x250/0x24b` 连续触发两次完成；QEMU 中关闭后的画面与按原厂 MENU 键关闭后的实时取景画面一致，真机效果仍需验证。
 - `Off`：取消已准备或正在进行的任务（正在曝光/写卡时会在下一张前停止并恢复状态）。
 
 开始拍摄时自动临时设置 14-bit 未压缩 NEF、静音拍摄、单张释放，必要时临时开启机身防抖；4 张使用按真机测量标定的 D7 角点 `(0,0)/(25,0)/(25,24)/(0,24)`，结束后回中、恢复 D2/VR 上下文并恢复原属性。D7 步长按真机测量标定为约 X=0.99 px、Y=1.00 px；残差由电脑端合并工具继续做亚像素配准。
@@ -38,7 +38,7 @@ The current version implements four full-pixel-shift captures, sixteen half-pixe
 Build `Z62APP.BIN` with `--pixel-shift` and copy it to the card root. In photo live view, open `Pixel shift shooting` in the setup menu:
 
 - `Shoot 4 shots`: arms a four-shot sequence, closes the menu back to live view, then starts after a five-second countdown. Re-entering the menu resets the countdown.
-- `Shoot 16 shots`: arms a sixteen-shot sequence, closes the menu back to live view, then starts after a five-second countdown; a full series takes roughly four times as long as four shots (about a minute or more depending on card write speed). Automatic menu closing uses stock menu event `0x252`; QEMU confirmed that the menu mode and page stack return to live-view state, but display redraw and camera-side behavior still need verification.
+- `Shoot 16 shots`: arms a sixteen-shot sequence, closes the menu back to live view, then starts after a five-second countdown; a full series takes roughly four times as long as four shots (about a minute or more depending on card write speed). Automatic menu closing triggers the stock MENU-key event pair `0x250/0x24b` twice; in QEMU the resulting frame matches a stock MENU-key close back to live view, but camera-side behavior still needs verification.
 - `Off`: cancels an armed or running sequence; a running exposure is stopped before the next shot and state is restored.
 
 The sequence temporarily selects 14-bit uncompressed NEF, silent photography and single-frame release, enables VR if needed, uses measured D7 corners `(0,0)/(25,0)/(25,24)/(0,24)` for four shots, then recenters and restores D2, VR context and all original settings. The calibrated D7 steps are about X=0.99 px and Y=1.00 px; residual subpixel offsets are still corrected by the PC merge tool.
