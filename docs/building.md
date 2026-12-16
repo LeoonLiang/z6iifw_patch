@@ -99,13 +99,13 @@ llvm-nm --version
 | `--output PATH` | 指定模块输出路径 | 默认 `artifacts/Z62APP.BIN` |
 | `--force` | 替换旧模块及其配置清单 | 切换配置时显式指定 |
 
-共享配置 API 是模块的默认配置后端。其他模块可包含 `sdk/user_config.h`，用 `z62_user_config_get(key, fallback)` 读取、`z62_user_config_set(key, value)` 写入 32 个持久化键值；批量写入可用 `z62_user_config_set_many(keys, values, count)`。键由模块自行分配且必须非零，配置记录写入相机 SD 卷上的 `Z62MOD.CFG`，包含版本与校验。竖屏 UI 的设置也使用此后端，并使用 `0x5a620000` 起始的保留键区；不读取或迁移旧 `Z62APP.CFG`。`Z62_USER_CONFIG_OK` 表示写入成功，零键、槽位不足和文件写入错误返回非成功值。
+共享配置 API 是模块的默认配置后端。其他模块可包含 `sdk/user_config.h`，用 `z62_user_config_get(key, fallback)` 读取、`z62_user_config_set(key, value)` 写入 512 个持久化键值；批量写入可用 `z62_user_config_set_many(keys, values, count)`。键由模块自行分配且必须非零，配置记录优先读取 SD 卷 `B:\Z62MOD.CFG`，不存在或不可用时回退 `A:\Z62MOD.CFG`；写入优先已加载的卷，失败再回退另一卷。仅插入 CFB（A 卷）时配置仍可保存，不会导致 EI、ZRV card 等菜单项“点了没反应”。配置包含版本与校验。竖屏 UI 的设置也使用此后端，并使用 `0x5a620000` 起始的保留键区；不读取或迁移旧 `Z62APP.CFG`。`Z62_USER_CONFIG_OK` 表示写入成功，零键、槽位不足和文件写入错误返回非成功值。
 
 默认非竖屏构建在原厂「设定」根菜单挂入 `hacked by imjiong` 与 `Module config: ready` 状态行。竖屏构建复用相同 API/文件，但不再创建第二个菜单发布任务，避免和竖屏根菜单争用；因此竖屏组合不显示这两行状态提示。`--no-module-config` 关闭服务菜单入口/初始化，SDK 读写 API 仍可用于其他功能。持久化行为和相机菜单显示仍需真机验证。
 
 默认开启共享配置服务，因此无需附加功能参数也能构建默认模块；使用 `--no-module-config` 时需至少选择一个其他功能。`--evf` 或 `--focus-probe` 自动包含竖屏依赖，但不会自动包含录像功能。`--raw12-video` 是连续 RAW 录像的唯一构建入口，固定包含 ZRV v13、音频、preview-ring 与四槽异步处理；source trace 始终在内存中采集，只有 `--raw12-video-source-trace` 才导出 RST。已移除单帧 RAW12、采集 DMA 和自定义 RAW 压缩研究模式的构建开关。`--video-rotation` 独立于 `--movie` 和 `--portrait`，只负责视频文件方向元数据。旧版自制直方图/水平仪已确认不兼容，不提供构建开关。
 
-RAW 配置的二级菜单提供 4 行：`OFF`、`12-bit`、`ZRV card: Auto / A (CFB) / B (SD)`、`Suppress MOV: Off / On`。10-bit 选项已从菜单移除，RAW 采集固定为 12-bit；此前 10-bit 只是在私有采集副本上由 CPU 右移 2 位再交给原厂 12bit NEF 无损压缩，性能过慢，且当前未找到 EXPEED 6 硬件加速转 10bit 或原生 10bit RAW 读取路径。ZRV v13 的 `header[7]` 始终表示 12bit NEF 码流，`header[15]` 记录有效位深 12；旧配置里残留的 10-bit 键值会被写入 12bit 并被采集启动逻辑忽略。若后续找到硬件 10-bit 路径，再将位数选择移到三级菜单。
+RAW 配置的二级菜单提供 4 行：`Off`、`12-bit`、`ZRV card: ...`、`Suppress MOV: ...`。其中 `ZRV card` 和 `Suppress MOV` 会进入独立的原生三级子菜单：ZRV card 提供 `Auto`、`A (CFB)`、`B (SD)` 三项，Suppress MOV 提供 `Off`、`On` 两项；选中后返回 RAW 页面并更新父行标签，返回键回到 RAW 页面。10-bit 选项已从菜单移除，RAW 采集固定为 12-bit；此前 10-bit 只是在私有采集副本上由 CPU 右移 2 位再交给原厂 12bit NEF 无损压缩，性能过慢，且当前未找到 EXPEED 6 硬件加速转 10bit 或原生 10bit RAW 读取路径。ZRV v13 的 `header[7]` 始终表示 12bit NEF 码流，`header[15]` 记录有效位深 12；旧配置里残留的 10-bit 键值会被写入 12bit 并被采集启动逻辑忽略。若后续找到硬件 10-bit 路径，再将位数选择移到三级菜单。
 
 `ZRV card` 切换 ZRV 文件写入位置（配置键 `0x5a620102`）：Auto 保持旧行为（先 A 后 B），A (CFB)/B (SD) 为只写指定卷；修改在下一段录像生效。`Suppress MOV` 是实验项（配置键 `0x5a620103`，默认 Off），仅在 RAW 视频启用时隐藏原厂 MOV/MP4 文件写入以消除同卡并发写；它通过替换原厂电影文件回调表 `0xC1F2D598` 的 open/write/seek/flush/close 回调实现，关闭时完全透传。启用后原厂录像状态机继续运行但不会生成 MOV 文件；若 ZRV 启动失败可能同时没有 MOV 文件，因此默认关闭并需真机确认。
 

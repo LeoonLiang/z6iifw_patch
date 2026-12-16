@@ -43,6 +43,7 @@ static _Alignas(64) z62_u32 z62_user_config_raw[
     (sizeof(struct z62_user_config_record)+4u+3u)/4u];
 static z62_u32 z62_user_config_loaded;
 static z62_u32 z62_user_config_status;
+static z62_u32 z62_user_config_volume;
 
 static inline z62_u32 z62_user_config_checksum_parts(const z62_u32 *header,
                                                      const z62_u32 *keys,
@@ -103,11 +104,19 @@ static inline void z62_user_config_load(void)
     z62_user_config_loaded=1;
     z62_user_config_status=0;
     z62_user_config_defaults();
-    z62_u32 file[10],actual=0;
-    for(z62_u32 i=0;i<10u;++i) ((volatile z62_u32 *)file)[i]=0;
-    Z62_USER_CONFIG_CALL(0x104d67a5u,void,z62_u32 *,const char *)(file,"B:\\Z62MOD.CFG");
-    if(Z62_USER_CONFIG_CALL(0x104d67a9u,z62_u32,z62_u32 *,z62_u32,z62_u32)(file,0,0)!=Z62_USER_CONFIG_OK)
-        return;
+    z62_u32 file[10],actual=0,found=0;
+    char path[16]={'B',':','\\','Z','6','2','M','O','D','.','C','F','G',0,0,0};
+    for(z62_u32 volume=0;volume<2u;++volume) {
+        path[0]=volume ? 'A' : 'B';
+        for(z62_u32 i=0;i<10u;++i) ((volatile z62_u32 *)file)[i]=0;
+        Z62_USER_CONFIG_CALL(0x104d67a5u,void,z62_u32 *,const char *)(file,path);
+        if(Z62_USER_CONFIG_CALL(0x104d67a9u,z62_u32,z62_u32 *,z62_u32,z62_u32)(file,0,0)==Z62_USER_CONFIG_OK) {
+            z62_user_config_volume=(z62_u32)path[0];
+            found=1;
+            break;
+        }
+    }
+    if(!found) return;
     z62_u32 size=file[6],result=1;
     z62_u32 new_size=sizeof(struct z62_user_config_record);
     z62_u32 old_size=sizeof(struct z62_user_config_record_v1);
@@ -180,7 +189,25 @@ static inline z62_u32 z62_user_config_set_many(const z62_u32 *keys,const z62_u32
         updated->values[slot]=values[item];
     }
     updated->checksum=z62_user_config_checksum(updated);
-    int opened=Z62_USER_CONFIG_CALL(0x105c1897u,int,const char *,z62_u32)("B:\\Z62MOD.CFG",0);
+    char path[16]={'B',':','\\','Z','6','2','M','O','D','.','C','F','G',0,0,0};
+    z62_u32 preferred=z62_user_config_volume;
+    int opened=-1;
+    if(preferred) {
+        path[0]=(char)preferred;
+        opened=Z62_USER_CONFIG_CALL(0x105c1897u,int,const char *,z62_u32)(path,0);
+    }
+    if(opened<0) {
+        for(z62_u32 volume=0;volume<2u;++volume) {
+            char letter=volume ? 'A' : 'B';
+            if(preferred && letter==(char)preferred) continue;
+            path[0]=letter;
+            opened=Z62_USER_CONFIG_CALL(0x105c1897u,int,const char *,z62_u32)(path,0);
+            if(opened>=0) {
+                z62_user_config_volume=(z62_u32)letter;
+                break;
+            }
+        }
+    }
     if(opened<0) return (z62_u32)opened;
     struct { z62_u32 kind; void *buffer; z62_u32 capacity; } request={
         1,updated,sizeof(*updated)

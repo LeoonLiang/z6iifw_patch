@@ -21,9 +21,13 @@
 #endif
 #if Z62_RAW12_VIDEO && Z62_WITH_MODULE_CONFIG
 #define MODULE_CONFIG_RAW_MENU_ROW (Z62_WITH_LOADED_INDICATOR ? 1u : 0u)
-#define MODULE_CONFIG_RAW_OFF_SLOT 7u
-#define MODULE_CONFIG_RAW_VOLUME_SLOT 44u
-#define MODULE_CONFIG_RAW_MOV_SLOT 6u
+#define MODULE_CONFIG_RAW_OFF_SLOT 15u
+#define MODULE_CONFIG_RAW_VOLUME_SLOT 6u
+#define MODULE_CONFIG_RAW_MOV_SLOT 7u
+#define MODULE_CONFIG_RAW_VOLUME_AUTO_SLOT 9u
+#define MODULE_CONFIG_RAW_VOLUME_A_SLOT 23u
+#define MODULE_CONFIG_RAW_VOLUME_B_SLOT 29u
+#define MODULE_CONFIG_RAW_MOV_ON_SLOT 37u
 #endif
 
 #if Z62_WITH_MODULE_CONFIG
@@ -31,6 +35,8 @@ static struct z62_menu_storage module_config_menu;
 static z62_u32 module_config_installed;
 #if Z62_RAW12_VIDEO
 static struct z62_native_menu module_config_raw_page;
+static struct z62_native_menu module_config_raw_volume_page;
+static struct z62_native_menu module_config_raw_mov_page;
 static z62_u32 module_config_raw_ready;
 static struct z62_native_menu module_config_ei_page;
 static z62_u32 module_config_ei_ready;
@@ -102,6 +108,12 @@ static z62_u32 module_config_raw_suppress(void)
 #endif
 }
 
+static z62_u32 module_config_raw_show(struct z62_native_menu *page,z62_u32 selected)
+{
+    page->selected=selected;
+    return z62_native_menu_show(page);
+}
+
 static z62_u32 module_config_raw_set_volume(z62_u32 mode)
 {
     if(mode>2u) mode=0u;
@@ -113,7 +125,7 @@ static z62_u32 module_config_raw_set_volume(z62_u32 mode)
 #endif
     if(result!=Z62_USER_CONFIG_OK) return result;
     z62_menu_set_label(MODULE_CONFIG_RAW_VOLUME_SLOT,module_config_raw_volume_labels[mode]);
-    return 0;
+    return module_config_raw_show(&module_config_raw_page,2u);
 }
 
 static z62_u32 module_config_raw_set_suppress(z62_u32 suppress)
@@ -127,30 +139,61 @@ static z62_u32 module_config_raw_set_suppress(z62_u32 suppress)
 #endif
     if(result!=Z62_USER_CONFIG_OK) return result;
     z62_menu_set_label(MODULE_CONFIG_RAW_MOV_SLOT,module_config_raw_mov_labels[suppress]);
-    return 0;
+    return module_config_raw_show(&module_config_raw_page,3u);
 }
 
-static z62_u32 module_config_raw_cycle_volume(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
+static z62_u32 module_config_raw_volume_option(z62_u32 mode)
 {
-    (void)a;(void)b;(void)c;(void)d;
-    if(module_config_raw_set_volume((module_config_raw_volume()+1u)%3u)) return 1;
-    module_config_raw_page.selected=2u;
-    return z62_native_menu_show(&module_config_raw_page);
+    return module_config_raw_set_volume(mode);
 }
+static z62_u32 module_config_raw_volume_auto(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
+{ (void)a;(void)b;(void)c;(void)d;return module_config_raw_volume_option(0u); }
+static z62_u32 module_config_raw_volume_a(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
+{ (void)a;(void)b;(void)c;(void)d;return module_config_raw_volume_option(1u); }
+static z62_u32 module_config_raw_volume_b(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
+{ (void)a;(void)b;(void)c;(void)d;return module_config_raw_volume_option(2u); }
+static z62_u32 module_config_raw_mov_off(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
+{ (void)a;(void)b;(void)c;(void)d;return module_config_raw_set_suppress(0u); }
+static z62_u32 module_config_raw_mov_on(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
+{ (void)a;(void)b;(void)c;(void)d;return module_config_raw_set_suppress(1u); }
 
-static z62_u32 module_config_raw_toggle_suppress(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
+static z62_u32 module_config_raw_open_volume(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
 {
     (void)a;(void)b;(void)c;(void)d;
-    if(module_config_raw_set_suppress(module_config_raw_suppress() ? 0u : 1u)) return 1;
-    module_config_raw_page.selected=3u;
-    return z62_native_menu_show(&module_config_raw_page);
+    return module_config_raw_show(&module_config_raw_volume_page,module_config_raw_volume());
+}
+static z62_u32 module_config_raw_open_mov(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
+{
+    (void)a;(void)b;(void)c;(void)d;
+    return module_config_raw_show(&module_config_raw_mov_page,module_config_raw_suppress());
+}
+static z62_u32 module_config_raw_back_volume(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
+{
+    (void)a;(void)b;(void)c;(void)d;
+    return module_config_raw_show(&module_config_raw_page,2u);
+}
+static z62_u32 module_config_raw_back_mov(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
+{
+    (void)a;(void)b;(void)c;(void)d;
+    return module_config_raw_show(&module_config_raw_page,3u);
 }
 
 static const struct z62_native_menu_item module_config_raw_items[]={
     {Z62_MENU_SLOT+MODULE_CONFIG_RAW_OFF_SLOT,0x2f60u,module_config_raw_off,0u},
     {Z62_MENU_SLOT+8u,0x2f61u,module_config_raw_12,0u},
-    {Z62_MENU_SLOT+MODULE_CONFIG_RAW_VOLUME_SLOT,0x2f8au,module_config_raw_cycle_volume,0x435u},
-    {Z62_MENU_SLOT+MODULE_CONFIG_RAW_MOV_SLOT,0x2f8bu,module_config_raw_toggle_suppress,0x435u}
+    {Z62_MENU_SLOT+MODULE_CONFIG_RAW_VOLUME_SLOT,0x2f8au,module_config_raw_open_volume,0x435u},
+    {Z62_MENU_SLOT+MODULE_CONFIG_RAW_MOV_SLOT,0x2f8bu,module_config_raw_open_mov,0x435u}
+};
+
+static const struct z62_native_menu_item module_config_raw_volume_items[]={
+    {Z62_MENU_SLOT+MODULE_CONFIG_RAW_VOLUME_AUTO_SLOT,0x2f8cu,module_config_raw_volume_auto,0x435u},
+    {Z62_MENU_SLOT+MODULE_CONFIG_RAW_VOLUME_A_SLOT,0x2f8du,module_config_raw_volume_a,0x435u},
+    {Z62_MENU_SLOT+MODULE_CONFIG_RAW_VOLUME_B_SLOT,0x2f8eu,module_config_raw_volume_b,0x435u}
+};
+
+static const struct z62_native_menu_item module_config_raw_mov_items[]={
+    {Z62_MENU_SLOT+MODULE_CONFIG_RAW_OFF_SLOT,0x2f8fu,module_config_raw_mov_off,0x435u},
+    {Z62_MENU_SLOT+MODULE_CONFIG_RAW_MOV_ON_SLOT,0x2f90u,module_config_raw_mov_on,0x435u}
 };
 
 static z62_u32 module_config_open_raw(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
@@ -293,7 +336,7 @@ static z62_u32 module_config_guide_21(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
 { (void)a;(void)b;(void)c;(void)d;return module_config_guide_apply(5); }
 
 static const struct z62_native_menu_item module_config_guide_items[]={
-    {Z62_MENU_SLOT+9u,0x2f65u,module_config_guide_off,0u},
+    {Z62_MENU_SLOT+15u,0x2f65u,module_config_guide_off,0u},
     {Z62_MENU_SLOT+10u,0x2f66u,module_config_guide_11,0u},
     {Z62_MENU_SLOT+11u,0x2f67u,module_config_guide_43,0u},
     {Z62_MENU_SLOT+12u,0x2f68u,module_config_guide_21,0u},
@@ -484,7 +527,7 @@ static const struct z62_native_menu_item module_config_pixel_root_items[]={
     {Z62_MENU_SLOT+35u,0x2f7cu,module_config_pixel_open_delay,0x435u},
     {Z62_MENU_SLOT+36u,0x2f7du,module_config_pixel_open_gap,0x435u},
     {Z62_MENU_SLOT+28u,0x2f75u,module_config_pixel_shoot,0x435u},
-    {Z62_MENU_SLOT+29u,0x2f76u,module_config_pixel_off,0x435u}
+    {Z62_MENU_SLOT+15u,0x2f76u,module_config_pixel_off,0x435u}
 };
 static const struct z62_native_menu_item module_config_pixel_shots_items[]={
     {Z62_MENU_SLOT+30u,0x2f77u,module_config_pixel_set4,0x435u},
@@ -496,7 +539,7 @@ static const struct z62_native_menu_item module_config_pixel_format_items[]={
     {Z62_MENU_SLOT+34u,0x2f7bu,module_config_pixel_set_lossless,0x435u}
 };
 static const struct z62_native_menu_item module_config_pixel_delay_items[]={
-    {Z62_MENU_SLOT+37u,0x2f7eu,module_config_pixel_delay_0u,0x435u},
+    {Z62_MENU_SLOT+15u,0x2f7eu,module_config_pixel_delay_0u,0x435u},
     {Z62_MENU_SLOT+38u,0x2f7fu,module_config_pixel_delay_1u,0x435u},
     {Z62_MENU_SLOT+39u,0x2f80u,module_config_pixel_delay_2u,0x435u},
     {Z62_MENU_SLOT+40u,0x2f81u,module_config_pixel_delay_3u,0x435u},
@@ -538,18 +581,32 @@ static void module_config_worker(void *ignored)
         if(!module_config_installed) {
 #if Z62_RAW12_VIDEO
             if(!module_config_raw_ready) {
-                z62_menu_set_label(MODULE_CONFIG_RAW_OFF_SLOT,"OFF");
+                z62_menu_set_label(MODULE_CONFIG_RAW_OFF_SLOT,"Off");
                 z62_menu_set_label(8,"12-bit");
                 z62_menu_set_label(MODULE_CONFIG_RAW_VOLUME_SLOT,
                                    module_config_raw_volume_labels[module_config_raw_volume()]);
                 z62_menu_set_label(MODULE_CONFIG_RAW_MOV_SLOT,
                                    module_config_raw_mov_labels[module_config_raw_suppress()]);
+                z62_menu_set_label(MODULE_CONFIG_RAW_VOLUME_AUTO_SLOT,"Auto");
+                z62_menu_set_label(MODULE_CONFIG_RAW_VOLUME_A_SLOT,"A (CFB)");
+                z62_menu_set_label(MODULE_CONFIG_RAW_VOLUME_B_SLOT,"B (SD)");
+                z62_menu_set_label(MODULE_CONFIG_RAW_MOV_ON_SLOT,"On");
             }
             if(!module_config_raw_ready &&
-               z62_native_menu_prepare(&module_config_raw_page,0,
-                                       module_config_raw_items,4)) {
+               (z62_native_menu_prepare(&module_config_raw_page,0,
+                                        module_config_raw_items,4) ||
+                z62_native_menu_prepare(&module_config_raw_volume_page,0,
+                                        module_config_raw_volume_items,3) ||
+                z62_native_menu_prepare(&module_config_raw_mov_page,0,
+                                        module_config_raw_mov_items,2))) {
                 MODULE_CONFIG_CALL(0x103dec95u,void,z62_u32)(10u);
                 continue;
+            }
+            if(!module_config_raw_ready) {
+                z62_native_menu_bind_back(&module_config_raw_volume_page,
+                                          module_config_raw_back_volume);
+                z62_native_menu_bind_back(&module_config_raw_mov_page,
+                                          module_config_raw_back_mov);
             }
             module_config_raw_ready=1;
             if(!module_config_ei_ready) {
@@ -577,7 +634,7 @@ static void module_config_worker(void *ignored)
             }
             module_config_hist_ready=1;
             if(!module_config_guide_ready) {
-                z62_menu_set_label(9,"Off");
+                z62_menu_set_label(15,"Off");
                 z62_menu_set_label(10,"1:1");
                 z62_menu_set_label(11,"4:3");
                 z62_menu_set_label(12,"2:1");
@@ -594,10 +651,10 @@ static void module_config_worker(void *ignored)
 #endif
 #if Z62_WITH_PIXEL_SHIFT
             if(!module_config_pixel_ready) {
+                z62_menu_set_label(15,"Off");
                 z62_menu_set_label(26,"Shots: 4");
                 z62_menu_set_label(27,"Format: Camera");
                 z62_menu_set_label(28,"Shoot");
-                z62_menu_set_label(29,"Off");
                 z62_menu_set_label(30,"4 shots");
                 z62_menu_set_label(31,"16 shots");
                 z62_menu_set_label(32,"Camera setting");
@@ -605,7 +662,6 @@ static void module_config_worker(void *ignored)
                 z62_menu_set_label(34,"Lossless");
                 z62_menu_set_label(35,"Delay: 2 s");
                 z62_menu_set_label(36,"Interval: ASAP");
-                z62_menu_set_label(37,"Off");
                 z62_menu_set_label(38,"1 s");
                 z62_menu_set_label(39,"2 s");
                 z62_menu_set_label(40,"3 s");
