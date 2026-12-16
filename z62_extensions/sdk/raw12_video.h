@@ -695,7 +695,11 @@ static z62_u32 rv_write_packet(z62_u32 slot)
 #if Z62_RAW12_VIDEO_ZRV13
     if(rv_write_failed) return 1;
     z62_u32 ordinal=rv_ordinal[slot]-rv_first_written_ordinal+1u;
+#if Z62_RAW12_VIDEO_COALESCE_GAPS
+    if(ordinal!=rv_written+gap_pages+1u) return 1;
+#else
     if(ordinal!=rv_written+1u) return 1;
+#endif
     z62_u32 *packet=(z62_u32 *)(rv_output[slot]-64u);
 #else
     _Alignas(64) z62_u32 packet[16];
