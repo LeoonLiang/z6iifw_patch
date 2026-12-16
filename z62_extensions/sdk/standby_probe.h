@@ -5,7 +5,7 @@
 #if Z62_RAW12_STANDBY_PROBE
 #define SBP_MAGIC 0x31504253u
 #define SBP_VERSION 1u
-#define SBP_SAMPLES 200u
+#define SBP_SAMPLES 150u
 #define SBP_INTERVAL_TICKS 4800000u
 #define SBP_WORDS 28u
 
@@ -106,7 +106,10 @@ static void standby_probe_step(void)
 {
     if(standby_probe_done) return;
     z62_u32 tick=RH_WORD(RH_TICK);
-    if(!standby_probe_start) standby_probe_start=tick;
+    if(!standby_probe_start) {
+        if((RH_WORD(0x20380300u)&255u)!=2u) return;
+        standby_probe_start=tick;
+    }
     if(standby_probe_count>=SBP_SAMPLES) {
         standby_probe_write();
         return;
