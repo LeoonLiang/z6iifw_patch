@@ -271,6 +271,7 @@ static volatile z62_u32 *rv_mxic_slot;
 static volatile z62_u32 rv_mxic_active;
 static z62_u32 rv_mxic_anchor;
 static z62_u32 rv_mxic_buf_begin,rv_mxic_buf_end;
+static z62_u32 rv_mxic_restore_control;
 
 static z62_u32 rv_mxic_sp(void)
 {
@@ -291,10 +292,20 @@ static struct rv_mxic_snapshot rv_mxic_take(void)
 
 static z62_u32 rv_mxic_is_video(const struct rv_mxic_snapshot *s)
 {
-    if(s->a==RVM_HD_PEER && s->b==RVM_HD_PEER)
-        return s->group==0xfcfcfc00u || s->group==0xfcfcfcf0u;
-    return s->a==s->b && (s->a==0x00a00002u || s->a==0x008c0002u) &&
-           (s->group==0xf8f8fc00u || s->group==0xf8f8fcf0u);
+    if(s->a==RVM_HD_PEER && s->b==RVM_HD_PEER &&
+       (s->group==0xfcfcfc00u || s->group==0xfcfcfcf0u)) return 1u;
+    if(s->a==0x00940002u && s->b==0x00940002u &&
+       (s->group==0xf8f8fc00u || s->group==0xf8f8fcf0u ||
+        s->group==0xfcfcfc00u || s->group==0xfcfcfcf0u)) return 1u;
+    if(s->a==s->b && (s->a==0x00a00002u || s->a==0x008c0002u) &&
+       (s->group==0xf8f8fc00u || s->group==0xf8f8fcf0u)) return 1u;
+    return 0u;
+}
+
+static z62_u32 rv_mxic_video_control(const struct rv_mxic_snapshot *s)
+{
+    if(s->a==0x00940002u && s->b==0x00940002u) return s->control;
+    return rv_mxic_is_video(s) ? RVM_VIDEO : 0u;
 }
 
 static z62_u32 rv_mxic_is_menu(const struct rv_mxic_snapshot *s)
@@ -311,13 +322,14 @@ static void rv_mxic_set(z62_u32 value)
 static void rv_mxic_end(z62_u32 bytes,z62_u32 elapsed)
 {
     struct rv_mxic_snapshot s=rv_mxic_take();
+    z62_u32 target=rv_mxic_restore_control;
     z62_u32 held=rv_mxic_is_video(&s) && s.control==0;
     z62_u32 wrote=0;
     for(z62_u32 i=0;i<3u;++i) {
-        if(rv_mxic_is_video(&s) && s.control!=RVM_VIDEO && !(s.control&~RVM_VIDEO)) {
-            rv_mxic_set(RVM_VIDEO);
+        if(target && rv_mxic_is_video(&s) && s.control!=target && !(s.control&~target)) {
+            rv_mxic_set(target);
             wrote=1;
-        } else if(wrote && rv_mxic_is_menu(&s) && s.control==RVM_VIDEO) {
+        } else if(wrote && rv_mxic_is_menu(&s) && s.control==target) {
             rv_mxic_set(0);
         } else {
             break;
@@ -328,7 +340,8 @@ static void rv_mxic_end(z62_u32 bytes,z62_u32 elapsed)
     rv_mxic_win.last[1]=s.a;
     rv_mxic_win.last[2]=s.b;
     rv_mxic_win.last[3]=s.group;
-    if((rv_mxic_is_video(&s) && s.control!=RVM_VIDEO) ||
+    rv_mxic_restore_control=0;
+    if((target && rv_mxic_is_video(&s) && s.control!=target) ||
        (wrote && rv_mxic_is_menu(&s) && s.control!=0u)) {
         ++rv_mxic_win.faults;
         rv_mxic_win.disabled=1;
@@ -357,7 +370,9 @@ static int rv_mxic_begin(void)
         rv_mxic_win.first[3]=s.group;
     }
     ++rv_mxic_win.checked;
-    if(!rv_mxic_is_video(&s) || s.control!=RVM_VIDEO) return 0;
+    z62_u32 target=rv_mxic_video_control(&s);
+    if(!target || s.control!=target) return 0;
+    rv_mxic_restore_control=target;
     ++rv_mxic_win.windows;
     rv_mxic_set(0);
     if(RH_WORD(RVM_CONTROL)==0) return 1;
@@ -492,8 +507,10 @@ static z62_u32 raw12_export_write(int file,void *buffer,z62_u32 size)
 #if Z62_RAW12_VIDEO_MXIC_TEST
         z62_u32 mxic_now[4]={RH_WORD(0x20012618u),RH_WORD(0x20012490u),RH_WORD(0x200124a0u),RH_WORD(0x20015010u)};
         ++rv_mxic_calls;
-        if(mxic_now[1]==0x00500002u && mxic_now[2]==0x00500002u &&
-           (mxic_now[3]==0xfcfcfc00u || mxic_now[3]==0xfcfcfcf0u)) ++rv_mxic_hd_calls;
+        if(mxic_now[1]==mxic_now[2] &&
+           (mxic_now[1]==0x00500002u || mxic_now[1]==0x00940002u) &&
+           (mxic_now[3]==0xfcfcfc00u || mxic_now[3]==0xfcfcfcf0u ||
+            mxic_now[3]==0xf8f8fc00u || mxic_now[3]==0xf8f8fcf0u)) ++rv_mxic_hd_calls;
         if(mxic_now[0]!=0x01000002u) ++rv_mxic_control_nonvideo;
         if(rv_mxic_calls==1u) for(z62_u32 i=0;i<4u;++i) rv_mxic_first[i]=mxic_now[i];
         for(z62_u32 i=0;i<4u;++i) rv_mxic_write_before[i]=mxic_now[i];
@@ -533,8 +550,10 @@ static z62_u32 raw12_export_write(int file,void *buffer,z62_u32 size)
             rv_mxic_last[i]=mxic_now[i];
         }
         if(rv_mxic_write_samples<0xffffffffu) ++rv_mxic_write_samples;
-        if(mxic_now[1]==0x00500002u && mxic_now[2]==0x00500002u &&
-           (mxic_now[3]==0xfcfcfc00u || mxic_now[3]==0xfcfcfcf0u)) ++rv_mxic_write_hd_samples;
+        if(mxic_now[1]==mxic_now[2] &&
+           (mxic_now[1]==0x00500002u || mxic_now[1]==0x00940002u) &&
+           (mxic_now[3]==0xfcfcfc00u || mxic_now[3]==0xfcfcfcf0u ||
+            mxic_now[3]==0xf8f8fc00u || mxic_now[3]==0xf8f8fcf0u)) ++rv_mxic_write_hd_samples;
 #endif
 #if Z62_RAW12_VIDEO
         z62_u32 write_elapsed=RH_WORD(RH_TICK)-write_start;
