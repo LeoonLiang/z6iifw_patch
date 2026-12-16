@@ -23,7 +23,8 @@
 | `tools/build_loader_firmware.py` | 本项目（提交 `026bdad`） | 用固定内置 host 和容器参数生成加载器升级包，不需要 K8 |
 | `tools/hmp_send.py` | 本项目 | 通过 TCP 向 QEMU HMP 发送按键或监视器命令 |
 | `tools/measure_pixel_shift.py` | 本项目 | 读取 14-bit packed NEF，按 2×2 Bayer 单元平均、高通去除照明后用亚像素仿射配准测量帧间位移/旋转（需 NumPy） |
-| `tools/pixel_shift_merge.py` | 本项目 | 给 Z6II 四张 NEF 追加像素位移 MakerNote 标签，或自动对齐并合成 16-bit 线性 RGB DNG（需 NumPy） |
+| `tools/pixel_shift_merge.py` | 本项目 | 给 Z6II NEF 追加像素位移 MakerNote 标签，或对 4/16 张做内容对齐并合成 16-bit 线性 RGB DNG（需 NumPy） |
+| `tools/nef_lossless.py`、`tools/nef_lossless.c` | 本项目 | 通过轻量 C 辅助库解码 Nikon 14-bit 无损压缩 NEF RAW strip（首次运行时自动编译） |
 | `decrypt_firmware.py`、`repack_firmware.py` | 本项目早期固件脚本（提交 `2f66d30`，需要 NumPy） | 旧式固件容器解密校验、重打包与重新签名 |
 | `../nikon-fw-key-tool/other_researches/qemu-expeed` | 第三方 `abaeyens/qemu-expeed`（GPL-2.0-or-later；本地有 macOS 构建适配和未提交修改） | 运行 Z6II C1.70 主、副固件的 QEMU 模拟器 |
 | `../nikon-fw-key-tool/other_researches/z7ii-extensions` | 第三方 `JKWTCN/z7ii-extensions`（MIT） | Z7II 双端/波形图/竖屏等实现参考；**Z7II 地址不能直接用于 Z6II** |
@@ -266,9 +267,9 @@ python3 -B artifacts/dual-e6-v1/check.py
 - 生成物和清单放 `artifacts/<版本>/`；所有测试命令、输入哈希、QEMU 参数和结论要按[研究记录约定](../AGENTS.md)同步写入 `docs/research-notes.md`。
 - 每次构建后先读 manifest 和 `loader.json`，核对 SHA-256、配置和入口；密钥材料只放本地忽略路径。
 
-## 8. 像素位移四张元数据与电脑端 DNG 合成
+## 8. 像素位移元数据与电脑端 DNG 合成
 
-`tools/pixel_shift_merge.py` 面向 Z 6II 的 14-bit 未压缩 NEF：
+`tools/pixel_shift_merge.py` 面向 Z 6II 的 14-bit 未压缩 packed 和 14-bit 无损压缩 NEF：
 
 ```sh
 # 复制 NEF 后追加 Nikon 0x51/0x56/0x5e 像素位移 MakerNote 标签（不修改原文件）
@@ -279,9 +280,13 @@ python3 tools/pixel_shift_merge.py info tagged/*.NEF
 # 自动配准四张（中心→X→X+Y→Y）并合成 6048×4024 16-bit 线性 RGB DNG
 python3 tools/pixel_shift_merge.py merge tagged/DSC_0887.NEF tagged/DSC_0888.NEF \
   tagged/DSC_0889.NEF tagged/DSC_0890.NEF --output merged.dng --json shifts.json
+# 十六张：按 MakerNote 帧号排序，逐帧仿射配准，合成 12096×8048 16-bit 线性 RGB DNG
+python3 tools/pixel_shift_merge.py merge /path/to/DSC_09*.NEF --output merged16.dng --json shifts16.json
 ```
 
 - `tag` 在原文件副本末尾追加新的 MakerNote 副本并更新 Exif 的 MakerNote 引用；保留旧 Makernote。默认 group 由所在目录的前导数字和文件编号推导，也可用 `--group`、`--card` 覆盖。
-- `merge` 通过 2×2 Bayer 平均和亚像素仿射配准估计四张相对中心帧的位移，与名义角点 `(0,0)/(-1,0)/(-1,+1)/(0,+1)` 的残差用于同 Bayer 颜色邻点插值；`--no-align` 跳过配准直接按名义角点合成。
-- DNG 为未压缩 16-bit 线性 RGB、`BlackLevel=4×NEF black`、`WhiteLevel=65532`、`ColorMatrix1` 使用 `tools/z62_canoe_color_profile.json`，`AsShotNeutral` 由每张 NEF MakerNote 白平衡换算。
-- 2026-12-15 用 `DSC_0887–0890` 验证：四张配准残差 `(+0.144,-0.020)/(+0.145,-0.258)/(-0.050,-0.266)` px，生成 146,024,960 字节 DNG；`exiftool -validate` 返回 OK，`sips`/`ffprobe` 识别为 6048×4024 RGB DNG，首带像素与源 RAW 抽样一致。`tag` 后 exiftool 识别 `PixelShiftActive: Yes`，Preview IFD 偏移已随 36 字节增长正确迁移。
+- `merge` 接受 4 或 16 个 NEF。四张路径通过 2×2 Bayer 平均和亚像素仿射配准估计相对中心帧的位移，与名义角点 `(0,0)/(-1,0)/(-1,+1)/(0,+1)` 的残差用于同 Bayer 颜色邻点插值；`--no-align` 跳过配准直接按名义角点合成。十六张路径要求完整的相机标签帧 1/16–16/16（输入顺序任意，按帧号排序），以帧号 1 为参考逐帧做亚像素仿射配准（平移、旋转、缩放、剪切），按 4×4 半像素网格把 16 帧样本累积到 2 倍分辨率的 2×2 子相位；`--translation-only` 忽略旋转/缩放/剪切，`--no-align` 使用名义网格。它不依赖 NX Studio 的名义网格合并。
+- 14-bit 无损压缩 strip 由 `tools/nef_lossless.c` 解码：`tools/nef_lossless.py` 首次调用时用 `cc -O3 -shared -fPIC` 编译到系统临时目录并缓存，使用 MakerNote `0x96` 的 `F0` 四相位初始预测值，按 Nikon 14-bit lossless Huffman 表解码。
+- DNG 为未压缩 16-bit 线性 RGB、`BlackLevel=4×NEF black`、`WhiteLevel=65532`、`ColorMatrix1` 使用 `tools/z62_canoe_color_profile.json`，`AsShotNeutral` 由 NEF MakerNote 白平衡换算。
+- 2026-12-15 用 `DSC_0887–0890` 验证四张：配准残差 `(+0.144,-0.020)/(+0.145,-0.258)/(-0.050,-0.266)` px，生成 146,024,960 字节 DNG；`exiftool -validate` 返回 OK，`sips`/`ffprobe` 识别为 6048×4024 RGB DNG，首带像素与源 RAW 抽样一致。`tag` 后 exiftool 识别 `PixelShiftActive: Yes`，Preview IFD 偏移已随 36 字节增长正确迁移。
+- 2026-12-16 用 `DSC_0961–0976` 验证十六张无损压缩：输出 584,093,696 字节（12096×8048、16-bit 线性 RGB）DNG，`exiftool -validate` OK；四个裁切区域测量 2×2 子相位残差约 `0.003–0.009` RAW 像素（同组 NX Studio NEFX 约 `0.014–0.030` px），均值与 NEFX 一致。该验证使用真实 16 张 NEF 的内容配准 DNG 流程，不是 NX Studio 合成。

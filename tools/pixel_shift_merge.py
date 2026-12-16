@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tag and merge Nikon Z 6II four-shot pixel-shift NEFs on a computer."""
+"""Tag and merge Nikon Z 6II pixel-shift NEFs on a computer."""
 import argparse
 import json
 import math
@@ -11,8 +11,16 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import measure_pixel_shift as measure
+import nef_lossless
 
 NOMINAL_SHIFTS = ((0.0, 0.0), (-1.0, 0.0), (-1.0, 1.0), (0.0, 1.0))
+GRID_POSITIONS = (
+    (0, 0), (2, 0), (2, 2), (0, 2),
+    (1, 0), (3, 0), (3, 2), (1, 2),
+    (1, 1), (3, 1), (3, 3), (1, 3),
+    (0, 1), (2, 1), (2, 3), (0, 3),
+)
+NOMINAL_16 = tuple((-0.5 * x, 0.5 * y) for x, y in GRID_POSITIONS)
 TYPE_WIDTHS = {1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 7: 1, 8: 2, 9: 4, 10: 8, 11: 4, 12: 8}
 DNG_HEADER_BYTES = 2048
 DNG_STRIP_ROWS = 128
@@ -112,10 +120,19 @@ def read_nef(path):
     packed_format = struct.unpack_from("<H", fmt_raw, 0)[0]
     if (left, top, crop_width, crop_height) != (8, 8, 6048, 4024):
         raise ValueError(f"{path}: unsupported crop {(left, top, crop_width, crop_height)}")
+    predictor = None
     if packed_format == 10:
         if bits != 14 or strip_bytes != row_bytes * height:
             raise ValueError(f"{path}: unexpected packed 14-bit RAW strip size")
-    elif packed_format != 3:
+    elif packed_format == 3:
+        if bits != 14:
+            raise ValueError(f"{path}: lossless merge requires 14-bit NEFs, got {bits}-bit")
+        pred_entry = note_tag(0x96)
+        if pred_entry is None:
+            raise ValueError(f"{path}: missing lossless predictor MakerNote tag 0x96")
+        pred_raw, _, _ = note_entry_values(0x96)
+        predictor = nef_lossless.parse_predictor(pred_raw)
+    else:
         raise ValueError(f"{path}: expected MakerNote format 3 (lossless) or 10 (packed 14-bit), got {packed_format}")
     if not all(value == 1008 for value in black):
         raise ValueError(f"{path}: unexpected black level {black}")
@@ -141,11 +158,11 @@ def read_nef(path):
             group = frame = shots = None
     return {
         "path": Path(path), "data": data, "model": model, "orientation": orientation,
-        "width": width, "height": height, "row_bytes": row_bytes,
+        "width": width, "height": height, "row_bytes": row_bytes, "bits": bits,
         "strip": strip, "strip_bytes": strip_bytes, "note_format": packed_format,
         "left": left, "top": top, "crop_width": crop_width, "crop_height": crop_height,
         "black": black, "wb": wb, "note": note, "note_entry": note_entry,
-        "note_offset": note_offset, "note_size": note_size,
+        "note_offset": note_offset, "note_size": note_size, "predictor": predictor,
         "group": group, "frame": frame, "shots": shots,
     }
 
@@ -153,6 +170,9 @@ def read_nef(path):
 def decode_raw(info):
     data = info["data"]
     width, height, row_bytes = info["width"], info["height"], info["row_bytes"]
+    if info["note_format"] == 3:
+        strip = memoryview(data)[info["strip"]:info["strip"] + info["strip_bytes"]]
+        return nef_lossless.decode_lossless(strip, width, height, info["predictor"])
     width4 = width // 4
     out = np.empty((height, width), dtype=np.uint16)
     for row0 in range(0, height, 512):
@@ -390,23 +410,10 @@ def build_header(entries, size):
     return bytes(header)
 
 
-def write_dng(path, raw_frames, measured, info):
-    left, top = info["left"], info["top"]
-    width, height = info["crop_width"], info["crop_height"]
-    raw_width, raw_height = info["width"], info["height"]
-    strips = (height + DNG_STRIP_ROWS - 1) // DNG_STRIP_ROWS
-    strip_bytes_full = DNG_STRIP_ROWS * width * 6
-    strip_byte_counts = []
-    for strip in range(strips):
-        rows = min(DNG_STRIP_ROWS, height - strip * DNG_STRIP_ROWS)
-        strip_byte_counts.append(rows * width * 6)
-    strip_offsets = []
-    offset = DNG_HEADER_BYTES
-    for count in strip_byte_counts:
-        strip_offsets.append(offset)
-        offset += count
+def dng_header(width, height, strip_offsets, strip_byte_counts, strip_rows, info):
     black = info["black"]
     neutral = as_shot_neutral(info["wb"])
+    strips = len(strip_byte_counts)
     entries = [
         (254, 4, 1, [0]),
         (256, 4, 1, [width]),
@@ -419,7 +426,7 @@ def write_dng(path, raw_frames, measured, info):
         (273, 4, strips, strip_offsets),
         (274, 3, 1, [info["orientation"]]),
         (277, 3, 1, [3]),
-        (278, 4, 1, [DNG_STRIP_ROWS]),
+        (278, 4, 1, [strip_rows]),
         (279, 4, strips, strip_byte_counts),
         (284, 3, 1, [1]),
         (305, 2, 0, "z62 pixel_shift_merge"),
@@ -432,7 +439,30 @@ def write_dng(path, raw_frames, measured, info):
         (50728, 5, 3, neutral),
         (50778, 3, 1, [21]),
     ]
-    header = build_header(entries, DNG_HEADER_BYTES)
+    return build_header(entries, DNG_HEADER_BYTES)
+
+
+def dng_strip_layout(width, height):
+    strips = (height + DNG_STRIP_ROWS - 1) // DNG_STRIP_ROWS
+    strip_byte_counts = []
+    for strip in range(strips):
+        rows = min(DNG_STRIP_ROWS, height - strip * DNG_STRIP_ROWS)
+        strip_byte_counts.append(rows * width * 6)
+    strip_offsets = []
+    offset = DNG_HEADER_BYTES
+    for count in strip_byte_counts:
+        strip_offsets.append(offset)
+        offset += count
+    return strip_offsets, strip_byte_counts
+
+
+def write_dng(path, raw_frames, measured, info):
+    left, top = info["left"], info["top"]
+    width, height = info["crop_width"], info["crop_height"]
+    raw_width, raw_height = info["width"], info["height"]
+    strip_offsets, strip_byte_counts = dng_strip_layout(width, height)
+    strips = len(strip_byte_counts)
+    header = dng_header(width, height, strip_offsets, strip_byte_counts, DNG_STRIP_ROWS, info)
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("wb") as output:
@@ -488,12 +518,114 @@ def write_dng(path, raw_frames, measured, info):
     return path
 
 
+def make_affine_transform(result, info, translation_only=False, nominal=None):
+    if nominal is not None:
+        return np.eye(2, dtype=np.float64), np.array(nominal, dtype=np.float64)
+    rotation = 0.0 if translation_only else math.radians(result["rotation_deg"])
+    scale = 0.0 if translation_only else result["scale_percent"] / 100.0
+    shear = 0.0 if translation_only else result["shear_percent"] / 100.0
+    cosine, sine = math.cos(rotation), math.sin(rotation)
+    matrix = np.array([
+        [(1.0 + scale) * cosine, -(1.0 + scale) * sine + shear],
+        [(1.0 + scale) * sine, (1.0 + scale) * cosine],
+    ], dtype=np.float64)
+    translation = np.array([-result["dx"], -result["dy"]], dtype=np.float64)
+    inverse = np.linalg.inv(matrix)
+    high_width = info["width"] // 4 - 32
+    high_height = info["height"] // 4 - 32
+    center = np.array([
+        4.0 * (high_width / 2.0) + 65.5,
+        4.0 * (high_height / 2.0) + 65.5,
+    ], dtype=np.float64)
+    offset = center - inverse @ (center + translation)
+    return inverse, offset
+
+
+def write_dng_16(path, raw_frames, transforms, nominal, info):
+    scale = 2
+    width = info["crop_width"] * scale
+    height = info["crop_height"] * scale
+    left, top = info["left"], info["top"]
+    raw_width, raw_height = info["width"], info["height"]
+    if len(raw_frames) != 16 or len(transforms) != 16:
+        raise ValueError("16-shot merge needs 16 frames")
+    strip_offsets, strip_byte_counts = dng_strip_layout(width, height)
+    strips = len(strip_byte_counts)
+    header = dng_header(width, height, strip_offsets, strip_byte_counts, DNG_STRIP_ROWS, info)
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    x_selected = [np.arange(subx, width, 2, dtype=np.int32) for subx in (0, 1)]
+    with path.open("wb") as output:
+        output.write(header)
+        for strip in range(strips):
+            row_start = strip * DNG_STRIP_ROWS
+            rows = min(DNG_STRIP_ROWS, height - row_start)
+            r_acc = np.zeros((rows, width), dtype=np.float32)
+            g_acc = np.zeros((rows, width), dtype=np.float32)
+            b_acc = np.zeros((rows, width), dtype=np.float32)
+            for frame in range(16):
+                xidx, yidx = GRID_POSITIONS[frame]
+                subx, suby = xidx & 1, yidx & 1
+                nominal_x, nominal_y = nominal[frame]
+                local_start = (suby - (row_start & 1)) & 1
+                if local_start >= rows:
+                    continue
+                local_rows = np.arange(local_start, rows, 2, dtype=np.int32)
+                local_cols = x_selected[subx]
+                qx = left + local_cols.astype(np.float64) * 0.5
+                qy = top + (row_start + local_rows).astype(np.float64) * 0.5
+                matrix, offset = transforms[frame]
+                px = matrix[0, 0] * qx[None, :] + matrix[0, 1] * qy[:, None] + offset[0]
+                py = matrix[1, 0] * qx[None, :] + matrix[1, 1] * qy[:, None] + offset[1]
+                u_nominal = qx[None, :] + nominal_x
+                v_nominal = qy[:, None] + nominal_y
+                u0 = np.rint(u_nominal).astype(np.int32)
+                v0 = np.rint(v_nominal).astype(np.int32)
+                rx = px - u_nominal
+                ry = py - v_nominal
+                if max(np.max(np.abs(rx)), np.max(np.abs(ry))) >= 1.9:
+                    raise ValueError(
+                        f"frame {frame + 1}: alignment residual exceeds same-color interpolation range")
+                step_x = np.where(rx > 0, 2, np.where(rx < 0, -2, 0)).astype(np.int32)
+                step_y = np.where(ry > 0, 2, np.where(ry < 0, -2, 0)).astype(np.int32)
+                tx = (np.abs(rx) * 0.5).astype(np.float32)
+                ty = (np.abs(ry) * 0.5).astype(np.float32)
+                u1 = u0 + step_x
+                v1 = v0 + step_y
+                if (min(int(u0.min()), int(u1.min())) < 0 or
+                        max(int(u0.max()), int(u1.max())) >= raw_width or
+                        min(int(v0.min()), int(v1.min())) < 0 or
+                        max(int(v0.max()), int(v1.max())) >= raw_height):
+                    raise ValueError(f"frame {frame + 1}: aligned sample window leaves the RAW area")
+                raw = raw_frames[frame]
+                a = raw[v0, u0].astype(np.float32)
+                b = raw[v0, u1].astype(np.float32)
+                c = raw[v1, u0].astype(np.float32)
+                d = raw[v1, u1].astype(np.float32)
+                value = ((1.0 - tx) * (1.0 - ty) * a + tx * (1.0 - ty) * b +
+                         (1.0 - tx) * ty * c + tx * ty * d)
+                channel = ((u0 & 1) + (v0 & 1))
+                r_view = r_acc[local_start::2, subx::2]
+                g_view = g_acc[local_start::2, subx::2]
+                b_view = b_acc[local_start::2, subx::2]
+                r_view[channel == 0] += value[channel == 0]
+                g_view[channel == 1] += value[channel == 1]
+                b_view[channel == 2] += value[channel == 2]
+            rgb = np.empty((rows, width, 3), dtype="<u2")
+            rgb[..., 0] = np.clip(np.rint(r_acc * 4.0), 0, 65532).astype(np.uint16)
+            rgb[..., 1] = np.clip(np.rint(g_acc * 2.0), 0, 65532).astype(np.uint16)
+            rgb[..., 2] = np.clip(np.rint(b_acc * 4.0), 0, 65532).astype(np.uint16)
+            output.write(rgb.tobytes())
+    return path
+
+
 def command_merge(args):
-    if len(args.nef) != 4:
-        raise SystemExit("merge expects exactly four NEF files in shot order")
+    if len(args.nef) not in (4, 16):
+        raise SystemExit("merge expects four or sixteen NEF files")
+    if len(args.nef) == 16:
+        command_merge_16(args)
+        return
     infos = [read_nef(path) for path in args.nef]
-    if any(info["note_format"] != 10 for info in infos):
-        raise SystemExit("merge requires uncompressed packed 14-bit NEFs; use NX Studio for lossless compressed series")
     raw_frames = [decode_raw(info) for info in infos]
     cells = [raw.reshape(raw.shape[0] // 2, 2, raw.shape[1] // 2, 2)
              .mean(axis=(1, 3)).astype(np.float32) for raw in raw_frames]
@@ -520,6 +652,77 @@ def command_merge(args):
     print(f"wrote {output}")
 
 
+def command_merge_16(args):
+    infos = [read_nef(path) for path in args.nef]
+    if any(info["shots"] != 16 or info["frame"] is None for info in infos):
+        raise SystemExit("16-shot merge requires camera-tagged frames 1/16..16/16")
+    groups = {info["group"] for info in infos}
+    if len(groups) != 1 or None in groups:
+        raise SystemExit("16-shot merge inputs do not share one pixel-shift group")
+    infos.sort(key=lambda info: info["frame"])
+    if [info["frame"] for info in infos] != list(range(1, 17)):
+        raise SystemExit("16-shot merge needs one complete series of frames 1..16")
+    reference = infos[0]
+    for info in infos[1:]:
+        if (info["crop_width"], info["crop_height"], info["left"], info["top"]) != (
+                reference["crop_width"], reference["crop_height"], reference["left"], reference["top"]):
+            raise SystemExit("16-shot merge inputs have different crop geometry")
+        if info["black"] != reference["black"] or info["wb"] != reference["wb"]:
+            raise SystemExit("16-shot merge inputs have different black level or white balance")
+    raw_frames = [decode_raw(info) for info in infos]
+    for info in infos:
+        info["data"] = b""
+    cells = [raw.reshape(raw.shape[0] // 2, 2, raw.shape[1] // 2, 2)
+             .mean(axis=(1, 3)).astype(np.float32) for raw in raw_frames]
+    high = [measure.high_pass(cell) for cell in cells]
+    transforms = []
+    measurements = []
+    for frame in range(16):
+        if args.no_align:
+            result = {
+                "dx": NOMINAL_16[frame][0], "dy": NOMINAL_16[frame][1],
+                "rotation_deg": 0.0, "scale_percent": 0.0, "shear_percent": 0.0,
+                "residual": 0.0,
+            }
+            transform = make_affine_transform(result, reference, nominal=NOMINAL_16[frame])
+        elif frame == 0:
+            result = {
+                "dx": 0.0, "dy": 0.0, "rotation_deg": 0.0,
+                "scale_percent": 0.0, "shear_percent": 0.0, "residual": 0.0,
+            }
+            transform = make_affine_transform(result, reference)
+        else:
+            result = measure.register(high[0], high[frame], True)
+            transform = make_affine_transform(
+                result, reference, translation_only=args.translation_only)
+        transforms.append(transform)
+        measurements.append({
+            "frame": frame + 1, "nominal": list(NOMINAL_16[frame]),
+            "dx": result["dx"], "dy": result["dy"],
+            "rotation_deg": result["rotation_deg"],
+            "scale_percent": result["scale_percent"],
+            "shear_percent": result["shear_percent"],
+            "residual": result["residual"],
+        })
+    print("frame  measured_dx  measured_dy  residual_dx  residual_dy  rot_deg    scale_%   shear_%")
+    for item in measurements:
+        nx, ny = item["nominal"]
+        print(f"{item['frame']:5d}  {item['dx']:+11.3f}  {item['dy']:+11.3f}  "
+              f"{item['dx'] - nx:+11.3f}  {item['dy'] - ny:+11.3f}  "
+              f"{item['rotation_deg']:+8.4f}  {item['scale_percent']:+8.4f}  "
+              f"{item['shear_percent']:+8.4f}")
+    if args.json:
+        Path(args.json).write_text(json.dumps({
+            "inputs": [str(info["path"]) for info in infos],
+            "nominal": NOMINAL_16,
+            "measured": measurements,
+            "translation_only": args.translation_only,
+        }, indent=2) + "\n")
+    output = args.output or Path(args.nef[0]).with_name(Path(args.nef[0]).stem + "_merge.dng")
+    write_dng_16(output, raw_frames, transforms, NOMINAL_16, reference)
+    print(f"wrote {output}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -534,10 +737,12 @@ def main():
     info = sub.add_parser("info", help="show pixel-shift MakerNote tags")
     info.add_argument("nef", nargs="+", type=Path)
     info.set_defaults(function=command_info)
-    merge = sub.add_parser("merge", help="merge four NEFs to a 16-bit linear RGB DNG")
-    merge.add_argument("nef", nargs=4, type=Path)
+    merge = sub.add_parser("merge", help="merge four or sixteen NEFs to a 16-bit linear RGB DNG")
+    merge.add_argument("nef", nargs="+", type=Path)
     merge.add_argument("--output", type=Path)
     merge.add_argument("--no-align", action="store_true")
+    merge.add_argument("--translation-only", action="store_true",
+                       help="ignore measured rotation/scale/shear for 16-shot merge")
     merge.add_argument("--json", type=Path)
     merge.set_defaults(function=command_merge)
     args = parser.parse_args()
