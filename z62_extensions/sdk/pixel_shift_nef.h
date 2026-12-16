@@ -172,11 +172,12 @@ static z62_u32 pxn_find_note(unsigned char *scan, z62_u32 *file, z62_u32 *where,
         pxn_tag_value(scan, 0x101, 4) != PXN_RAW_HEIGHT ||
         pxn_tag_value(scan, 0x102, 3) != 14 || pxn_tag_value(scan, 0x103, 3) != 34713) return 0;
     z62_u32 strip = pxn_tag_value(scan, 0x111, 4);
-    *packed_raw = pxn_tag_value(scan, 0x106, 3) == 32803 &&
-        pxn_tag_value(scan, 0x115, 3) == 1 &&
-        pxn_tag_value(scan, 0x116, 4) == PXN_RAW_HEIGHT &&
-        pxn_tag_value(scan, 0x117, 4) == PXN_PACKED_BYTES &&
-        strip >= 8 && strip <= file[6] && PXN_PACKED_BYTES <= file[6] - strip;
+    z62_u32 strip_bytes = pxn_tag_value(scan, 0x117, 4);
+    if (pxn_tag_value(scan, 0x106, 3) != 32803 ||
+        pxn_tag_value(scan, 0x115, 3) != 1 ||
+        pxn_tag_value(scan, 0x116, 4) != PXN_RAW_HEIGHT ||
+        !strip_bytes || strip < 8 || strip > file[6] || strip_bytes > file[6] - strip) return 0;
+    *packed_raw = strip_bytes == PXN_PACKED_BYTES;
     if (!pxn_directory(scan, file, exif)) return 0;
     unsigned char *desc = pxn_entry(scan, 0x927c);
     if (!desc || pxn_u16(desc + 2) != 7 || pxn_u32(desc + 4) < 3) return 0;
@@ -240,7 +241,7 @@ static int pxn_expand_note(unsigned char *note, z62_u32 size, z62_u32 group, uns
     if (!pxn_match(position, 7, 20) || !pxn_match(preview, 4, 1) ||
         !pxn_match(compression, 3, 1)) return 0;
     unsigned format = pxn_u16(compression + 8);
-    if (format != 10 || !packed_raw) return 0;
+    if ((format != 10u && format != 3u) || (format == 10u && !packed_raw)) return 0;
     z62_u32 pos = pxn_u32(position + 8), prev = pxn_u32(preview + 8);
     if (pos < end - 10 || pos > size - 30 || prev < end - 10 || prev > size - 16) return 0;
     if (!pxn_equal(note + pos + 10, version, 4) || !pxn_u32(note + pos + 18) ||
@@ -302,7 +303,7 @@ static int pxn_tag_nef(z62_u32 id, z62_u32 group, unsigned frame, unsigned shots
     z62_u32 where = 0, bytes = 0, root = 0;
     int packed_raw = 0;
     z62_u32 patch = pxn_find_note(pxn_scan, file, &where, &bytes, &root, &packed_raw);
-    if (!patch || bytes + PXN_EXTRA > sizeof(pxn_note) || !packed_raw) {
+    if (!patch || bytes + PXN_EXTRA > sizeof(pxn_note)) {
         pxn_close(file);
         return 0;
     }

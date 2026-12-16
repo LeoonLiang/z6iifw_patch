@@ -86,7 +86,7 @@ def read_nef(path):
     row_bytes = (width * 14 // 8 + 15) & ~15
     if width != 6064 or height != 4040 or bits != 14 or compression != 34713 or photometric != 32803:
         raise ValueError(f"{path}: unsupported RAW layout")
-    if strip_bytes != row_bytes * height or strip + strip_bytes > len(data):
+    if strip_bytes <= 0 or strip + strip_bytes > len(data):
         raise ValueError(f"{path}: unexpected RAW strip size")
     maker = find_entry(data, exif, 0x927C)
     if maker is None:
@@ -112,8 +112,11 @@ def read_nef(path):
     packed_format = struct.unpack_from("<H", fmt_raw, 0)[0]
     if (left, top, crop_width, crop_height) != (8, 8, 6048, 4024):
         raise ValueError(f"{path}: unsupported crop {(left, top, crop_width, crop_height)}")
-    if packed_format != 10:
-        raise ValueError(f"{path}: expected packed 14-bit MakerNote format 10, got {packed_format}")
+    if packed_format == 10:
+        if strip_bytes != row_bytes * height:
+            raise ValueError(f"{path}: unexpected packed 14-bit RAW strip size")
+    elif packed_format != 3:
+        raise ValueError(f"{path}: expected MakerNote format 3 (lossless) or 10 (packed 14-bit), got {packed_format}")
     if not all(value == 1008 for value in black):
         raise ValueError(f"{path}: unexpected black level {black}")
     if not all(denominator and numerator for numerator, denominator in wb):
@@ -139,7 +142,7 @@ def read_nef(path):
     return {
         "path": Path(path), "data": data, "model": model, "orientation": orientation,
         "width": width, "height": height, "row_bytes": row_bytes,
-        "strip": strip, "strip_bytes": strip_bytes,
+        "strip": strip, "strip_bytes": strip_bytes, "note_format": packed_format,
         "left": left, "top": top, "crop_width": crop_width, "crop_height": crop_height,
         "black": black, "wb": wb, "note": note, "note_entry": note_entry,
         "note_offset": note_offset, "note_size": note_size,
@@ -238,7 +241,7 @@ def append_pixel_shift_note(info, group, frame, shots):
     insert_note_entry(note, 0x56, 7, 16, data_at + 24 - 10)
     insert_note_entry(note, 0x5E, 7, 28, data_at + 40 - 10)
     note[data_at:data_at + 4] = b"0102"
-    put_u16(note, data_at + 10, 10)
+    put_u16(note, data_at + 10, info["note_format"])
     note[data_at + 24:data_at + 28] = b"0100"
     put_u32(note, data_at + 28, group)
     put_u32(note, data_at + 32, frame)
@@ -489,6 +492,8 @@ def command_merge(args):
     if len(args.nef) != 4:
         raise SystemExit("merge expects exactly four NEF files in shot order")
     infos = [read_nef(path) for path in args.nef]
+    if any(info["note_format"] != 10 for info in infos):
+        raise SystemExit("merge requires uncompressed packed 14-bit NEFs; use NX Studio for lossless compressed series")
     raw_frames = [decode_raw(info) for info in infos]
     cells = [raw.reshape(raw.shape[0] // 2, 2, raw.shape[1] // 2, 2)
              .mean(axis=(1, 3)).astype(np.float32) for raw in raw_frames]
