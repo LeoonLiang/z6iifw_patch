@@ -495,13 +495,15 @@ static z62_u32 raw12_export_write(int file,void *buffer,z62_u32 size)
 #if Z62_RAW12_VIDEO_MXIC_WINDOW
         int rv_mxic_coarse=0;
         z62_u32 rv_mxic_t0=0;
-        rv_mxic_anchor=rv_mxic_sp();
-        rv_mxic_buf_begin=(z62_u32)request.buffer;
-        rv_mxic_buf_end=rv_mxic_buf_begin+count;
-        __atomic_store_n(&rv_mxic_active,1u,__ATOMIC_RELEASE);
-        if(!rv_mxic_orig_submit) {
-            rv_mxic_coarse=rv_mxic_begin();
-            rv_mxic_t0=RH_WORD(RH_TICK);
+        if(rv_mxic_win.probe_done) {
+            rv_mxic_anchor=rv_mxic_sp();
+            rv_mxic_buf_begin=(z62_u32)request.buffer;
+            rv_mxic_buf_end=rv_mxic_buf_begin+count;
+            __atomic_store_n(&rv_mxic_active,1u,__ATOMIC_RELEASE);
+            if(!rv_mxic_orig_submit) {
+                rv_mxic_coarse=rv_mxic_begin();
+                rv_mxic_t0=RH_WORD(RH_TICK);
+            }
         }
 #endif
 #if Z62_RAW12_VIDEO_DIRECT_WRITE
@@ -510,8 +512,10 @@ static z62_u32 raw12_export_write(int file,void *buffer,z62_u32 size)
         z62_u32 result=RH_CALL(0x105c17e5,z62_u32,int,void *,z62_u32,z62_u32 *)(file,&request,count,&actual);
 #endif
 #if Z62_RAW12_VIDEO_MXIC_WINDOW
-        __atomic_store_n(&rv_mxic_active,0u,__ATOMIC_RELEASE);
-        if(rv_mxic_coarse) rv_mxic_end((result || actual!=count) ? 0u : actual,RH_WORD(RH_TICK)-rv_mxic_t0);
+        if(rv_mxic_win.probe_done) {
+            __atomic_store_n(&rv_mxic_active,0u,__ATOMIC_RELEASE);
+            if(rv_mxic_coarse) rv_mxic_end((result || actual!=count) ? 0u : actual,RH_WORD(RH_TICK)-rv_mxic_t0);
+        }
 #endif
 #if Z62_RAW12_VIDEO_MXIC_TEST
         mxic_now[0]=RH_WORD(0x20012618u);

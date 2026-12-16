@@ -1294,7 +1294,6 @@ static z62_u32 rv_start(void)
     rv_mxic_win.last_caller=rv_mxic_win.last_bytes=rv_mxic_win.last_address=0;
     rv_mxic_win.last_event=rv_mxic_win.last_status=0;
     for(z62_u32 i=0;i<4u;++i) rv_mxic_win.first[i]=rv_mxic_win.last[i]=0;
-    rv_mxic_discover();
     rv_mxic_install();
 #endif
     rv_wb_initial_valid=rv_wb_sample(&rv_wb_initial);
@@ -1806,6 +1805,11 @@ static void rv_capture_step(void)
 
 static void rv_step(void)
 {
+#if Z62_RAW12_VIDEO_MXIC_WINDOW
+    if(!rv_mxic_win.probe_done && raw12_hook_worker_iterations>50u &&
+       RH_BYTE(RH_MOVIE_ACTIVE)!=1u)
+        rv_mxic_discover();
+#endif
 #if Z62_RAW12_VIDEO_STANDBY_TEST
     if(RH_BYTE(RH_MOVIE_ACTIVE)==1) {
         if(__atomic_load_n(&rv_open,__ATOMIC_ACQUIRE)) __atomic_store_n(&rv_stop_requested,1,__ATOMIC_SEQ_CST);
