@@ -18,6 +18,9 @@
 #ifndef Z62_RAW12_VIDEO_10BIT
 #define Z62_RAW12_VIDEO_10BIT 0
 #endif
+#ifndef Z62_RAW12_VIDEO_SLOTS
+#define Z62_RAW12_VIDEO_SLOTS 4
+#endif
 #if Z62_RAW12_VIDEO_COALESCE_GAPS
 #define RV_GAP_PREFIX_PAGES 16u
 static z62_u32 rv_stats_gap_pages;
@@ -27,7 +30,7 @@ static z62_u32 rv_gap_write_pages;
  * native NEF task (0x103b7bc1, the path verified on camera for a single frame)
  * and write compressed frames through a separate card task. Frame ordinals
  * let the v13 writer preserve gaps on the output timeline. */
-#define RV_SLOTS 4
+#define RV_SLOTS Z62_RAW12_VIDEO_SLOTS
 #define RV_FILE_MAGIC 0x3153525au
 #define RV_FRAME_MAGIC 0x3152465au
 #define RV_END_MAGIC 0x444e455au
@@ -172,7 +175,7 @@ struct rv_source_capture {
     z62_u32 write_queue_before, write_queue_after;
 #endif
 };
-_Static_assert(RV_SLOTS==4 && sizeof(struct rv_source_capture)==(Z62_RAW12_VIDEO_QUEUE_TRACE ? 268 : 260), "RAW source trace record size");
+_Static_assert(RV_SLOTS>=2 && RV_SLOTS<=8 && sizeof(struct rv_source_capture)==(Z62_RAW12_VIDEO_QUEUE_TRACE ? 268 : 260), "RAW source trace record size");
 
 #if Z62_RAW12_VIDEO_STABLE_PHASE
 static z62_u32 rv_stable_event(z62_u32 frame,z62_u32 source)
@@ -1419,7 +1422,7 @@ static z62_u32 rv_start(void)
         }
         const z62_u32 input_stage=i==3u ? 9u : 2u+i*2u;
         const z62_u32 pool=i>=2u;
-        const z62_u32 reserve=pool ? RV_OPTIONAL_POOL_RESERVE : 0u;
+        const z62_u32 reserve=pool && i+1u<RV_SLOTS ? RV_OPTIONAL_POOL_RESERVE : 0u;
         rv_input_allocation[i]=rv_allocate(input_stage,rv_frame_bytes+63u,pool,reserve);
         if(rv_input_allocation[i])
             rv_output_allocation[i]=rv_allocate(input_stage+1u,output_size+output_alignment-1u,pool,reserve);
