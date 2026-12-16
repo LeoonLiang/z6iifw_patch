@@ -29,6 +29,12 @@ python3 tools/pixel_shift_merge.py merge tagged/*.NEF --output merged.dng
 
 `merge` 输出 `6048×4024` 16-bit 线性 RGB DNG；四张整像素位移用于每个像素重建 RGB，不增加像素数量。电脑端 `tag`/`info` 已支持无损压缩 NEF（保留原 MakerNote 格式 3），但 `merge` 仍只支持 14-bit 未压缩 packed NEF；压缩 NEF 和 16 张半像素合并请使用 NX Studio。
 
+**NX Studio 合并无损压缩原片的已知问题：** NX Studio 合并无损压缩 NEF 组时，会把原片的 MakerNote 压缩标记 `0x93=3`（Lossless）带到输出的 NEFX，但合并结果实际是 14-bit packed RGB（`0x51` 格式 10）。这种 NEFX 在 Finder 中可预览、NX Studio 也能完成合并，但 NX Studio 再次加载/显影时会报“加载图像失败”。可用修复脚本生成 `_NX_compatible` 副本（只把 MakerNote `0x93` 从 3 改为 10）：
+
+```sh
+python3 tools/repair_nefx.py /path/to/DSC_xxxx_merged.NEFX
+```
+
 ## English
 
 The current version implements four full-pixel-shift captures, sixteen half-pixel-shift captures with automatic on-camera NX Studio pixel-shift metadata, and PC-side merging for four-shot series, without in-camera merging. The four-shot and sixteen-shot camera-side flows, automatic menu closing, automatic tagging and NX Studio merging have been camera-verified; NX Studio recognizes the tagged NEFs directly and completes the pixel-shift merge.
@@ -48,3 +54,5 @@ Sixteen shots use the same 4×4 half-pixel grid order as the Z7II: coarse D7 off
 ### PC side
 
 Copy the four NEFs from the card and run `merge` (use `tag` only for older untagged files). The output is a `6048×4024` 16-bit linear RGB DNG. Four full-pixel shifts reconstruct RGB at each pixel; they do not increase pixel count. PC `tag`/`info` accept lossless compressed NEFs (preserving MakerNote format 3), while `merge` still requires uncompressed packed 14-bit NEFs; use NX Studio for compressed NEFs and sixteen-shot merging.
+
+**Known NX Studio issue with lossless-compressed sources:** when merging a lossless-compressed NEF series, NX Studio carries the source MakerNote compression tag `0x93=3` into the merged NEFX even though the merged image is 14-bit packed RGB (`0x51` format 10). Finder Quick Look can preview it and merging completes, but NX Studio fails to load it again with “Failed to load images”. Use `python3 tools/repair_nefx.py /path/to/DSC_xxxx_merged.NEFX` to create an `_NX_compatible` copy with only MakerNote `0x93` changed from 3 to 10.
