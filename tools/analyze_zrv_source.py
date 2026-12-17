@@ -43,10 +43,21 @@ def read_allocations(data, offset):
     allocations = []
     for index in range(count):
         tag, requested, available, largest = ALLOC_RECORD.unpack_from(data, offset + index * ALLOC_RECORD.size)
-        stage, pool, result = tag & 0xff, (tag >> 8) & 0xff, tag >> 16
-        if not 0 < stage < len(ALLOC_STAGES) or pool > 1 or result >= len(ALLOC_RESULTS):
+        stage, pool_raw, result = tag & 0xff, (tag >> 8) & 0xff, tag >> 16
+        if not 0 < stage < len(ALLOC_STAGES) or result >= len(ALLOC_RESULTS):
             raise ValueError('Invalid allocation log entry')
-        allocations.append(dict(stage=ALLOC_STAGES[stage], pool=pool, result=ALLOC_RESULTS[result],
+        if pool_raw & 0x80:
+            pool = pool_raw & 0x7f
+            if pool >= 64:
+                raise ValueError('Invalid allocation log class pool')
+            backend = 'class'
+        elif pool_raw <= 1:
+            pool = pool_raw
+            backend = 'generic'
+        else:
+            raise ValueError('Invalid allocation log entry')
+        allocations.append(dict(stage=ALLOC_STAGES[stage], pool=pool, backend=backend,
+                                result=ALLOC_RESULTS[result],
                                 requested_bytes=requested, free_bytes=available, largest_block=largest))
     return allocations
 

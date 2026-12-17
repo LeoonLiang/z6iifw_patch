@@ -130,7 +130,7 @@ struct pxs_vr_request {
 _Static_assert(sizeof(struct pxs_vr_request) == 0x28u, "VR request layout");
 
 static z62_u32 pxs_task[8];
-static unsigned char pxs_task_descriptor[28];
+static _Alignas(4) unsigned char pxs_task_descriptor[28];
 static volatile z62_u32 pxs_state;
 static volatile z62_u32 pxs_cancel;
 static volatile z62_u32 pxs_shots;

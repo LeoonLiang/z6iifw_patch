@@ -6,7 +6,7 @@ static struct z62_native_menu menu_sdk_test_page;
 static z62_u32 menu_sdk_test_enabled;
 static z62_u32 menu_sdk_test_installed;
 static z62_u32 menu_sdk_test_task[8];
-static unsigned char menu_sdk_test_descriptor[28];
+static _Alignas(4) unsigned char menu_sdk_test_descriptor[28];
 
 static z62_u32 menu_sdk_test_set(z62_u32 enabled)
 {

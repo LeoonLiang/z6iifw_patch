@@ -68,6 +68,9 @@
 #ifndef Z62_RAW12_VIDEO_MXIC_WINDOW
 #define Z62_RAW12_VIDEO_MXIC_WINDOW 0
 #endif
+#ifndef Z62_RAW12_VIDEO_CLASS_POOL
+#define Z62_RAW12_VIDEO_CLASS_POOL 0
+#endif
 
 #define RH_WORD(a) (*(volatile z62_u32 *)(a))
 #define RH_BYTE(a) (*(volatile unsigned char *)(a))
@@ -128,7 +131,7 @@ static void raw12_write_trace_context(z62_u32 stage,z62_u32 ordinal,z62_u32 slot
 #endif
 
 static z62_u32 raw12_hook_task[8];
-static unsigned char raw12_hook_descriptor[28];
+static _Alignas(4) unsigned char raw12_hook_descriptor[28];
 static z62_u32 raw12_hook_native;
 static z62_u32 raw12_hook_installs;
 static z62_u32 raw12_hook_notifications;

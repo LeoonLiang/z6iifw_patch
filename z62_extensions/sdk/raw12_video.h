@@ -62,6 +62,11 @@ static unsigned char *rv_input[RV_SLOTS];
 static unsigned char *rv_output[RV_SLOTS];
 static void *rv_input_allocation[RV_SLOTS];
 static void *rv_output_allocation[RV_SLOTS];
+static z62_u32 rv_input_class[RV_SLOTS],rv_output_class[RV_SLOTS];
+static z62_u32 rv_input_handle[RV_SLOTS],rv_output_handle[RV_SLOTS];
+#if Z62_RAW12_VIDEO_CLASS_POOL
+static z62_u32 rv_class_tokens[RV_SLOTS*2u];
+#endif
 #if Z62_RAW12_VIDEO_ZRV13
 enum { RV_PAGE_BYTES=4096, RV_STATS_GROUP=25 };
 static void *rv_page_allocation;
@@ -306,6 +311,126 @@ static void *rv_allocate(z62_u32 stage,z62_u32 bytes,z62_u32 pool,z62_u32 reserv
         rv_alloc_log[rv_alloc_count++]=(struct rv_alloc_record){stage|(pool<<8)|(result<<16),bytes,free_bytes,largest};
     return owner;
 }
+
+#if Z62_RAW12_VIDEO_CLASS_POOL
+enum { RV_CLASS_TABLE_BASE=0xc1d6b6acu, RV_CLASS_STRIDE=0x2f70u, RV_CLASS_COUNT=64u };
+static z62_u32 rv_class_order[RV_CLASS_COUNT];
+static z62_u32 rv_class_order_ready;
+
+static void rv_class_order_prepare(void)
+{
+    if(rv_class_order_ready) return;
+    static const z62_u32 preferred[8]={15u,44u,46u,52u,14u,34u,0x22u,0x0eu};
+    z62_u32 count=0;
+    for(z62_u32 i=0;i<8u;++i) rv_class_order[count++]=preferred[i];
+    for(z62_u32 cls=0;cls<RV_CLASS_COUNT && count<RV_CLASS_COUNT;++cls) {
+        z62_u32 seen=0;
+        for(z62_u32 i=0;i<count;++i) if(rv_class_order[i]==cls) { seen=1; break; }
+        if(!seen) rv_class_order[count++]=cls;
+    }
+    rv_class_order_ready=1;
+}
+
+static int rv_class_overlaps(z62_u32 raw,z62_u32 allocated)
+{
+#if Z62_RAW12_VIDEO_PREVIEW_RING
+    z62_u32 end=raw+allocated;
+    for(z62_u32 i=0;i<4u;++i) {
+        z62_u32 slot=rv_preview_slots[i];
+        if(!slot || !rv_frame_bytes) continue;
+        if(raw<slot+rv_frame_bytes && slot<end) return 1;
+    }
+#else
+    (void)raw; (void)allocated;
+#endif
+    return 0;
+}
+
+static int rv_class_pointer_ok(z62_u32 address,z62_u32 size)
+{
+    return address>=0x80000000u && address<=0xf0000000u-size && (address&3u)==0u;
+}
+
+static __attribute__((used,noinline)) int rv_class_try_allocate(
+    z62_u32 stage,z62_u32 bytes,z62_u32 align,z62_u32 need,z62_u32 token,
+    void **allocation,z62_u32 *class_id,z62_u32 *handle)
+{
+    rv_class_order_prepare();
+    for(z62_u32 idx=0;idx<RV_CLASS_COUNT;++idx) {
+        z62_u32 cls=rv_class_order[idx];
+        z62_u32 table=RV_CLASS_TABLE_BASE+cls*RV_CLASS_STRIDE;
+        if(RH_WORD(table+0x2f6cu)!=0u) continue;
+        if(RH_BYTE(table+0x0du)==0u) continue;
+        z62_u32 base=RH_WORD(table);
+        z62_u32 size=RH_WORD(table+4u);
+        z62_u32 block=RH_WORD(table+8u);
+        if(base<0x80000000u || base>=0xf0000000u || (base&0xfffu)!=0u) continue;
+        if(size<bytes || size>0x80000000u || base>0xffffffffu-size) continue;
+        if(!block || block>size) continue;
+        z62_u32 available=RH_CALL(0x10299f75u,z62_u32,z62_u32,z62_u32)(cls,bytes);
+        if(!available) continue;
+        z62_u32 h=RH_CALL(0x10299e4bu,z62_u32,z62_u32,z62_u32,z62_u32)(
+            (z62_u32)&rv_class_tokens[token],cls,bytes);
+        if(!h) continue;
+        if(!rv_class_pointer_ok(h,8u)) continue;
+        z62_u32 q=RH_WORD(h+4u);
+        if(!rv_class_pointer_ok(q,12u) || RH_WORD(q+8u)!=h) {
+            RH_CALL(0x10299ec1u,z62_u32,z62_u32,z62_u32)(h,cls);
+            continue;
+        }
+        z62_u32 raw=RH_WORD(q);
+        z62_u32 allocated=RH_WORD(q+4u);
+        if(raw<base || allocated<bytes || allocated>size ||
+           raw>base+size || allocated>base+size-raw ||
+           rv_class_overlaps(raw,allocated)) {
+            RH_CALL(0x10299ec1u,z62_u32,z62_u32,z62_u32)(h,cls);
+            continue;
+        }
+        z62_u32 aligned=(raw+align-1u)&~(align-1u);
+        if(aligned<raw || aligned-raw>allocated || need>allocated-(aligned-raw)) {
+            RH_CALL(0x10299ec1u,z62_u32,z62_u32,z62_u32)(h,cls);
+            continue;
+        }
+        if(rv_alloc_count<RV_ALLOC_LOG_CAPACITY)
+            rv_alloc_log[rv_alloc_count++]=(struct rv_alloc_record){
+                stage|((0x80u|cls)<<8),bytes,available,block};
+        *allocation=(void *)raw;
+        *class_id=cls;
+        *handle=h;
+        return 1;
+    }
+    return 0;
+}
+
+static void rv_allocate_slot(z62_u32 stage,z62_u32 bytes,z62_u32 align,z62_u32 need,
+                             z62_u32 token,z62_u32 pool,z62_u32 reserve,
+                             void **allocation,z62_u32 *class_id,z62_u32 *handle)
+{
+    *allocation=0; *class_id=0; *handle=0;
+    if(rv_class_try_allocate(stage,bytes,align,need,token,allocation,class_id,handle)) return;
+    *allocation=rv_allocate(stage,bytes,pool,reserve);
+}
+
+static __attribute__((used,noinline)) void rv_free_slot_buffer(
+    void **allocation,z62_u32 *class_id,z62_u32 *handle)
+{
+    if(*handle) {
+        RH_CALL(0x10299ec1u,z62_u32,z62_u32,z62_u32)(*handle,*class_id);
+        *handle=0; *class_id=0; *allocation=0;
+        return;
+    }
+    if(*allocation) RH_CALL(0x1034c23fu,void,void *)(*allocation);
+    *allocation=0;
+}
+#else
+static __attribute__((used,noinline)) void rv_free_slot_buffer(
+    void **allocation,z62_u32 *class_id,z62_u32 *handle)
+{
+    (void)class_id; (void)handle;
+    if(*allocation) RH_CALL(0x1034c23fu,void,void *)(*allocation);
+    *allocation=0;
+}
+#endif
 
 #if Z62_RAW12_VIDEO_SOURCE_TRACE_EXPORT
 static void rv_copy_alloc_log(z62_u32 *dest)
@@ -1209,8 +1334,8 @@ static void rv_source_trace_write(void)
 static void rv_release_bench_buffers(void)
 {
     for(z62_u32 i=0;i<RV_SLOTS;++i) {
-        if(rv_input_allocation[i]) RH_CALL(0x1034c23f,void,void *)(rv_input_allocation[i]);
-        if(rv_output_allocation[i]) RH_CALL(0x1034c23f,void,void *)(rv_output_allocation[i]);
+        rv_free_slot_buffer(&rv_input_allocation[i],&rv_input_class[i],&rv_input_handle[i]);
+        rv_free_slot_buffer(&rv_output_allocation[i],&rv_output_class[i],&rv_output_handle[i]);
         rv_input_allocation[i]=rv_output_allocation[i]=0;
         rv_input[i]=rv_output[i]=0;
     }
@@ -1234,8 +1359,8 @@ static void rv_release(void)
     rv_source_trace=0;
 #endif
     for(z62_u32 i=0;i<RV_SLOTS;++i) {
-        if(rv_input_allocation[i]) RH_CALL(0x1034c23f,void,void *)(rv_input_allocation[i]);
-        if(rv_output_allocation[i]) RH_CALL(0x1034c23f,void,void *)(rv_output_allocation[i]);
+        rv_free_slot_buffer(&rv_input_allocation[i],&rv_input_class[i],&rv_input_handle[i]);
+        rv_free_slot_buffer(&rv_output_allocation[i],&rv_output_class[i],&rv_output_handle[i]);
         rv_input_allocation[i]=rv_output_allocation[i]=0;
         rv_input[i]=rv_output[i]=0;
     }
@@ -1409,6 +1534,12 @@ static z62_u32 rv_start(void)
     const z62_u32 output_prefix=0;
     const z62_u32 output_size=rv_capacity+64u;
 #endif
+#if Z62_RAW12_VIDEO_CLASS_POOL
+    for(z62_u32 i=0;i<RV_SLOTS;++i) {
+        rv_input_class[i]=rv_output_class[i]=0;
+        rv_input_handle[i]=rv_output_handle[i]=0;
+    }
+#endif
     for(z62_u32 i=0;i<RV_SLOTS;++i) {
 #if Z62_RAW12_VIDEO
         if(i==2u) {
@@ -1420,9 +1551,18 @@ static z62_u32 rv_start(void)
         const z62_u32 input_stage=i==3u ? 9u : 2u+i*2u;
         const z62_u32 pool=i>=2u;
         const z62_u32 reserve=pool ? RV_OPTIONAL_POOL_RESERVE : 0u;
+#if Z62_RAW12_VIDEO_CLASS_POOL
+        rv_allocate_slot(input_stage,rv_frame_bytes+63u,64u,rv_frame_bytes,2u*i,
+                         pool,reserve,&rv_input_allocation[i],&rv_input_class[i],&rv_input_handle[i]);
+        if(rv_input_allocation[i])
+            rv_allocate_slot(input_stage+1u,output_size+output_alignment-1u,output_alignment,
+                             output_prefix+rv_capacity,2u*i+1u,
+                             pool,reserve,&rv_output_allocation[i],&rv_output_class[i],&rv_output_handle[i]);
+#else
         rv_input_allocation[i]=rv_allocate(input_stage,rv_frame_bytes+63u,pool,reserve);
         if(rv_input_allocation[i])
             rv_output_allocation[i]=rv_allocate(input_stage+1u,output_size+output_alignment-1u,pool,reserve);
+#endif
 #else
         rv_input_allocation[i]=RH_CALL(0x1034c1f1,void *,z62_u32,z62_u32)(rv_frame_bytes+63u,0);
         if(rv_input_allocation[i])
@@ -1432,8 +1572,9 @@ static z62_u32 rv_start(void)
 #if Z62_RAW12_VIDEO_SOURCE_TRACE
             rv_start_alloc_failure=input_stage+!!rv_input_allocation[i];
             if(i>=2u) {
-                if(rv_input_allocation[i]) RH_CALL(0x1034c23f,void,void *)(rv_input_allocation[i]);
-                rv_input_allocation[i]=0;
+                rv_free_slot_buffer(&rv_input_allocation[i],&rv_input_class[i],&rv_input_handle[i]);
+                rv_free_slot_buffer(&rv_output_allocation[i],&rv_output_class[i],&rv_output_handle[i]);
+                rv_input_allocation[i]=rv_output_allocation[i]=0;
                 break;
             }
 #endif
@@ -1567,7 +1708,7 @@ static void rv_stop(void)
 }
 
 static z62_u32 rv_card_task[8];
-static unsigned char rv_card_descriptor[28];
+static _Alignas(4) unsigned char rv_card_descriptor[28];
 
 static void rv_card_writer(void *ignored)
 {

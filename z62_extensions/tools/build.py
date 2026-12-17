@@ -65,6 +65,10 @@ def main():
                         help='TEST: right-shift RAW video samples to 10 bits with fast byte masking before NEF compression')
     parser.add_argument('--raw12-video-mxic-window', action='store_true',
                         help='TEST: Z7II-style clear/restore of 0x20012618 around NVMe submits during RAW-video writes')
+    parser.add_argument('--raw12-video-class-pool', action='store_true',
+                        help='TEST: allocate RAW input/output slots from native class pools with generic-pool fallback')
+    parser.add_argument('--raw12-video-no-preview-ring', action='store_true',
+                        help='TEST: disable preview-ring gating/capture (QEMU full-system allocation tests only)')
     parser.add_argument('--raw12-video-standby-test', action='store_true',
                         help='TEST: start a 3 s RAW clip in movie standby without pressing REC')
     parser.add_argument('--raw12-standby-probe', action='store_true',
@@ -191,6 +195,10 @@ def main():
         parser.error('--raw12-video-10bit requires --raw12-video')
     if args.raw12_video_mxic_window and not args.raw12_video:
         parser.error('--raw12-video-mxic-window requires --raw12-video')
+    if args.raw12_video_class_pool and not args.raw12_video:
+        parser.error('--raw12-video-class-pool requires --raw12-video')
+    if args.raw12_video_no_preview_ring and not args.raw12_video:
+        parser.error('--raw12-video-no-preview-ring requires --raw12-video')
     if args.raw12_video_standby_test and not args.raw12_video:
         parser.error('--raw12-video-standby-test requires --raw12-video')
     if args.raw12_standby_probe and (args.raw12_video or args.nef_dump or args.write_bench or args.write_latency_bench or args.write_zrv_bench or args.write_zrv_bench_video or args.write_zrv_bench_direct):
@@ -240,6 +248,7 @@ def main():
                          raw12_video_coalesce_gaps=args.raw12_video_coalesce_gaps,
                          raw12_video_10bit=args.raw12_video_10bit,
                          raw12_video_mxic_window=args.raw12_video_mxic_window,
+                         raw12_video_class_pool=args.raw12_video_class_pool,
                          raw12_video_standby_test=args.raw12_video_standby_test,
                          raw12_standby_probe=args.raw12_standby_probe,
                          raw12_hook_priority=args.raw12_hook_priority,
@@ -247,7 +256,7 @@ def main():
                          raw12_card_core=args.raw12_card_core,
                          raw12_video_zrv13=args.raw12_video,
                          raw12_video_audio=args.raw12_video,
-                         raw12_video_preview_ring=args.raw12_video,
+                         raw12_video_preview_ring=args.raw12_video and not args.raw12_video_no_preview_ring,
                          raw12_video_write_chunk=args.raw12_video_write_chunk,
                          raw12_video_mxic_test=args.raw12_video_mxic_test,
                          raw12_video_hplus_table=args.raw12_video_hplus_table,
@@ -304,13 +313,14 @@ def main():
                f'Z62_RAW12_VIDEO_COALESCE_GAPS={int(args.raw12_video_coalesce_gaps)}',
                f'Z62_RAW12_VIDEO_10BIT={int(args.raw12_video_10bit)}',
                f'Z62_RAW12_VIDEO_MXIC_WINDOW={int(args.raw12_video_mxic_window)}',
+               f'Z62_RAW12_VIDEO_CLASS_POOL={int(args.raw12_video_class_pool)}',
                f'Z62_RAW12_VIDEO_STANDBY_TEST={int(args.raw12_video_standby_test)}',
                f'Z62_RAW12_STANDBY_PROBE={int(args.raw12_standby_probe)}',
                f'Z62_RAW12_HOOK_PRIORITY={args.raw12_hook_priority}',
                f'Z62_RAW12_CARD_PRIORITY={args.raw12_card_priority}',
                f'Z62_RAW12_CARD_CORE={args.raw12_card_core}',
                'Z62_RAW12_VIDEO_STABLE_PHASE=0',
-               f'Z62_RAW12_VIDEO_PREVIEW_RING={int(args.raw12_video)}',
+               f'Z62_RAW12_VIDEO_PREVIEW_RING={int(args.raw12_video and not args.raw12_video_no_preview_ring)}',
                f'Z62_RAW12_VIDEO_WRITE_CHUNK={args.raw12_video_write_chunk}',
                f'Z62_RAW12_VIDEO_MXIC_TEST={int(args.raw12_video_mxic_test)}',
                f'Z62_RAW12_VIDEO_HPLUS_TABLE={int(args.raw12_video_hplus_table)}',

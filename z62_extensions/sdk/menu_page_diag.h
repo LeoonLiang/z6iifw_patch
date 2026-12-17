@@ -22,7 +22,7 @@ struct mpd_report {
 };
 
 static z62_u32 mpd_task[8];
-static unsigned char mpd_task_descriptor[28];
+static _Alignas(4) unsigned char mpd_task_descriptor[28];
 static struct mpd_report mpd_report;
 static volatile z62_u32 mpd_done;
 

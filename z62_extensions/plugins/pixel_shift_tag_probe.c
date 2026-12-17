@@ -34,7 +34,7 @@ struct pxt_report {
 _Static_assert(sizeof(struct pxt_report) == 44u + PXT_CARDS * PXT_ENTRIES * 104u,
                "tag probe report layout");
 static z62_u32 pxt_task[8];
-static unsigned char pxt_descriptor[28];
+static _Alignas(4) unsigned char pxt_descriptor[28];
 static struct pxt_report pxt_report;
 
 static void pxt_sleep(z62_u32 ms)

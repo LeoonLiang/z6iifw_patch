@@ -53,7 +53,7 @@ static z62_u32 module_config_raw_test_suppress=0;
 #endif
 #endif
 static z62_u32 module_config_task[8];
-static unsigned char module_config_descriptor[28];
+static _Alignas(4) unsigned char module_config_descriptor[28];
 
 #if Z62_RAW12_VIDEO
 static z62_u32 module_config_raw_enabled(void)

@@ -20,7 +20,7 @@ struct wdb_result {
 static struct wdb_result wdb_results[2];
 static z62_u32 wdb_status_data[WDB_TASK_WORDS];
 static z62_u32 wdb_task[8];
-static unsigned char wdb_descriptor[28];
+static _Alignas(4) unsigned char wdb_descriptor[28];
 static volatile z62_u32 wdb_go;
 static volatile z62_u32 wdb_done;
 static z62_u32 wdb_status_written;

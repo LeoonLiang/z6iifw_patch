@@ -28,7 +28,7 @@ struct msd_report {
 _Static_assert(sizeof(struct msd_record)==92u,"MSD record size");
 _Static_assert(sizeof(struct msd_report)==64u+MSD_SAMPLES*92u,"MSD report size");
 static z62_u32 msd_task[8];
-static unsigned char msd_task_descriptor[28];
+static _Alignas(4) unsigned char msd_task_descriptor[28];
 static struct msd_report msd_report;
 
 static z62_u32 msd_exists(const char *path)

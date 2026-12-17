@@ -9,7 +9,7 @@
 
 static struct z62_menu_storage loaded_indicator_menu;
 static z62_u32 loaded_indicator_task[8];
-static unsigned char loaded_indicator_descriptor[28];
+static _Alignas(4) unsigned char loaded_indicator_descriptor[28];
 static z62_u32 loaded_indicator_installed;
 
 static z62_u32 loaded_indicator_callback(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)

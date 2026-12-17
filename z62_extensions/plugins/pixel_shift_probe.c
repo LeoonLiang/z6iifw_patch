@@ -114,7 +114,7 @@ static const z62_u32 psp_property_ids[PSP_PROPERTIES] = {
 };
 
 static z62_u32 psp_task[8];
-static unsigned char psp_task_descriptor[28];
+static _Alignas(4) unsigned char psp_task_descriptor[28];
 static struct psp_report psp_report;
 static unsigned char psp_response[PSP_VR_TELEMETRY_BYTES];
 static volatile z62_u32 psp_reply;
