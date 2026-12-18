@@ -1,7 +1,10 @@
-use crate::{exposure_index_summary, ExposureIndex, Frame, StreamSummary};
+use crate::{exposure_index_summary, Error, ExposureIndex, Frame, StreamSummary};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
-use std::collections::{BTreeMap, HashMap};
+use std::{
+    collections::{BTreeMap, HashMap},
+    fs::File,
+};
 
 #[derive(Clone, Debug, Serialize)]
 pub struct ProbeReport {
@@ -48,11 +51,26 @@ pub struct FrameProbe {
     pub repeated_runs: Vec<Vec<u32>>,
 }
 
-pub(super) fn frame_digests(frames: &[Frame]) -> Vec<(u32, [u8; 32])> {
-    frames
-        .iter()
-        .map(|frame| (frame.ordinal, Sha256::digest(&frame.payload).into()))
-        .collect()
+pub(super) fn frame_digests(
+    file: &mut File,
+    frames: &[Frame],
+) -> Result<Vec<(u32, [u8; 32])>, Error> {
+    let mut buf = vec![0u8; 64 * 1024];
+    let mut digests = Vec::with_capacity(frames.len());
+    for frame in frames {
+        let mut hasher = Sha256::new();
+        let mut offset = frame.offset;
+        let mut remaining = frame.length;
+        while remaining > 0 {
+            let n = remaining.min(buf.len());
+            crate::read_at(file, offset, &mut buf[..n])?;
+            hasher.update(&buf[..n]);
+            offset += n;
+            remaining -= n;
+        }
+        digests.push((frame.ordinal, hasher.finalize().into()));
+    }
+    Ok(digests)
 }
 
 pub(super) fn probe_frames(frames: &[(u32, [u8; 32])], records: u32) -> FrameProbe {

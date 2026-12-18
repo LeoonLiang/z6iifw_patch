@@ -9,6 +9,8 @@ A Rust implementation of ZRV v13 to DNG conversion, with a reusable `zrv_convert
 
 The library parses Nikon Z 6II C 1.70 ZRV v13 containers, decodes Nikon F0 lossless RAW frames, writes uncompressed 16-bit Bayer DNGs, maps recorded white-balance gains to `AsShotNeutral`, parses optional `ZEI1` exposure-index metadata into DNG `BaselineExposure`, and exports embedded stereo PCM to WAV. 10-bit DNGs use `WhiteLevel=1023`; 12-bit DNGs use the profile's white level. The default profile is embedded from `README.profile.json`, matching `tools/z62_liveview_color_profile.json` in the repository.
 
+The converter reads ZRV files on demand in bounded chunks instead of loading the whole source file into memory: parsing records only each frame payload's offset and length; missing/repeated-frame analysis hashes payloads with a fixed-size streaming buffer; conversion reads only the payload of the frame being decoded; WAV export reads PCM block by block; the input file hash is also streamed.
+
 ## Build
 
 Use Rust 1.85 or newer; GUI dependencies include packages using edition 2024. CI uses the current stable toolchain.

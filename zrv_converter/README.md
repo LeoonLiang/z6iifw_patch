@@ -9,6 +9,8 @@
 
 核心库负责解析 Nikon Z 6II C 1.70 的 ZRV v13 容器、解码 Nikon F0 无损 RAW 帧、写入未压缩 16-bit Bayer DNG、将录制的白平衡增益写入 `AsShotNeutral`，解析可选的 `ZEI1` 曝光指数元数据并写入 DNG `BaselineExposure`，并导出容器内的立体声 PCM WAV。10-bit DNG 使用 `WhiteLevel=1023`；12-bit DNG 使用色彩配置中的白电平。默认色彩配置随项目保存在 `README.profile.json`，与仓库中的 `tools/z62_liveview_color_profile.json` 内容相同。
 
+转换器按需分段读取 ZRV，不会把整个源文件载入内存：解析阶段只记录帧载荷的偏移和长度；丢帧/重复分析以固定大小的缓冲区流式计算每帧载荷的 SHA-256；转换时仅读取当前解码帧的载荷；导出 WAV 时按音频块读取 PCM；输入文件哈希也采用流式读取。
+
 ## 编译
 
 建议使用 Rust 1.85 或更新版本；启用 GUI 时 Cargo 需要解析 edition 2024 的间接依赖。

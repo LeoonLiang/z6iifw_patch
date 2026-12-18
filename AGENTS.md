@@ -39,6 +39,8 @@ python3 tools/analyze_zrv_source.py /path/to/Z62Vxxx.ZRV /path/to/Z62Vxxx.RST
 
 解析器输出可较大；只需总结指标时，可从 Python 导入 `analyze` 和 `read_trace` 并选取字段打印，避免直接倾倒所有逐帧记录。
 
+Rust 转换器可在 `zrv_converter` 目录运行 `cargo run --release --bin zrv-converter -- /path/to/Z62Vxxx.ZRV --probe`，无需 Python 或 RST。转换时自动生成同样的源载荷分析；`probe` 为全片统计，`converted_probe` 为本次转换到的时间轴前缀（达到输出帧数上限时截至最后输出帧号）。GUI 和 CLI 完成摘要分别显示丢帧、补帧、跳过和源数据重复数；重复载荷不能直接认定为传感器丢帧。RST 配对诊断继续使用 Python 工具。修改转换器后在该目录运行 `cargo test --locked --features gui` 和 `cargo build --locked --release --features gui --bins`。
+
 ## 逆向地址与工具调用研究记录
 
 - 进行固件地址映射、函数入口/调用约定、内存布局或新增/修改工具调用相关研究时，必须将已验证证据、推断边界、失败尝试和未解决问题同步写入 `docs/research-notes.md`；较长或独立课题另建 `docs/` 下的专题报告并从总研究记录引用。

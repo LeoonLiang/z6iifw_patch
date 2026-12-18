@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
     fs,
-    io::{self, Read, Write},
+    io::{self, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
 };
 use thiserror::Error;
@@ -198,6 +198,32 @@ pub fn sha256_hex(data: &[u8]) -> String {
     format!("{:x}", hasher.finalize())
 }
 
+fn read_at(file: &mut fs::File, offset: usize, buf: &mut [u8]) -> Result<(), Error> {
+    file.seek(SeekFrom::Start(offset as u64))?;
+    file.read_exact(buf)?;
+    Ok(())
+}
+fn read_header_page(file: &mut fs::File, file_len: usize) -> Result<Vec<u8>, Error> {
+    if file_len < PAGE {
+        return Err(Error::Invalid("ZRV too short".into()));
+    }
+    let mut data = vec![0u8; PAGE];
+    read_at(file, 0, &mut data)?;
+    Ok(data)
+}
+fn sha256_file(path: &Path) -> Result<String, Error> {
+    let mut file = fs::File::open(path)?;
+    let mut buf = [0u8; 64 * 1024];
+    let mut hasher = Sha256::new();
+    loop {
+        let n = file.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+    }
+    Ok(format!("{:x}", hasher.finalize()))
+}
 fn u32_at(data: &[u8], off: usize) -> Result<u32, Error> {
     let bytes = data
         .get(off..off + 4)
@@ -444,8 +470,16 @@ pub fn wb_neutral(gains: [u32; 4], profile: Option<&ColorProfile>) -> Result<Vec
 #[derive(Clone)]
 struct Frame {
     ordinal: u32,
-    payload: Vec<u8>,
+    offset: usize,
+    length: usize,
     wb: Option<[u32; 4]>,
+}
+impl Frame {
+    fn read_payload(&self, file: &mut fs::File) -> Result<Vec<u8>, Error> {
+        let mut payload = vec![0u8; self.length];
+        read_at(file, self.offset, &mut payload)?;
+        Ok(payload)
+    }
 }
 #[derive(Clone)]
 struct AudioBlock {
@@ -456,11 +490,13 @@ struct AudioBlock {
 }
 
 fn parse_stream(
-    data: &[u8],
+    file: &mut fs::File,
+    file_len: usize,
+    header: &[u8],
     summary: &mut StreamSummary,
     audio: &mut Vec<AudioBlock>,
 ) -> Result<Vec<Frame>, Error> {
-    let initial = words(data, 22 * 4, 6)?;
+    let initial = words(header, 22 * 4, 6)?;
     let mut current = if initial[0] == WB_MAGIC {
         Some(read_wb(&initial)?)
     } else {
@@ -472,32 +508,34 @@ fn parse_stream(
         return Err(Error::Invalid("invalid ZWB1 header".into()));
     }
     summary.white_balance_initial = current;
-    summary.exposure_index = read_exposure_index(data)?;
-    let width = u32_at(data, 44)? as usize;
-    let height = u32_at(data, 48)? as usize;
+    summary.exposure_index = read_exposure_index(header)?;
+    let width = u32_at(header, 44)? as usize;
+    let height = u32_at(header, 48)? as usize;
     let max_payload = width * height * 19 / 8;
-    let fps_n = u32_at(data, 32)?;
-    let fps_d = u32_at(data, 36)?;
+    let fps_n = u32_at(header, 32)?;
+    let fps_d = u32_at(header, 36)?;
     if fps_n == 0 || fps_d == 0 {
         return Err(Error::Invalid("invalid frame rate".into()));
     }
     let samples_at = |frame: u32| frame as u64 * 48000 * fps_d as u64 / fps_n as u64;
     let mut offset = PAGE;
     let mut frames = Vec::new();
-    while offset + 64 <= data.len() {
-        let b = words(data, offset, 16)?;
+    let mut block_header = [0u8; 64];
+    while offset + 64 <= file_len {
+        read_at(file, offset, &mut block_header)?;
+        let b = words(&block_header, 0, 16)?;
         if b[1] != 64 {
             return Err(Error::Invalid(format!("invalid block header at {offset}")));
         }
         if b[0] == MXIC_MAGIC {
-            if b[2] as usize != PAGE || offset + PAGE > data.len() {
+            if b[2] as usize != PAGE || offset + PAGE > file_len {
                 return Err(Error::Invalid("invalid MXIC block".into()));
             }
             offset += b[2] as usize;
             continue;
         }
         if b[0] == END_MAGIC {
-            if offset + 64 != data.len()
+            if offset + 64 != file_len
                 || !(1..=8).contains(&b[2])
                 || b[3] != b[4]
                 || b[3] != summary.records
@@ -528,12 +566,14 @@ fn parse_stream(
             {
                 return Err(Error::Invalid("invalid audio timing block".into()));
             }
-            if offset + size > data.len() {
+            if offset + size > file_len {
                 break;
             }
+            let mut timing = vec![0u8; 12 * count as usize];
+            read_at(file, offset + 64, &mut timing)?;
             for i in 0..count as usize {
-                let elapsed = u32_at(data, offset + 64 + i * 12 + 4)?;
-                let queued = u32_at(data, offset + 64 + i * 12 + 8)?;
+                let elapsed = u32_at(&timing, i * 12 + 4)?;
+                let queued = u32_at(&timing, i * 12 + 8)?;
                 if !(1..=3).contains(&queued) {
                     return Err(Error::Invalid("invalid audio queue depth".into()));
                 }
@@ -578,14 +618,15 @@ fn parse_stream(
             return Err(Error::Invalid("invalid frame ZWB1 metadata".into()));
         };
         let span = align_page(64 + b[2] as usize);
-        if offset + span > data.len() {
+        if offset + span > file_len {
             break;
         }
         summary.records += 1;
         if encoding == 1 {
             frames.push(Frame {
                 ordinal: b[3],
-                payload: data[offset + 64..offset + 64 + b[2] as usize].to_vec(),
+                offset: offset + 64,
+                length: b[2] as usize,
                 wb: frame_wb.or(current),
             });
         } else {
@@ -830,12 +871,18 @@ fn write_dng(
 }
 
 pub fn export_wav_file(input: &Path, output: &Path, force: bool) -> Result<WavReport, Error> {
-    let data = fs::read(input)?;
-    if data.len() < PAGE
-        || u32_at(&data, 0)? != ZRV_MAGIC
-        || u32_at(&data, 4)? != 13
-        || u32_at(&data, 8)? != TARGET
-        || u32_at(&data, 12)? != 64
+    let mut file = fs::File::open(input)?;
+    let file_len = file.metadata()?.len() as usize;
+    if file_len < PAGE {
+        return Err(Error::Unsupported(
+            "WAV export requires a Z62 v13 ZRV".into(),
+        ));
+    }
+    let header = read_header_page(&mut file, file_len)?;
+    if u32_at(&header, 0)? != ZRV_MAGIC
+        || u32_at(&header, 4)? != 13
+        || u32_at(&header, 8)? != TARGET
+        || u32_at(&header, 12)? != 64
     {
         return Err(Error::Unsupported(
             "WAV export requires a Z62 v13 ZRV".into(),
@@ -843,15 +890,16 @@ pub fn export_wav_file(input: &Path, output: &Path, force: bool) -> Result<WavRe
     }
     let mut summary = StreamSummary::default();
     let mut audio = Vec::new();
-    let _ = parse_stream(&data, &mut summary, &mut audio)?;
+    let _ = parse_stream(&mut file, file_len, &header, &mut summary, &mut audio)?;
     export_wav_bytes(
-        &data,
+        &mut file,
+        file_len,
         output,
         force,
         &audio,
         summary.records,
-        u32_at(&data, 32)?,
-        u32_at(&data, 36)?,
+        u32_at(&header, 32)?,
+        u32_at(&header, 36)?,
     )
 }
 
@@ -918,11 +966,14 @@ fn zrv_header(data: &[u8]) -> Result<Vec<u32>, Error> {
 }
 
 pub fn probe_file(input: &Path) -> Result<ProbeReport, Error> {
-    let data = fs::read(input)?;
-    zrv_header(&data)?;
+    let mut file = fs::File::open(input)?;
+    let file_len = file.metadata()?.len() as usize;
+    let header = read_header_page(&mut file, file_len)?;
+    zrv_header(&header)?;
     let mut stream = StreamSummary::default();
-    let frames = parse_stream(&data, &mut stream, &mut Vec::new())?;
-    let probe = probe::probe_frames(&probe::frame_digests(&frames), stream.records);
+    let frames = parse_stream(&mut file, file_len, &header, &mut stream, &mut Vec::new())?;
+    let digests = probe::frame_digests(&mut file, &frames)?;
+    let probe = probe::probe_frames(&digests, stream.records);
     let exposure_index = stream.exposure_index.clone();
     Ok(ProbeReport {
         input: input.display().to_string(),
@@ -937,8 +988,10 @@ pub fn convert_file(
     options: &ConvertOptions,
     mut progress: impl FnMut(usize, usize),
 ) -> Result<ConvertReport, Error> {
-    let data = fs::read(input)?;
-    let h = zrv_header(&data)?;
+    let mut file = fs::File::open(input)?;
+    let file_len = file.metadata()?.len() as usize;
+    let header = read_header_page(&mut file, file_len)?;
+    let h = zrv_header(&header)?;
     let [src_w, src_h, src_stride, code_bits] = [h[4], h[5], h[6], h[7]];
     let [fps_n, frame_step] = [h[8], h[9]];
     let [width, height, crop_x, crop_y] = [h[11], h[12], h[13], h[14]];
@@ -946,8 +999,14 @@ pub fn convert_file(
     let (profile_black, white) = dng_levels(options.profile.as_ref(), options.black_level, bits);
     let mut summary = StreamSummary::default();
     let mut audio_blocks = Vec::new();
-    let frames = parse_stream(&data, &mut summary, &mut audio_blocks)?;
-    let digests = probe::frame_digests(&frames);
+    let frames = parse_stream(
+        &mut file,
+        file_len,
+        &header,
+        &mut summary,
+        &mut audio_blocks,
+    )?;
+    let digests = probe::frame_digests(&mut file, &frames)?;
     let probe = probe::probe_frames(&digests, summary.records);
     let plan = output_frames(
         &frames,
@@ -978,7 +1037,8 @@ pub fn convert_file(
     for (i, (ordinal, index)) in plan.into_iter().enumerate() {
         let f = &frames[index];
         if cached_index != Some(index) {
-            raw = decode_nef(&f.payload, width as usize, height as usize, 512, 4)?;
+            let payload = f.read_payload(&mut file)?;
+            raw = decode_nef(&payload, width as usize, height as usize, 512, 4)?;
             cached_index = Some(index);
         }
         duplicated_frames += usize::from(ordinal != f.ordinal);
@@ -1026,7 +1086,8 @@ pub fn convert_file(
     }
     let wav = if let Some(p) = &options.export_wav {
         Some(export_wav_bytes(
-            &data,
+            &mut file,
+            file_len,
             p,
             options.force,
             &audio_blocks,
@@ -1040,7 +1101,7 @@ pub fn convert_file(
     let exposure_index = summary.exposure_index.clone();
     Ok(ConvertReport {
         input: input.display().to_string(),
-        input_sha256: sha256_hex(&data),
+        input_sha256: sha256_file(input)?,
         source: [src_w, src_h, src_stride],
         code_bits,
         effective_bits: bits,
@@ -1077,7 +1138,8 @@ pub fn convert_file(
 }
 
 fn export_wav_bytes(
-    data: &[u8],
+    file: &mut fs::File,
+    file_len: usize,
     path: &Path,
     force: bool,
     audio: &[AudioBlock],
@@ -1122,10 +1184,14 @@ fn export_wav_bytes(
             position = silence;
         }
         let pcm_bytes = block.samples as usize * 4;
-        let pcm = data
-            .get(block.offset..block.offset + pcm_bytes)
+        block
+            .offset
+            .checked_add(pcm_bytes)
+            .filter(|end| *end <= file_len)
             .ok_or_else(|| Error::Invalid("truncated PCM data".into()))?;
-        out.write_all(pcm)?;
+        let mut pcm = vec![0u8; pcm_bytes];
+        read_at(file, block.offset, &mut pcm)?;
+        out.write_all(&pcm)?;
         position += block.samples as u64 * 4;
         let target = (block.lead as u64 + block.duration) * 4;
         if target > position {
