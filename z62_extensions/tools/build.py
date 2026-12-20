@@ -44,7 +44,7 @@ def main():
     parser.add_argument('--waveform', action='store_true',
                         help='photo and movie LCD histogram/waveform menu toggle and video framing guide (1:1, 4:3, 2:1, 2.35:1, 3:1)')
     parser.add_argument('--raw12-video', action='store_true',
-                        help='continuous RAW video: async NEF encode to ZRV v13 with audio and four-slot preview capture')
+                        help='continuous RAW video: async NEF encode to ZRV v13 with audio and ten-slot cropped preview capture')
     parser.add_argument('--pixel-shift', action='store_true',
                         help='four-shot pixel-shift capture menu using BodyVR D7 shifts (Z6II)')
     parser.add_argument('--raw12-video-write-chunk', type=int, choices=(1048576, 2097152, 4194304), default=2097152,
@@ -65,8 +65,12 @@ def main():
                         help='TEST: right-shift RAW video samples to 10 bits with fast byte masking before NEF compression')
     parser.add_argument('--raw12-video-mxic-window', action='store_true',
                         help='TEST: Z7II-style clear/restore of 0x20012618 around NVMe submits during RAW-video writes')
-    parser.add_argument('--raw12-video-class-pool', action='store_true',
-                        help='TEST: allocate RAW input/output slots from native class pools with generic-pool fallback')
+    parser.add_argument('--raw12-video-class-pool', dest='raw12_video_class_pool',
+                        action='store_true', default=True,
+                        help='allocate RAW input/output slots from native class pools with generic-pool fallback (default)')
+    parser.add_argument('--raw12-video-generic-pool', dest='raw12_video_class_pool',
+                        action='store_false',
+                        help='allocate RAW input/output slots from the generic pool instead of native class pools')
     parser.add_argument('--raw12-video-no-preview-ring', action='store_true',
                         help='TEST: disable preview-ring gating/capture (QEMU full-system allocation tests only)')
     parser.add_argument('--raw12-video-standby-test', action='store_true',
@@ -195,8 +199,6 @@ def main():
         parser.error('--raw12-video-10bit requires --raw12-video')
     if args.raw12_video_mxic_window and not args.raw12_video:
         parser.error('--raw12-video-mxic-window requires --raw12-video')
-    if args.raw12_video_class_pool and not args.raw12_video:
-        parser.error('--raw12-video-class-pool requires --raw12-video')
     if args.raw12_video_no_preview_ring and not args.raw12_video:
         parser.error('--raw12-video-no-preview-ring requires --raw12-video')
     if args.raw12_video_standby_test and not args.raw12_video:

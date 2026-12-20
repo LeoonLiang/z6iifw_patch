@@ -23,7 +23,7 @@ python3 z62_extensions/tools/build.py \
   --output artifacts/<版本目录>/Z62APP.BIN
 ```
 
-`--raw12-video` 默认启用 ZRV v13、音频、preview-ring、四槽和内存 source trace；source trace 的采集默认开启，只有 `--raw12-video-source-trace` 才将其导出为 RST。ZRV v13 文件头和有效帧头还可带可选 `ZWB1` 记录：开录采样作为初始值，四槽采集时采样到的有效增益变化随对应 NEF 帧写出。转码器据此设置各 DNG 的 `AsShotNeutral`；没有该扩展的文件继续使用色彩 profile fallback。增益寄存器含义与真机 AWB 跟踪须在 `docs/research-notes.md` 中明确注明证据等级。`--raw12-video-write-bench` 与 `--raw12-video-queue-trace` 要求开启 RST 导出，结果写入 RST，不写入 ZRV。上机前查看对应版本目录中的 README，特别是基准测试会在停录后写入测试文件及所需卡空间。
+`--raw12-video` 默认启用 ZRV v13、音频、preview-ring、十槽（仅复制裁剪区）和内存 source trace，输入/输出槽默认从原厂 class pool 分配（可用 `--raw12-video-generic-pool` 改回通用池）；source trace 的采集默认开启，只有 `--raw12-video-source-trace` 才将其导出为 RST。ZRV v13 文件头和有效帧头还可带可选 `ZWB1` 记录：开录采样作为初始值，十槽采集时采样到的有效增益变化随对应 NEF 帧写出。转码器据此设置各 DNG 的 `AsShotNeutral`；没有该扩展的文件继续使用色彩 profile fallback。增益寄存器含义与真机 AWB 跟踪须在 `docs/research-notes.md` 中明确注明证据等级。`--raw12-video-write-bench` 与 `--raw12-video-queue-trace` 要求开启 RST 导出，结果写入 RST，不写入 ZRV。上机前查看对应版本目录中的 README，特别是基准测试会在停录后写入测试文件及所需卡空间。
 
 只解析 RST（包括 RST v7 写速 WBEN 与 v8/v9 写入队列跟踪）：
 

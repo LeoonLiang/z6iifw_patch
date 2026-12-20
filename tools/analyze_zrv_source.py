@@ -20,6 +20,7 @@ FRONTEND = struct.Struct('<32I')
 PIPELINE = struct.Struct('<16I')
 SLOT4_ORDINAL = struct.Struct('<I')
 QUEUE_TRACE = struct.Struct('<2I')
+SLOT_EXTRA = struct.Struct('<7I')
 BENCH_HEADER = struct.Struct('<16I')
 BENCH_RECORDS = struct.Struct('<32I')
 BENCH_MAGIC = 0x4e454257
@@ -27,11 +28,17 @@ PIPELINE_OFFSET = ROW.size + FRONTEND.size
 TRACE_V5_BYTES = PIPELINE_OFFSET + PIPELINE.size
 TRACE_V6_BYTES = TRACE_V5_BYTES + SLOT4_ORDINAL.size
 TRACE_V8_BYTES = TRACE_V6_BYTES + QUEUE_TRACE.size
+TRACE_V10_BYTES = TRACE_V6_BYTES + SLOT_EXTRA.size
+TRACE_V12_BYTES = TRACE_V8_BYTES + SLOT_EXTRA.size
+TRACE_MAX_BYTES = TRACE_V12_BYTES
 TRACE_DMA, TRACE_SUBMIT, TRACE_CALLBACK, TRACE_WRITE, TRACE_BLOCKED = (1, 2, 4, 8, 16)
 SLOT_STATES = ('free', 'capturing', 'encoding', 'ready', 'writing')
 ALLOC_RECORD = struct.Struct('<4I')
 ALLOC_STAGES = ('', 'page', 'slot1_input', 'slot1_output', 'slot2_input', 'slot2_output',
-                'slot3_input', 'slot3_output', 'trace', 'slot4_input', 'slot4_output')
+                'slot3_input', 'slot3_output', 'trace', 'slot4_input', 'slot4_output',
+                'slot5_input', 'slot5_output', 'slot6_input', 'slot6_output',
+                'slot7_input', 'slot7_output', 'slot8_input', 'slot8_output',
+                'slot9_input', 'slot9_output', 'slot10_input', 'slot10_output')
 ALLOC_RESULTS = ('allocated', 'allocator_failed', 'insufficient_headroom')
 
 
@@ -86,7 +93,7 @@ def frontend_snapshot(words):
 
 def read_trace(path):
     with path.open('rb') as source:
-        data = source.read((TRACE_CAPACITY + 1) * TRACE_V8_BYTES + BENCH_HEADER.size + BENCH_RECORDS.size + 1)
+        data = source.read((TRACE_CAPACITY + 1) * TRACE_MAX_BYTES + BENCH_HEADER.size + BENCH_RECORDS.size + 1)
     if len(data) < ROW.size:
         raise ValueError('Truncated RST header')
     header = ROW.unpack_from(data)
@@ -95,7 +102,8 @@ def read_trace(path):
             (1, ROW.size), (2, ROW.size + FRONTEND.size),
             (3, TRACE_V5_BYTES), (4, TRACE_V5_BYTES), (5, TRACE_V5_BYTES),
             (6, TRACE_V6_BYTES), (7, TRACE_V6_BYTES), (8, TRACE_V8_BYTES),
-            (9, TRACE_V8_BYTES)):
+            (9, TRACE_V8_BYTES), (10, TRACE_V10_BYTES), (11, TRACE_V10_BYTES),
+            (12, TRACE_V12_BYTES), (13, TRACE_V12_BYTES)):
         raise ValueError('Unsupported RST layout')
     trace_bytes = (count + 1) * row_bytes
     if (count > TRACE_CAPACITY or len(data) < trace_bytes
@@ -129,8 +137,10 @@ def read_trace(path):
                      buffer_bytes=bench_header[7], cache_clean_chunk_bytes=bench_header[8],
                      start_tick=bench_header[9], first_end_tick=bench_header[10],
                      last_end_tick=bench_header[11], case_results=bench_header[12:14], cases=cases)
-    slot_count = 4 if version >= 6 else 3 if version >= 4 else 2
-    if version >= 8 and row_bytes != TRACE_V8_BYTES:
+    slot_count = 10 if version >= 10 else 4 if version >= 6 else 3 if version >= 4 else 2
+    if version >= 10 and row_bytes not in (TRACE_V10_BYTES, TRACE_V12_BYTES):
+        raise ValueError('Invalid RST v10+ record size')
+    if 8 <= version < 10 and row_bytes != TRACE_V8_BYTES:
         raise ValueError('Invalid RST v8+ record size')
     active_slots = slot_count
     if version >= 4:
@@ -159,17 +169,29 @@ def read_trace(path):
             (stages, slot, submit, callback, callback_code, write_begin, write_end,
              write_result, dma_begin, encoded_bytes, states, slot0, slot1,
              card_ticks, clean_ticks, slot2) = PIPELINE.unpack_from(data, offset + PIPELINE_OFFSET)
-            slot_ordinals = (slot0, slot1, slot2)
-            if version >= 6:
-                slot_ordinals += SLOT4_ORDINAL.unpack_from(data, offset + TRACE_V5_BYTES)
-            if version >= 8:
+            has_queue = version in (8, 9, 12, 13)
+            if has_queue:
                 queue_before, queue_after = QUEUE_TRACE.unpack_from(data, offset + TRACE_V6_BYTES)
                 if queue_before > active_slots or queue_after > active_slots:
                     raise ValueError(f'Invalid RST queue depth at notification {frame}')
             else:
                 queue_before = queue_after = None
-            slot_states = [(states >> (4 * i)) & 15 for i in range(slot_count)]
-            if (stages & ~31 or slot >= active_slots or states >> (4 * active_slots)
+            states_hi = 0
+            slot_ordinals = (slot0, slot1, slot2)
+            if version >= 6:
+                slot_ordinals += SLOT4_ORDINAL.unpack_from(data, offset + TRACE_V5_BYTES)
+            if version >= 10:
+                extra_offset = TRACE_V8_BYTES if has_queue else TRACE_V6_BYTES
+                states_hi, *extra_ordinals = SLOT_EXTRA.unpack_from(data, offset + extra_offset)
+                slot_ordinals += tuple(extra_ordinals)
+            low_slots = min(slot_count, 8)
+            slot_states = [(states >> (4 * i)) & 15 for i in range(low_slots)]
+            slot_states += [(states_hi >> (4 * i)) & 15 for i in range(max(0, slot_count - 8))]
+            state_bits_ok = (states >> (4 * active_slots) == 0) if active_slots < 8 else True
+            hi_bits_ok = (states_hi == 0) if active_slots <= 8 and version >= 10 else (
+                states_hi >> (4 * (active_slots - 8)) == 0 if active_slots > 8 else True)
+            if (stages & ~31 or slot >= active_slots or not state_bits_ok or not hi_bits_ok
+                    or len(slot_states) != slot_count
                     or max(slot_states) >= len(SLOT_STATES)
                     or bool(stages & TRACE_BLOCKED) != (result == 0x3309)
                     or (stages & TRACE_BLOCKED and stages != TRACE_BLOCKED)
