@@ -147,6 +147,9 @@ static z62_u32 rv_hook_applied_core,rv_hook_applied_priority;
 static z62_u32 rv_dma_wide_ok,rv_dma_wide_fail,rv_dma_wide_disabled,rv_dma_wide_pending;
 static z62_u32 rv_dma_wide_width,rv_dma_wide_rows;
 #endif
+#if Z62_RAW12_VIDEO_DIRECT_IDMAC
+static z62_u32 rv_dma_direct_ok,rv_dma_direct_fail,rv_dma_direct_disabled;
+#endif
 #if Z62_RAW12_VIDEO_MXIC_TEST && !Z62_RAW12_VIDEO_SOURCE_TRACE_EXPORT
 static z62_u32 rv_start_diag_seq,rv_start_seen,rv_start_result;
 #endif
@@ -623,6 +626,77 @@ static z62_u32 rv_raster_copy(z62_u32 dest,z62_u32 source,z62_u32 source_pitch,
 {
     return rv_raster_copy_timeout(dest,source,source_pitch,dest_pitch,width,rows,48000u*100u);
 }
+
+#if Z62_RAW12_VIDEO_DIRECT_IDMAC
+static z62_u32 rv_direct_validate(z62_u32 dest)
+{
+    const z62_u32 rows[3]={0u,rv_height/2u,rv_height-1u};
+    const z62_u32 cols[2]={0u,rv_width*12u/8u-64u};
+    for(z62_u32 i=0;i<3u;++i) {
+        for(z62_u32 j=0;j<2u;++j) {
+            z62_u32 addr=dest+rows[i]*rv_input_pitch+cols[j];
+            RH_CALL(0x1034bde9,void,void *,z62_u32)((unsigned char *)addr,64);
+            for(z62_u32 k=0;k<64u;++k)
+                if(RH_BYTE(addr+k)!=rv_sample[i*2u+j][k]) return 0;
+        }
+    }
+    return 1;
+}
+
+static z62_u32 rv_idmac_direct_copy(z62_u32 dest,z62_u32 source,z62_u32 source_pitch,
+                                     z62_u32 dest_pitch,z62_u32 width,z62_u32 rows)
+{
+    if(rv_dma_direct_disabled) return 0x3310u;
+    if((RH_WORD(0x20070050u)&3u)!=2u) {
+        ++rv_dma_direct_fail;
+        rv_dma_direct_disabled=1;
+        return 0x3311u;
+    }
+    z62_u32 ctrl=RH_WORD(0x20070054u);
+    RH_WORD(0x20070054u)=(ctrl&~0x11u)|0x10u;
+    z62_u32 code=RH_WORD(0x20070058u);
+    RH_WORD(0x20070058u)=code&~0x03ffffffu;
+    RH_WORD(0x2007005cu)=(unsigned short)source_pitch;
+    RH_WORD(0x20070060u)=(unsigned short)dest_pitch;
+    RH_WORD(0x20070064u)=(unsigned short)width;
+    RH_WORD(0x20070068u)=(unsigned short)rows;
+    RH_WORD(0x2007006cu)=source;
+    RH_WORD(0x20070070u)=dest;
+    rv_dma_hw_before=(RH_WORD(0x20070010u)&0xffffu)|((RH_WORD(0x20070050u)&0xffffu)<<16);
+    rv_dma_hw_change_tick=rv_dma_hw_change_regs=0;
+    rv_dma_hw_done_tick=rv_dma_hw_done_regs=0;
+    __asm__ volatile("dmb sy" ::: "memory");
+    z62_u32 start=RH_WORD(RV_TICK);
+    RH_WORD(0x20070050u)=1u;
+    rv_dma_post_tick=RH_WORD(RV_TICK);
+    z62_u32 saw_busy=0;
+    while((z62_u32)(RH_WORD(RV_TICK)-start)<48000u*100u) {
+        RH_CALL(0x103dec95,void,z62_u32)(1);
+        z62_u32 st=RH_WORD(0x20070050u);
+        z62_u32 hw=(RH_WORD(0x20070010u)&0xffffu)|((st&0xffffu)<<16);
+        if(!rv_dma_hw_change_tick && hw!=rv_dma_hw_before) {
+            rv_dma_hw_change_tick=RH_WORD(RV_TICK);
+            rv_dma_hw_change_regs=hw;
+        }
+        if((st&3u)==3u) saw_busy=1;
+        if(saw_busy && (st&3u)==2u) {
+            rv_dma_hw_done_tick=RH_WORD(RV_TICK);
+            rv_dma_hw_done_regs=hw;
+            __atomic_store_n(&rv_raster_callback_tick,rv_dma_hw_done_tick,__ATOMIC_RELAXED);
+            return 0;
+        }
+        if(!saw_busy && (z62_u32)(RH_WORD(RV_TICK)-start)>=48000u*20u) {
+            ++rv_dma_direct_fail;
+            rv_dma_direct_disabled=1;
+            return 0x3312u;
+        }
+    }
+    ++rv_dma_direct_fail;
+    rv_dma_direct_disabled=1;
+    __atomic_store_n(&rv_stop_requested,1u,__ATOMIC_SEQ_CST);
+    return 0x3313u;
+}
+#endif
 
 #if Z62_RAW12_VIDEO_WIDE_DMA
 static z62_u32 rv_wide_validate(z62_u32 dest,z62_u32 source)
@@ -1461,6 +1535,13 @@ static void rv_source_trace_write(void)
     extra[56]=0;
     extra[57]=0;
 #endif
+#if Z62_RAW12_VIDEO_DIRECT_IDMAC
+    extra[58]=rv_dma_direct_ok;
+    extra[59]=rv_dma_direct_fail;
+#else
+    extra[58]=0;
+    extra[59]=0;
+#endif
     z62_u32 trace_result=raw12_export_write(file,rv_source_trace,(rv_source_trace_count+1u)*sizeof(*rv_source_trace));
 #if Z62_RAW12_VIDEO_WRITE_BENCH
     _Alignas(64) z62_u32 bench_header[16]={RV_BENCH_MAGIC,1u,16u,RV_BENCH_CASES,
@@ -1613,6 +1694,9 @@ static z62_u32 rv_start(void)
 #if Z62_RAW12_VIDEO_WIDE_DMA
     rv_dma_wide_ok=rv_dma_wide_fail=rv_dma_wide_disabled=rv_dma_wide_pending=0;
     rv_dma_wide_width=rv_dma_wide_rows=0;
+#endif
+#if Z62_RAW12_VIDEO_DIRECT_IDMAC
+    rv_dma_direct_ok=rv_dma_direct_fail=rv_dma_direct_disabled=0;
 #endif
     rv_card_write_calls=rv_card_write_bytes=rv_card_write_total_ticks=0;
     rv_card_write_max_ticks=rv_card_write_failures=0;
@@ -2100,6 +2184,28 @@ static void rv_capture_step(void)
                     need_safe=0;
                     dma_diag_flags|=16u;
                 }
+            }
+        }
+    }
+#endif
+#if Z62_RAW12_VIDEO_DIRECT_IDMAC
+    if(need_safe && !rv_dma_direct_disabled) {
+        dma_diag_flags|=32u;
+        z62_u32 direct_rc=rv_idmac_direct_copy((z62_u32)rv_input[slot],source+crop_offset,
+                                               rv_input_pitch,rv_input_pitch,
+                                               rv_width*12u/8u,rv_height);
+        if(!direct_rc && rv_direct_validate((z62_u32)rv_input[slot])) {
+            ++rv_dma_direct_ok;
+            slot_byte_x=0;
+            need_safe=0;
+            dma_diag_flags|=64u;
+        } else {
+            ++rv_dma_direct_fail;
+            rv_dma_direct_disabled=1;
+            dma_diag_flags|=128u;
+            if(direct_rc==0x3313u) {
+                rc=direct_rc;
+                need_safe=0;
             }
         }
     }
