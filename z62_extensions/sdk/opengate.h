@@ -697,8 +697,11 @@ static z62_u32 og_preview_refresh;
 static z62_u32 og_preview_refresh_tick;
 
 static volatile z62_u32 og_x_busy,og_x_rec_seen,og_x_rec_written,og_x_lv_written,og_x_file_index;
+static volatile z62_u32 og_x_rec_tick,og_x_sample_index,og_x_lv_rec_count;
+static z62_u32 og_x_last_lv[12];
 static z62_u32 og_x_emit_buf[96];
 static z62_u32 og_x_lv_buf[43];
+static z62_u32 og_x_sample_buf[1024];
 
 static void og_x_emit(char tag,const z62_u32 *data,z62_u32 count)
 {
@@ -730,10 +733,12 @@ static void og_x_emit(char tag,const z62_u32 *data,z62_u32 count)
 static void og_x_record_emit(z62_u32 events)
 {
     if(__atomic_exchange_n(&og_x_rec_written,1u,__ATOMIC_ACQ_REL)) return;
+    z62_u32 tick=og_read_u32(0x04266008u);
+    __atomic_store_n(&og_x_rec_tick,tick,__ATOMIC_RELEASE);
     __atomic_store_n(&og_x_rec_seen,1u,__ATOMIC_RELEASE);
     z62_u32 *b=og_x_emit_buf;
     for(z62_u32 i=0;i<96u;++i) b[i]=0u;
-    b[0]=0x3147524fu; b[1]=og_read_u32(0x04266008u); b[2]=events;
+    b[0]=0x3147524fu; b[1]=tick; b[2]=events;
     b[3]=*(const volatile unsigned char *)RH_MOVIE_ACTIVE;
     b[4]=og_read_u32(0xc18a7694u)&255u; b[5]=og_status; b[6]=og_active;
     b[7]=z62_opengate_kind(); b[8]=og_lv_hook_calls;
@@ -744,6 +749,36 @@ static void og_x_record_emit(z62_u32 events)
     for(z62_u32 i=0;i<12u;++i) b[10u+i]=og_read_u32(regs[i]);
     for(z62_u32 i=0;i<74u;++i) b[22u+i]=og_read_u32(0xc1d41c40u+4u*i);
     og_x_emit('R',b,96u);
+}
+
+static void og_x_sample_emit(z62_u32 tick,z62_u32 started,z62_u32 index)
+{
+    z62_u32 *b=og_x_sample_buf;
+    for(z62_u32 i=0;i<1024u;++i) b[i]=0u;
+    z62_u32 n=0;
+    b[n++]=0x3154474fu; b[n++]=tick; b[n++]=tick-started; b[n++]=index;
+    b[n++]=*(const volatile unsigned char *)RH_MOVIE_ACTIVE;
+    b[n++]=og_read_u32(0xc18a7694u)&255u; b[n++]=og_status; b[n++]=og_active;
+    b[n++]=z62_opengate_kind(); b[n++]=og_lv_hook_calls; b[n++]=og_x_lv_rec_count;
+    for(z62_u32 i=0;i<12u;++i) b[n++]=og_x_last_lv[i];
+    for(z62_u32 i=0;i<96u;++i) b[n++]=og_read_u32(0xc1d41c40u+4u*i);
+    for(z62_u32 i=0;i<48u;++i) b[n++]=og_read_u32(0xc2974dd0u+4u*i);
+    for(z62_u32 i=0;i<64u;++i) b[n++]=og_read_u32(0xc1808d40u+4u*i);
+    for(z62_u32 i=0;i<64u;++i) b[n++]=og_read_u32(0xc1d41f08u+4u*i);
+    static const z62_u32 regs[12]={
+        0x20069d00u,0x20069d04u,0x20069e78u,0x20069e7cu,0x20069ed4u,0x20069e80u,
+        0x20069518u,0x2006951cu,0x20380048u,0x2038030cu,0x2006850cu,0x2006123cu
+    };
+    for(z62_u32 i=0;i<12u;++i) b[n++]=og_read_u32(regs[i]);
+    for(z62_u32 i=0;i<24u;++i) b[n++]=og_read_u32(0xc1f58da8u+4u*i);
+    for(z62_u32 i=0;i<32u;++i) b[n++]=og_read_u32(0xc1f58e40u+4u*i);
+    static const z62_u32 classes[9]={0x2cu,0x2du,0x2eu,0x2fu,0x30u,0x31u,0x32u,0x33u,0x34u};
+    for(z62_u32 c=0;c<9u;++c) {
+        z62_u32 base=0xc1d6b6acu+classes[c]*0x2f70u;
+        for(z62_u32 i=0;i<32u;++i) b[n++]=og_read_u32(base+4u*i);
+        for(z62_u32 i=0;i<32u;++i) b[n++]=og_read_u32(base+0x2ef0u+4u*i);
+    }
+    og_x_emit('T',b,n);
 }
 #endif
 
@@ -832,6 +867,14 @@ __attribute__((used,noinline)) static z62_u32 og_lv_submit_hook(z62_u32 device,z
         z62_u32 *b=og_x_lv_buf;
         b[38]=p[8]; b[39]=p[9]; b[40]=p[10]; b[41]=p[11]; b[42]=result;
         og_x_emit('K',b,43u);
+    }
+    if(Z62_OPENGATE_MOV && __atomic_load_n(&og_x_rec_seen,__ATOMIC_ACQUIRE)) {
+        __atomic_add_fetch(&og_x_lv_rec_count,1u,__ATOMIC_RELAXED);
+        og_x_last_lv[0]=p[8]; og_x_last_lv[1]=p[9]; og_x_last_lv[2]=p[10];
+        og_x_last_lv[3]=p[11]; og_x_last_lv[4]=p[12]; og_x_last_lv[5]=p[3];
+        og_x_last_lv[6]=p[61]; og_x_last_lv[7]=p[62];
+        og_x_last_lv[8]=result; og_x_last_lv[9]=sw|(sh<<16);
+        og_x_last_lv[10]=x|(y<<16); og_x_last_lv[11]=p[4]|(p[7]<<16);
     }
     return result;
 }
@@ -1251,6 +1294,18 @@ static void z62_opengate_step(void)
         og_mov_capture_pending=0u;
         og_mov_diag_capture();
     } else if(!recording) og_mov_capture_pending=0u;
+    {
+        z62_u32 started=__atomic_load_n(&og_x_rec_tick,__ATOMIC_ACQUIRE);
+        static const z62_u32 thresholds[4]={24000000u,48000000u,96000000u,144000000u};
+        if(started && recording) {
+            z62_u32 idx=__atomic_load_n(&og_x_sample_index,__ATOMIC_RELAXED);
+            while(idx<4u && (z62_u32)(now-started)>=thresholds[idx]) {
+                og_x_sample_emit(now,started,idx);
+                idx++;
+                __atomic_store_n(&og_x_sample_index,idx,__ATOMIC_RELEASE);
+            }
+        }
+    }
     if(!recording && og_mov_seen) {
         og_mov_seen=0u; og_mov_diag_written=0u;
     }
