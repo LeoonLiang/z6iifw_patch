@@ -242,7 +242,7 @@ static const z62_u32 og_pages[OG_PAGE_COUNT][4]={
     {0x11992000u,0x7d8e8e61u,0xb36c0b82u,0u},
     {0x10266000u,0xc7786d12u,0x6dbc0b40u,0u},
     {0x10309000u,0xa0a0c88cu,0xa21246d9u,0u},
-    {0x104a4000u,0xf6087f88u,0x516d87ccu,0u},
+    {0x104a4000u,0xf6087f88u,0x03b3551eu,0u},
     {0x10477000u,0xb2b814bfu,0xaec355b7u,0u},
     {0x104be000u,0xe23f5c25u,0x32d823dcu,0u},
     {0x1091d000u,0xb51ea1c2u,0x0247bdb0u,0u},
@@ -453,12 +453,8 @@ static z62_u32 og_patch_mov_page(z62_u32 page,z62_u32 address)
         return 1u;
     }
     if(address==0x104a4000u) {
-        og_store_u32(page+0xcfau,0x72e0f240u);
-        og_store_u32(page+0xcfeu,0x5340f240u);
         og_store_u32(page+0xd04u,0x72e0f240u);
         og_store_u32(page+0xd08u,0x5340f240u);
-        og_store_u32(page+0xd0eu,0x72e0f240u);
-        og_store_u32(page+0xd12u,0x5340f240u);
         og_store_u32(page+0xf04u,0x3e3000u);
         return 1u;
     }
@@ -1230,24 +1226,6 @@ static void z62_opengate_step(void)
         } else og_status=OG_STATUS_ERR_RESTORE;
         return;
     }
-#if Z62_OPENGATE_MOV
-    og_photo_count=0;
-    if(og_active) {
-        if(!og_photo_ok() || og_enc_handles_active()) { og_status=OG_STATUS_WAIT; return; }
-        z62_u32 ps=og_pool_state();
-        if(!ps || !og_safe_photo(tt,ps)) { og_status=OG_STATUS_WAIT; return; }
-        if(og_apply(tt,0u,ps)) {
-            og_active=0u; og_staged=0u; og_armed=0u; og_status=OG_STATUS_OFF;
-        } else og_status=OG_STATUS_ERR_RESTORE;
-        return;
-    }
-    if(og_video_pending_action==OG_VIDEO_ACTION_OPENGATE) {
-        og_video_pending_action=OG_VIDEO_ACTION_NONE;
-        og_video_preset_switch_pending=0u;
-    }
-    og_status=(want || og_video_pending_action) ? OG_STATUS_WAIT : OG_STATUS_OFF;
-    return;
-#else
     if(og_active) {
         og_armed=0u;
         if(og_video_pending_action==OG_VIDEO_ACTION_OPENGATE) {
@@ -1302,7 +1280,6 @@ static void z62_opengate_step(void)
         og_video_preset_switch_pending=0u;
     }
     og_video_menu_refresh_label();
-#endif
 }
 
 static const char * __attribute__((unused)) z62_opengate_label(void)
