@@ -220,8 +220,8 @@ static const z62_u32 og_pages[OG_PAGE_COUNT][4]={
     {0x10306000u,0x25394e16u,0x5ec8f9c3u,0x9feu},
     {0x119c7000u,0x5f1327eeu,0xb2c6ca0du,0xeccu},
     {0x119c8000u,0x5a153922u,0x53614bf7u,0x624u},
-    {0x119c9000u,0x681af9e5u,0xa218bb6eu,0xfacu},
-    {0x119ca000u,0x30a39a42u,0x129109b8u,0x292u}
+    {0x119c9000u,0x681af9e5u,0x65d44f3bu,0xfaeu},
+    {0x119ca000u,0x30a39a42u,0x077d20cfu,0x292u}
 };
 static const z62_u32 og_changes[][3]={
     {OG_WBYTE,0x77u,0x3fu},{OG_WBYTE+1u,1u,0u},{OG_WBYTE+2u,0x39u,0xa1u},
@@ -268,8 +268,9 @@ static z62_u32 og_table_match(z62_u32 tt,z62_u32 trial)
            og_read_u32(0x10306fe4u)==(trial ? 0x3e6fc0u : 0x34c9c0u) &&
            og_read_u32(0x103069fcu)==(trial ? 0x5042f240u : 0x4072f240u) &&
            og_half_at(0x119c7eccu)==height && og_half_at(0x119c8624u)==height &&
-           og_half_at(0x119c9facu)==104u*trial && og_half_at(0x119c9faeu)==1138u &&
-           !og_half_at(0x119ca290u) && og_half_at(0x119ca292u)==height;
+           og_half_at(0x119c9facu)==0u && og_half_at(0x119c9faeu)==height &&
+           !og_half_at(0x119ca290u) && og_half_at(0x119ca292u)==height &&
+           og_half_at(0x119ca004u)==(trial ? 1010u : 854u);
 }
 
 static z62_u32 og_prepare(z62_u32 tt)
@@ -294,9 +295,10 @@ static z62_u32 og_prepare(z62_u32 tt)
         for(z62_u32 j=0;j<4096u;j+=4u)
             *(volatile z62_u32 *)(page+j)=og_read_u32(address+j);
         z62_u32 offset=og_pages[i][3];
-        og_write_u8(page+offset,i==3u ? 104u : 0x42u);
-        og_write_u8(page+offset+1u,i==0u ? 0x50u : (i==3u ? 0u : 5u));
+        og_write_u8(page+offset,0x42u);
+        og_write_u8(page+offset+1u,i==0u ? 0x50u : 5u);
         if(i==0u) { og_write_u8(page+0xfe5u,0x6fu); og_write_u8(page+0xfe6u,0x3eu); }
+        if(i==4u) { og_write_u8(page+0x004u,0xf2u); og_write_u8(page+0x005u,3u); }
         if(og_crc32((const unsigned char *)page,4096u)!=og_pages[i][2]) return 0u;
         z62_u32 index=(address>>20)==0x119u ? 1u : 0u;
         ((volatile z62_u32 *)(b+index*4096u))[(address>>12)&255u]=
@@ -590,6 +592,7 @@ static void z62_opengate_step(void)
     z62_u32 now=og_read_u32(0x04266008u);
     if((z62_u32)(now-og_last_tick)<48000u*50u) return;
     og_last_tick=now;
+    og_icons_install();
     if(!og_video_menu_installed) {
         if(!og_video_menu_prepare()) og_video_menu_installed=1u;
         else if(og_status==OG_STATUS_OFF) og_status=OG_STATUS_ERR_MENU;

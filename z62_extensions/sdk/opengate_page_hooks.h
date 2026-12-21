@@ -4,19 +4,49 @@
 #include "z62.h"
 #include "menu.h"
 #include "opengate_menu.h"
+#include "opengate_icon_assets.h"
 
 #define OG_MOVIE_PAGE_HEADER 0xc18526ccu
 #define OG_MOVIE_PAGE_CALLBACKS 0x1096cfe0u
 #define OG_SIZE_PAGE_CALLBACKS 0x1096d01cu
 #define OG_MOVIE_FRAME_ROW_ID 0x196cu
 #define OG_SIZE_FHD24_ROW_ID 0x1971u
-#define OG_MOVIE_VALUE_SLOT 4u
 #define OG_SIZE_NATIVE_INIT 0x10595741u
 #define OG_MOVIE_NATIVE_VALUE 0x105989c9u
 
 static z62_u32 og_movie_callbacks[5];
 static z62_u32 og_size_callbacks[5];
 static z62_u32 og_page_hooks_installed;
+
+#define OG_NATIVE_ATLAS 0x1105e418u
+#define OG_ATLAS_SLOT 0xc18107b4u
+#define OG_ICON_MAP_SLOT 0xc18107b8u
+#define OG_FACTORY_ICONS 0x15e4u
+#define OG_ICON_ENTRY_BYTES 20u
+
+static _Alignas(64) unsigned char og_icon_atlas[(OG_FACTORY_ICONS+1u)*OG_ICON_ENTRY_BYTES];
+static z62_u32 og_icon_installed;
+
+static void og_icons_install(void)
+{
+    if(og_icon_installed) return;
+    if(og_read_u32(OG_ATLAS_SLOT)!=OG_NATIVE_ATLAS) return;
+    if(OG_ICON_ID!=OG_FACTORY_ICONS) return;
+    ((void (*)(void *,const void *,z62_u32))0x1035d254u)(
+        og_icon_atlas,(const void *)OG_NATIVE_ATLAS,
+        OG_FACTORY_ICONS*OG_ICON_ENTRY_BYTES);
+    volatile z62_u32 *entry=(volatile z62_u32 *)(og_icon_atlas+
+        OG_FACTORY_ICONS*OG_ICON_ENTRY_BYTES);
+    entry[0]=0x100u;
+    entry[1]=(z62_u32)sizeof(og_icon_badge);
+    entry[2]=0u;
+    entry[3]=0u;
+    entry[4]=(z62_u32)og_icon_badge;
+    __asm__ volatile("dmb sy" ::: "memory");
+    *(volatile z62_u32 *)OG_ATLAS_SLOT=(z62_u32)og_icon_atlas;
+    __asm__ volatile("dmb sy" ::: "memory");
+    og_icon_installed=1u;
+}
 
 static z62_u32 og_page_find(z62_u32 header)
 {
@@ -58,8 +88,8 @@ static void og_movie_value(z62_u32 page)
     z62_u32 widget=((z62_u32 (*)(z62_u32,z62_u32,z62_u32))0x106378c1u)(
         og_read_u32(page+0x24u),row,0u);
     if(!widget) return;
-    ((void (*)(z62_u32,z62_u32))0x1063942bu)(widget,2u);
-    ((void (*)(z62_u32,z62_u32))0x10639421u)(widget,Z62_MENU_SLOT+OG_MOVIE_VALUE_SLOT);
+    ((void (*)(z62_u32,z62_u32))0x1063942bu)(widget,0u);
+    ((void (*)(z62_u32,z62_u32))0x10639421u)(widget,OG_ICON_ID);
 }
 
 static void og_menu_hooks_install(void)
@@ -78,7 +108,6 @@ static void og_menu_hooks_install(void)
        og_movie_callbacks[4]!=OG_MOVIE_NATIVE_VALUE) return;
     og_size_callbacks[0]=(z62_u32)og_size_page_init;
     og_movie_callbacks[4]=(z62_u32)og_movie_value;
-    z62_menu_set_label(OG_MOVIE_VALUE_SLOT,"OpenGate");
     __asm__ volatile("dmb sy" ::: "memory");
     *(volatile z62_u32 *)(size_page+0x10u)=(z62_u32)og_size_callbacks;
     *(volatile z62_u32 *)(movie_page+0x10u)=(z62_u32)og_movie_callbacks;

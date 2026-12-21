@@ -14,6 +14,7 @@
 #define OG_VIDEO_COUNT 0x8000fu
 #define OG_VIDEO_ITEM_ROW_ID 0x2fa0u
 #define OG_VIDEO_LABEL_SLOT 5u
+#define OG_ICON_ID 0x15e4u
 #define OG_VIDEO_EVENT_MAX 19u
 
 #define OG_VIDEO_PICK_FHD24 0x10596f41u
@@ -148,6 +149,7 @@ static int og_video_menu_prepare(void)
     og_video_copy_row(OG_VIDEO_INSERT_ROW,src_rows+OG_VIDEO_FHD24_ROW*7u);
     og_video_rows[OG_VIDEO_INSERT_ROW][0]=Z62_MENU_SLOT+OG_VIDEO_LABEL_SLOT;
     og_video_rows[OG_VIDEO_INSERT_ROW][4]=0x1201u;
+    og_video_rows[OG_VIDEO_INSERT_ROW][5]=OG_ICON_ID;
     og_video_rows[OG_VIDEO_INSERT_ROW][6]=OG_VIDEO_ITEM_ROW_ID;
     if(og_video_copy_events(OG_VIDEO_INSERT_ROW,src_maps[OG_VIDEO_FHD24_ROW],0xffffffffu)) return 1;
     og_video_maps[OG_VIDEO_INSERT_ROW]=(z62_u32)og_video_events[OG_VIDEO_INSERT_ROW];
