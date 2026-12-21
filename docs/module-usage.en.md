@@ -32,6 +32,8 @@ Test both portrait orientations and return to landscape. Check shooting informat
 
 When normal recording starts, the module updates the recording task and display with a time estimate based on the selected card's capacity, removing the native 29-minute-59-second limit. The display is capped at `999 min 59 sec`, while the task retains the underlying capacity value.
 
+If the module also includes `--raw12-video` and RAW video is enabled in the camera menu, the estimate uses the compressed 12-bit RAW rate: with `Suppress MOV=On` it counts ZRV data (including frame alignment and PCM audio); with `Suppress MOV=Off` the native MOV/MP4 rate is added. The compressed rate is estimated at about 58% of uncompressed 12-bit data for the target resolution and varies with the scene.
+
 Storage space, file-count, battery, and thermal limits still apply. Special paths such as 100/120p are outside scope. Displayed time is a capacity estimate, not a guarantee of write speed, recording duration, or thermal behavior. Start with short clips to check recording, stopping, splitting, and playback, then increase test duration.
 
 ## Video orientation metadata
@@ -42,7 +44,7 @@ Record short landscape and portrait MOV/MP4 clips and inspect their orientation 
 
 ## RAW video
 
-RAW video uses a `--raw12-video` build and stores continuous RAW frames in ZRV v13. Select 12-bit in the camera menu and use the MXIC write-window build that has been validated for 1080p60 (see the steps below); the current `release/Z62APP.BIN` does not yet include this 1080p60-validated build. Remaining recording time does not account for actual RAW size. Make a short test and inspect the files before important use.
+RAW video uses a `--raw12-video` build and stores continuous RAW frames in ZRV v13. Select 12-bit in the camera menu and use the MXIC write-window build that has been validated for 1080p60 (see the steps below); the current `release/Z62APP.BIN` does not yet include this 1080p60-validated build. When recording-duration extension (`--movie`) is also enabled, the remaining-time estimate uses the compressed 12-bit RAW rate and adds the native MOV rate according to `Suppress MOV`; without `--movie` the remaining time is not adjusted for RAW. Compression varies with the scene, so make a short test and inspect the files before important use.
 
 ### Current verification status
 

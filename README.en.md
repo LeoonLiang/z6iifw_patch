@@ -72,7 +72,7 @@ In **Setup menu → Pixel shift shooting**, select `Shots` (4/16), `Format`, `De
 - **Simultaneous MOV/MP4 recording has not been tested:** the results above used `Suppress MOV=On` (native MOV/MP4 file writing disabled). RAW plus MOV/MP4 recording has not been validated for stability or bandwidth.
 - **4K RAW has not been tested and is currently unavailable:** a 4K30 attempt fails during startup memory allocation (`RVSxxx.BIN`, reason `0x3002`) and produces no 4K ZRV.
 - 10-bit has serious performance problems (an experimental build caused preview to drop to about 20 fps and buttons to stop responding after recording started); use 12-bit.
-- The remaining-time display does not account for actual RAW video size or write speed and is not a guarantee of available ZRV recording time.
+- When both recording-duration extension and RAW video are enabled, the estimate uses the compressed 12-bit RAW rate: `Suppress MOV=On` counts ZRV data only; with suppression off the native MOV/MP4 rate is added. The compressed rate is estimated at about 58% of uncompressed 12-bit data for the target resolution and is still not a guarantee of write speed or actual compression.
 - Earlier 1080p24 and 1080p30 SD-card tests remain recorded, but higher modes and other card types still require validation and may vary by card, scene, and settings.
 - RAW video is separate from normal MOV/MP4 recording. Make a short test recording and verify readability and card speed before important use.
 
