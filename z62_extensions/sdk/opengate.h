@@ -1556,6 +1556,7 @@ static void og_preview_set(z62_u32 installed)
 static void og_rollback(z62_u32 tt,z62_u32 trial,z62_u32 ps,z62_u32 pb_prev)
 {
     (void)ps;
+    (void)pb_prev;
     for(z62_u32 i=0;i<OG_SECTION_COUNT;++i) {
 #if Z62_OPENGATE_MOV
         if(trial && i>=OG_CAPTURE_SECTIONS) {
