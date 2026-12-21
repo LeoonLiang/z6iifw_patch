@@ -47,7 +47,7 @@ ALLOC_STAGES = ('', 'page', 'slot1_input', 'slot1_output', 'slot2_input', 'slot2
                 'slot3_input', 'slot3_output', 'trace', 'slot4_input', 'slot4_output',
                 'slot5_input', 'slot5_output', 'slot6_input', 'slot6_output',
                 'slot7_input', 'slot7_output', 'slot8_input', 'slot8_output',
-                'slot9_input', 'slot9_output', 'slot10_input', 'slot10_output')
+                'slot9_input', 'slot9_output', 'slot10_input', 'slot10_output', 'arena')
 ALLOC_RESULTS = ('allocated', 'allocator_failed', 'insufficient_headroom')
 
 

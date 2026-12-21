@@ -33,7 +33,8 @@ STUB_POOL_RELEASE = 0x1034c23f & ~1
 
 SYMBOLS = ('rv_class_try_allocate', 'rv_allocate_slot', 'rv_free_slot_buffer',
            'rv_alloc_log', 'rv_alloc_count', 'rv_frame_bytes', 'rv_preview_slots',
-           'rv_class_tokens')
+           'rv_class_tokens', 'rv_large_allocate_slots', 'rv_large_release',
+           'rv_arena_count', 'rv_slot_carved', 'rv_input', 'rv_output')
 
 
 class Harness:
@@ -86,6 +87,18 @@ class Harness:
         self.classes[cls] = dict(base=base, size=size, block=block, available=available,
                                  mode=mode, enabled=enabled)
 
+    def add_sim_class(self, cls, base, size, block, mode, units):
+        table = CLASS_TABLE_BASE + cls * CLASS_STRIDE
+        self.write32(table, base)
+        self.write32(table + 4, size)
+        self.write32(table + 8, block)
+        self.uc.mem_write(table + 0x0d, bytes([mode]))
+        self.write32(table + 0x2f6c, 0)
+        info = dict(base=base, size=size, block=block, available=units, mode=mode,
+                    enabled=True, simulate=True, used=0, chunks=units, free_blocks=units)
+        self.classes[cls] = info
+        return info
+
     def register_handle(self, cls, raw, allocated):
         h = self.handle_next
         q = h + 0x20
@@ -105,24 +118,51 @@ class Harness:
             cls, size = uc.reg_read(UC_ARM_REG_R0), uc.reg_read(UC_ARM_REG_R1)
             self.class_queries.append((cls, size))
             info = self.classes.get(cls)
-            uc.reg_write(UC_ARM_REG_R0, info['available'] if info and info['enabled'] else 0)
+            if info and info['enabled'] and info.get('simulate'):
+                result = info['chunks'] if info['mode'] == 0 else info['free_blocks']
+            else:
+                result = info['available'] if info and info['enabled'] else 0
+            uc.reg_write(UC_ARM_REG_R0, result)
             uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
             return
         if address == STUB_ALLOC:
             token, cls, size = (uc.reg_read(UC_ARM_REG_R0), uc.reg_read(UC_ARM_REG_R1),
                                 uc.reg_read(UC_ARM_REG_R2))
             self.class_allocs.append((token, cls, size))
-            behavior = self.alloc_behavior(cls)
-            if behavior is None:
+            info = self.classes.get(cls)
+            if info and info['enabled'] and info.get('simulate'):
                 result = 0
-            else:
-                raw, allocated, good_metadata = behavior
-                h, q = self.register_handle(cls, raw, allocated)
-                if not good_metadata:
-                    self.write32(q + 8, 0)
+                if info['mode'] == 0:
+                    if info['chunks'] > 0:
+                        info['chunks'] -= 1
+                        raw = info['base'] + info['used'] * info['block']
+                        info['used'] += 1
+                        allocated = info['block']
+                        h, _ = self.register_handle(cls, raw, allocated)
+                        self.write32(h, token)
+                        result = h
                 else:
-                    self.write32(h, token)
-                result = h
+                    need = (size + info['block'] - 1) // info['block']
+                    if need <= info['free_blocks']:
+                        raw = info['base'] + info['used'] * info['block']
+                        info['used'] += need
+                        info['free_blocks'] -= need
+                        allocated = need * info['block']
+                        h, _ = self.register_handle(cls, raw, allocated)
+                        self.write32(h, token)
+                        result = h
+            else:
+                behavior = self.alloc_behavior(cls)
+                if behavior is None:
+                    result = 0
+                else:
+                    raw, allocated, good_metadata = behavior
+                    h, q = self.register_handle(cls, raw, allocated)
+                    if not good_metadata:
+                        self.write32(q + 8, 0)
+                    else:
+                        self.write32(h, token)
+                    result = h
             uc.reg_write(UC_ARM_REG_R0, result)
             uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
             return
@@ -328,6 +368,73 @@ def run_tests(module_path):
     h.call('rv_free_slot_buffer', [allocation, class_id, handle])
     check(('release', generic) in h.pool_calls, 'generic free not called')
     check(h.read32(allocation) == 0, 'generic allocation not cleared')
+
+    # Large-slot arena carving: mode-0 chunks are split into 10 input/output pairs.
+    for cls in range(64):
+        h.add_class(cls, 0, 0, 0, enabled=False)
+    arena_base = HEAP_BASE + 0x200000
+    h.add_sim_class(48, arena_base, 8192, 8192, mode=0, units=1)
+    h.add_sim_class(55, arena_base + 0x10000, 6144, 6144, mode=0, units=1)
+    h.add_sim_class(57, arena_base + 0x20000, 6144, 6144, mode=0, units=1)
+    h.write32(h.sym['rv_frame_bytes'], 0)
+    for i in range(4):
+        h.write32(h.sym['rv_preview_slots'] + i * 4, 0)
+    h.class_allocs.clear()
+    h.class_frees.clear()
+    h.reset_log()
+    result = h.call('rv_large_allocate_slots', [1000, 1024, 64, 256])
+    check(result == 10, f'large slot count mismatch: {result}')
+    check(h.read32(h.sym['rv_arena_count']) == 3, 'arena count mismatch')
+    ranges = []
+    for i in range(10):
+        check(h.read32(h.sym['rv_slot_carved'] + i * 4) == 1, f'slot {i} not carved')
+        inp = h.read32(h.sym['rv_input'] + i * 4)
+        out = h.read32(h.sym['rv_output'] + i * 4)
+        check(inp >= HEAP_BASE and inp < HEAP_BASE + HEAP_SIZE, f'input {i} out of range')
+        check(out >= HEAP_BASE and out < HEAP_BASE + HEAP_SIZE, f'output {i} out of range')
+        check((inp & 63) == 0, f'input {i} misaligned')
+        check(((out - 64) & 255) == 0, f'output {i} base misaligned')
+        ranges.append((inp, inp + 1000))
+        ranges.append((out - 64, out - 64 + 1024))
+    ranges.sort()
+    for left, right in zip(ranges, ranges[1:]):
+        check(left[1] <= right[0], 'carved buffers overlap')
+    check(len(h.class_allocs) == 3, 'expected 3 arena allocations')
+    check(len(h.log_entries()) == 3 and all(e[0] & 0xff == 23 for e in h.log_entries()),
+          'arena allocation log missing')
+    h.call('rv_large_release', [])
+    check(h.read32(h.sym['rv_arena_count']) == 0, 'arena count not cleared')
+    check(len(h.class_frees) == 3, 'arena leases not released')
+    check(sorted(cls for _, cls in h.class_frees) == [48, 55, 57], 'wrong arena classes freed')
+
+    # Mode-1 block pool: each 2-block request carves one slot pair, 10 times.
+    for cls in range(64):
+        h.add_class(cls, 0, 0, 0, enabled=False)
+    h.add_sim_class(45, arena_base, 20 * 1024, 1024, mode=1, units=20)
+    h.class_allocs.clear()
+    h.class_frees.clear()
+    h.reset_log()
+    result = h.call('rv_large_allocate_slots', [1000, 1024, 64, 256])
+    check(result == 10, f'mode-1 large slot count mismatch: {result}')
+    check(h.read32(h.sym['rv_arena_count']) == 10, 'mode-1 arena count mismatch')
+    check(len(h.class_allocs) == 10 and all(cls == 45 for _, cls, _ in h.class_allocs),
+          'mode-1 allocation count mismatch')
+    h.call('rv_large_release', [])
+    check(len(h.class_frees) == 10, 'mode-1 leases not released')
+
+    # Insufficient arena capacity fails cleanly and releases partial leases.
+    for cls in range(64):
+        h.add_class(cls, 0, 0, 0, enabled=False)
+    h.add_sim_class(48, arena_base, 2048, 2048, mode=0, units=1)
+    h.class_allocs.clear()
+    h.class_frees.clear()
+    h.reset_log()
+    result = h.call('rv_large_allocate_slots', [1000, 1024, 64, 256])
+    check(result == 0, 'insufficient arena capacity accepted')
+    check(h.read32(h.sym['rv_arena_count']) == 0, 'failed arena not released')
+    check(len(h.class_frees) == 1, 'partial arena lease not released')
+    check(all(h.read32(h.sym['rv_slot_carved'] + i * 4) == 0 for i in range(10)),
+          'failed slots left carved')
 
     print(f'class-pool Unicorn tests passed ({Path(module_path).name})')
 

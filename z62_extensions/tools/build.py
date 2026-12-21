@@ -71,6 +71,12 @@ def main():
     parser.add_argument('--raw12-video-generic-pool', dest='raw12_video_class_pool',
                         action='store_false',
                         help='allocate RAW input/output slots from the generic pool instead of native class pools')
+    parser.add_argument('--raw12-video-large-slots', dest='raw12_video_large_slots',
+                        action='store_true', default=True,
+                        help='carve UHD input/output slots from large native class-pool arenas (default)')
+    parser.add_argument('--raw12-video-no-large-slots', dest='raw12_video_large_slots',
+                        action='store_false',
+                        help='disable large-slot arena carving for UHD RAW video')
     parser.add_argument('--raw12-video-hash-accept', dest='raw12_video_hash_accept',
                         action='store_true', default=True,
                         help='accept RAW frames whose source/copy sample hash differs when source_valid/source_unchanged pass (default; diagnostics still recorded)')
@@ -274,6 +280,7 @@ def main():
                          raw12_video_pool_probe=args.raw12_video_pool_probe,
                          raw12_video_mxic_window=args.raw12_video_mxic_window,
                          raw12_video_class_pool=args.raw12_video_class_pool,
+                         raw12_video_large_slots=args.raw12_video_large_slots,
                          raw12_video_hash_accept=args.raw12_video_hash_accept,
                          raw12_video_standby_test=args.raw12_video_standby_test,
                          raw12_standby_probe=args.raw12_standby_probe,
@@ -344,6 +351,7 @@ def main():
                f'Z62_RAW12_VIDEO_POOL_PROBE={int(args.raw12_video_pool_probe)}',
                f'Z62_RAW12_VIDEO_MXIC_WINDOW={int(args.raw12_video_mxic_window)}',
                f'Z62_RAW12_VIDEO_CLASS_POOL={int(args.raw12_video_class_pool)}',
+               f'Z62_RAW12_VIDEO_LARGE_SLOTS={int(args.raw12_video_large_slots and args.raw12_video_class_pool)}',
                f'Z62_RAW12_VIDEO_HASH_ACCEPT={int(args.raw12_video_hash_accept)}',
                f'Z62_RAW12_VIDEO_STANDBY_TEST={int(args.raw12_video_standby_test)}',
                f'Z62_RAW12_STANDBY_PROBE={int(args.raw12_standby_probe)}',

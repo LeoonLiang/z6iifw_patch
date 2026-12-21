@@ -83,6 +83,9 @@
 #ifndef Z62_RAW12_VIDEO_CLASS_POOL
 #define Z62_RAW12_VIDEO_CLASS_POOL 0
 #endif
+#ifndef Z62_RAW12_VIDEO_LARGE_SLOTS
+#define Z62_RAW12_VIDEO_LARGE_SLOTS 1
+#endif
 
 #define RH_WORD(a) (*(volatile z62_u32 *)(a))
 #define RH_BYTE(a) (*(volatile unsigned char *)(a))

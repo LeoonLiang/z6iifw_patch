@@ -22,6 +22,15 @@ class AllocationLogParseTest(unittest.TestCase):
                          ['slot1_input', 'slot1_input', 'slot2_output'])
         self.assertEqual(allocations[2]['result'], 'allocator_failed')
 
+    def test_arena_stage_and_class(self):
+        data = struct.pack('<I', 1) + ALLOC_RECORD.pack(
+            23 | ((0x80 | 48) << 8), 13103103, 1, 92274688)
+        allocation = read_allocations(data, 0)[0]
+        self.assertEqual(allocation['stage'], 'arena')
+        self.assertEqual(allocation['backend'], 'class')
+        self.assertEqual(allocation['pool'], 48)
+        self.assertEqual(allocation['requested_bytes'], 13103103)
+
     def test_class_63_and_rejects_out_of_range(self):
         data = struct.pack('<I', 1) + ALLOC_RECORD.pack(2 | ((0x80 | 63) << 8), 1, 2, 3)
         self.assertEqual(read_allocations(data, 0)[0]['pool'], 63)
