@@ -91,8 +91,8 @@ def main():
                         help='use wide contiguous pixel-spans for the RAW raster copy with validation and safe fallback')
     parser.add_argument('--raw12-video-advance2', action='store_true',
                         help='accept RAW frames when the preview frontend advances up to two slots during capture if the source samples stay unchanged')
-    parser.add_argument('--raw12-video-direct-idmac', action='store_true',
-                        help='drive the idle IDMAC channel 1 directly from the capture worker for the RAW crop copy, bypassing the native raster message task')
+    parser.add_argument('--raw12-video-pool-probe', action='store_true',
+                        help='diagnostic: in 3840x2160 video mode write P4Kxxx.BIN with generic/class pool availability and do not record')
     parser.add_argument('--raw12-card-priority', type=int, default=0,
                         help='override RAW card writer task priority (0 keeps template priority)')
     parser.add_argument('--raw12-card-core', type=int, choices=(1, 2), default=1,
@@ -180,7 +180,7 @@ def main():
         args.portrait_page_hook, args.portrait_menu_refresh_hook, args.evf, args.movie,
         args.video_rotation, args.waveform, args.pixel_shift, args.raw12_video, args.raw12_video_mxic_test,
         args.raw12_video_hplus_table, args.raw12_video_source_trace, args.raw12_video_write_bench,
-        args.raw12_video_queue_trace, args.raw12_video_direct_write, args.raw12_video_coalesce_gaps, args.raw12_video_10bit, args.raw12_video_mxic_window, args.raw12_video_standby_test, args.raw12_video_wide_dma, args.raw12_video_advance2, args.raw12_video_direct_idmac, args.raw12_standby_probe, args.raw12_hook_priority, args.raw12_hook_core != 1, args.raw12_card_priority, args.raw12_card_core != 1, args.nef_dump, args.write_bench, args.write_latency_bench, args.write_zrv_bench, args.write_zrv_bench_video, args.write_zrv_bench_direct, args.write_zrv_bench_dual, args.focus_probe,
+        args.raw12_video_queue_trace, args.raw12_video_direct_write, args.raw12_video_coalesce_gaps, args.raw12_video_10bit, args.raw12_video_mxic_window, args.raw12_video_standby_test, args.raw12_video_wide_dma, args.raw12_video_advance2, args.raw12_video_pool_probe, args.raw12_standby_probe, args.raw12_hook_priority, args.raw12_hook_core != 1, args.raw12_card_priority, args.raw12_card_core != 1, args.nef_dump, args.write_bench, args.write_latency_bench, args.write_zrv_bench, args.write_zrv_bench_video, args.write_zrv_bench_direct, args.write_zrv_bench_dual, args.focus_probe,
         args.menu_page_diag, args.menu_snapshot_diag, args.menu_sdk_test, args.raw_menu_test,
         args.portrait_popup_diag, args.portrait_video_ui_diag,
     )
@@ -223,8 +223,8 @@ def main():
         parser.error('--raw12-video-wide-dma requires --raw12-video')
     if args.raw12_video_advance2 and not args.raw12_video:
         parser.error('--raw12-video-advance2 requires --raw12-video')
-    if args.raw12_video_direct_idmac and not args.raw12_video:
-        parser.error('--raw12-video-direct-idmac requires --raw12-video')
+    if args.raw12_video_pool_probe and not args.raw12_video:
+        parser.error('--raw12-video-pool-probe requires --raw12-video')
     if (args.raw12_hook_priority or args.raw12_hook_core != 1 or args.raw12_card_priority or args.raw12_card_core != 1) and not (args.raw12_video or args.write_zrv_bench):
         parser.error('task priority/core options require --raw12-video or --write-zrv-bench')
     if args.raw12_video_hplus_table and (not args.raw12_video or not args.raw12_video_mxic_test):
@@ -271,7 +271,7 @@ def main():
                          raw12_video_10bit=args.raw12_video_10bit,
                          raw12_video_wide_dma=args.raw12_video_wide_dma,
                          raw12_video_advance2=args.raw12_video_advance2,
-                         raw12_video_direct_idmac=args.raw12_video_direct_idmac,
+                         raw12_video_pool_probe=args.raw12_video_pool_probe,
                          raw12_video_mxic_window=args.raw12_video_mxic_window,
                          raw12_video_class_pool=args.raw12_video_class_pool,
                          raw12_video_hash_accept=args.raw12_video_hash_accept,
@@ -341,7 +341,7 @@ def main():
                f'Z62_RAW12_VIDEO_10BIT={int(args.raw12_video_10bit)}',
                f'Z62_RAW12_VIDEO_WIDE_DMA={int(args.raw12_video_wide_dma)}',
                f'Z62_RAW12_VIDEO_ADVANCE2={int(args.raw12_video_advance2)}',
-               f'Z62_RAW12_VIDEO_DIRECT_IDMAC={int(args.raw12_video_direct_idmac)}',
+               f'Z62_RAW12_VIDEO_POOL_PROBE={int(args.raw12_video_pool_probe)}',
                f'Z62_RAW12_VIDEO_MXIC_WINDOW={int(args.raw12_video_mxic_window)}',
                f'Z62_RAW12_VIDEO_CLASS_POOL={int(args.raw12_video_class_pool)}',
                f'Z62_RAW12_VIDEO_HASH_ACCEPT={int(args.raw12_video_hash_accept)}',
