@@ -2462,7 +2462,10 @@ static void rv_capture_step(void)
 }
 
 #if Z62_RAW12_VIDEO_POOL_PROBE
-static _Alignas(64) z62_u32 rv_pool_probe_report[16u+8u+64u*10u];
+#define RV_POOL_PROBE_CLASS_WORDS 20u
+#define RV_POOL_PROBE_EXTRA_WORDS 64u
+static _Alignas(64) z62_u32 rv_pool_probe_report[16u+8u+64u*RV_POOL_PROBE_CLASS_WORDS+RV_POOL_PROBE_EXTRA_WORDS];
+static z62_u32 rv_pool_probe_tokens[64u];
 static z62_u32 rv_pool_probe_done,rv_pool_probe_seq;
 
 static void rv_pool_probe_step(void)
@@ -2487,9 +2490,9 @@ static void rv_pool_probe_step(void)
     z62_u32 input_request=input_bytes+63u;
     z62_u32 output_request=output_size+4095u;
     z62_u32 *r=rv_pool_probe_report;
-    for(z62_u32 i=0;i<16u+8u+64u*10u;++i) r[i]=0;
-    r[0]=0x314b3450u;
-    r[1]=1u;
+    for(z62_u32 i=0;i<16u+8u+64u*RV_POOL_PROBE_CLASS_WORDS+RV_POOL_PROBE_EXTRA_WORDS;++i) r[i]=0;
+    r[0]=0x324b3450u;
+    r[1]=2u;
     r[2]=raw12_single_width;
     r[3]=raw12_single_height;
     r[4]=pitch;
@@ -2514,24 +2517,72 @@ static void rv_pool_probe_step(void)
         z62_u32 base=RH_WORD(table);
         z62_u32 size=RH_WORD(table+4u);
         z62_u32 block=RH_WORD(table+8u);
-        z62_u32 enabled=RH_BYTE(table+0x0du);
+        z62_u32 mode=RH_BYTE(table+0x0du);
         z62_u32 table_type=RH_BYTE(table+0x0cu);
         z62_u32 disabled=RH_WORD(table+0x2f6cu);
-        z62_u32 avail_in=0,avail_out=0;
-        if(enabled && !disabled && base>=0x80000000u && base<0xf0000000u && (base&0xfffu)==0u &&
-           size>=input_request && block && block<=size) {
-            avail_in=RH_CALL(0x10299f75u,z62_u32,z62_u32,z62_u32)(cls,input_request);
-            avail_out=RH_CALL(0x10299f75u,z62_u32,z62_u32,z62_u32)(cls,output_request);
-        }
-        z62_u32 *e=r+24u+cls*10u;
+        z62_u32 *e=r+24u+cls*RV_POOL_PROBE_CLASS_WORDS;
         e[0]=cls;
         e[1]=base;
         e[2]=size;
         e[3]=block;
-        e[4]=enabled|(table_type<<8)|(disabled<<16);
-        e[5]=avail_in;
-        e[6]=avail_out;
+        e[4]=mode|(table_type<<8)|(disabled<<16);
+        e[5]=RH_WORD(table+0x10u);
+        e[6]=RH_WORD(table+0x14u);
+        e[7]=RH_WORD(table+0x2cu);
+        e[8]=RH_WORD(table+0x2f1cu);
+        e[9]=RH_WORD(table+0x2f24u);
+        e[10]=RH_BYTE(table+0x2f28u);
+        e[11]=RH_WORD(table+0x2f2cu);
+        if(!disabled && size>=input_request) {
+            z62_u32 qreq=RH_CALL(0x10299f75u,z62_u32,z62_u32,z62_u32)(cls,input_request);
+            z62_u32 qzero=RH_CALL(0x10299f75u,z62_u32,z62_u32,z62_u32)(cls,0u);
+            e[12]=qreq;
+            e[13]=qzero;
+            if(qreq) {
+                z62_u32 flags=1u;
+                z62_u32 h=RH_CALL(0x10299e4bu,z62_u32,z62_u32,z62_u32,z62_u32)(
+                    (z62_u32)&rv_pool_probe_tokens[cls],cls,input_request);
+                e[14]=h;
+                if(h) {
+                    flags|=2u;
+                    if(h>=0xc1800000u && h<0xc6100000u && (h&3u)==0u) {
+                        flags|=4u;
+                        z62_u32 q=RH_WORD(h+4u);
+                        e[15]=q;
+                        if(q>=0xc1800000u && q<0xc6100000u && (q&3u)==0u) {
+                            flags|=8u;
+                            e[16]=RH_WORD(q);
+                            e[17]=RH_WORD(q+4u);
+                            if(RH_WORD(q+8u)==h) flags|=16u;
+                        }
+                        e[18]=RH_CALL(0x10299ec1u,z62_u32,z62_u32,z62_u32)(h,cls);
+                        flags|=32u;
+                    }
+                }
+                e[19]=flags;
+            }
+        }
     }
+    z62_u32 *x=r+24u+64u*RV_POOL_PROBE_CLASS_WORDS;
+    x[0]=0x324b3451u;
+    x[1]=RH_BYTE(0xc26a0ddcu);
+    x[2]=RH_WORD(0xc26a0cccu);
+    x[3]=RH_WORD(0xc26a0d40u);
+    x[4]=RH_WORD(0xc26a0e2cu);
+    x[5]=RH_WORD(0xc26a0d48u);
+    x[6]=RH_WORD(0xc26a0d60u);
+    x[7]=RH_WORD(0xc26a0e10u);
+    x[8]=RH_WORD(0xc26a0e14u);
+    x[9]=RH_WORD(0xc26a0e18u);
+    x[10]=RH_WORD(0xc26a0e20u);
+    x[11]=RH_WORD(0xc26a0e28u);
+    x[12]=RH_WORD(0xc1888174u);
+    x[13]=RH_BYTE(0xc1888082u);
+    x[14]=RH_BYTE(0xc1888083u);
+    x[15]=RH_BYTE(0xc1888084u);
+    z62_u32 reg2c=0xc1e93ffcu+56u*44u;
+    for(z62_u32 i=0;i<16u;++i) x[16u+i]=RH_WORD(reg2c+4u*i);
+    for(z62_u32 i=0;i<16u;++i) x[32u+i]=RH_WORD(0xc26a0cc0u+4u*i);
     char path[16]={'A',':','\\','P','4','K','0','0','0','.','B','I','N',0,0};
     for(z62_u32 attempt=0;attempt<1000u;++attempt) {
         z62_u32 n=rv_pool_probe_seq++%1000u;
