@@ -762,7 +762,7 @@ static z62_u32 raw12_hook_only_install(void)
 #endif
     if(RH_CALL(0x1035c987,int,void *)(raw12_hook_task)) return 2;
 #if Z62_WITH_OPENGATE
-    og_overlay_install();
+    og_frame_border_install();
 #endif
     return 0;
 }

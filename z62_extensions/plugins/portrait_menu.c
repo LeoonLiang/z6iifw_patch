@@ -1787,7 +1787,7 @@ static u32 portrait_live_probe(u32 a,u32 b,u32 c,u32 d)
     u32 result=CALL(LIVE_UPDATE_STOCK,u32,u32,u32,u32,u32)(a,b,c,d);
 #endif
 #if Z62_WITH_OPENGATE && Z62_RAW12_VIDEO && Z62_WITH_RAW12_HOOK_ONLY && !Z62_WITH_WAVEFORM
-    og_overlay_update();
+    og_frame_border_update();
 #endif
     u32 output=WORD(DISPLAY_OUTPUTS)&7u, orientation=orientation_read();
     u32 old_output=__atomic_exchange_n(&portrait_live_probe_output,output,__ATOMIC_ACQ_REL);

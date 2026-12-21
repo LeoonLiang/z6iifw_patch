@@ -87,21 +87,28 @@ static z62_u32 og_table_base(void)
 }
 
 /* Hide the native 16:9 movie frame guide while OpenGate is selected. The
- * native live view still draws a 16:9 outline over the full 3:2 preview;
- * clear its perimeter in the shared UI layer after every native update. */
-#define OG_OVERLAY_TILE 0x10524929u
-#define OG_OVERLAY_FLUSH 0x1063acc1u
-#define OG_OVERLAY_PRESENT 0x10524627u
-#define OG_OVERLAY_PENDING 0x106387f5u
+ * native UI draws the frame guide as four filled rectangles into its own
+ * 720x480 ARGB live view layer (surface pointer at 0xc181d3a8+8); the rest of
+ * that layer is transparent. When the movie live view is active and OpenGate
+ * is selected, clear the guide pixels (color 0xff464646) in that layer after
+ * the native update and flush the changed lines to memory. */
+#define OG_FRAME_LAYER_SLOT 0xc181d3b0u
+#define OG_FRAME_LAYER_WIDTH 720u
+#define OG_FRAME_LAYER_HEIGHT 480u
+#define OG_FRAME_LAYER_BYTES (OG_FRAME_LAYER_WIDTH*OG_FRAME_LAYER_HEIGHT*4u)
+#define OG_FRAME_GUIDE_COLOR 0xff464646u
 #define OG_OVERLAY_SIZE 0x1063839bu
-#define OG_OVERLAY_CLEAR 0x2edu
 #define OG_LIVE_UPDATE_SLOT 0xc1821b6cu
 #define OG_LIVE_UPDATE_STOCK 0x104e9845u
 
-static void og_overlay_tile(unsigned x,unsigned y,unsigned w,unsigned h)
+static void og_dcache_clean_range(const void *address,z62_u32 length)
 {
-    _Alignas(4) unsigned short rect[4]={x,y,w,h};
-    ((void (*)(const unsigned short *,z62_u32))OG_OVERLAY_TILE)(rect,OG_OVERLAY_CLEAR);
+    z62_u32 start=((z62_u32)address)&~31u;
+    z62_u32 end=(((z62_u32)address)+length+31u)&~31u;
+    __asm__ volatile("dsb sy" ::: "memory");
+    for(z62_u32 p=start;p<end;p+=32u)
+        __asm__ volatile("mcr p15, 0, %0, c7, c10, 1" :: "r"(p) : "memory");
+    __asm__ volatile("dsb sy" ::: "memory");
 }
 
 static z62_u32 og_overlay_video_live(void)
@@ -126,41 +133,62 @@ static z62_u32 og_overlay_video_live(void)
     return 1u;
 }
 
-static void og_overlay_update(void)
+static z62_u32 og_frame_layer_surface(void)
 {
-    if(!z62_opengate_mode() || !og_overlay_video_live()) return;
-    if(((z62_u32 (*)(void))OG_OVERLAY_PENDING)()) return;
-    og_overlay_tile(0u,36u,720u,6u);
-    og_overlay_tile(0u,439u,720u,6u);
-    og_overlay_tile(0u,36u,6u,409u);
-    og_overlay_tile(714u,36u,6u,409u);
-    ((void (*)(z62_u32))OG_OVERLAY_FLUSH)(0u);
-    ((void (*)(void))OG_OVERLAY_PRESENT)();
+    z62_u32 surface=*(const volatile z62_u32 *)OG_FRAME_LAYER_SLOT;
+    if((surface&3u) || surface<0x80000000u || surface>0xe0000000u-OG_FRAME_LAYER_BYTES)
+        return 0u;
+    return surface;
 }
 
-static z62_u32 og_overlay_live_update(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
+static void og_frame_border_clear_row(volatile z62_u32 *pixels,z62_u32 row,unsigned *changed)
+{
+    volatile z62_u32 *rowp=pixels+row*OG_FRAME_LAYER_WIDTH;
+    for(z62_u32 x=0;x<OG_FRAME_LAYER_WIDTH;++x) {
+        if(rowp[x]==OG_FRAME_GUIDE_COLOR) {
+            rowp[x]=0u;
+            *changed=1u;
+        }
+    }
+}
+
+static void og_frame_border_update(void)
+{
+    if(!z62_opengate_mode()) return;
+    if(og_read_u32(0xc253dab8u)!=1u) return;
+    if(!og_overlay_video_live()) return;
+    z62_u32 surface=og_frame_layer_surface();
+    if(!surface) return;
+    volatile z62_u32 *pixels=(volatile z62_u32 *)surface;
+    unsigned changed=0u;
+    og_frame_border_clear_row(pixels,36u,&changed);
+    og_frame_border_clear_row(pixels,37u,&changed);
+    og_frame_border_clear_row(pixels,442u,&changed);
+    og_frame_border_clear_row(pixels,443u,&changed);
+    for(z62_u32 y=36u;y<=443u;++y) {
+        volatile z62_u32 *row=pixels+y*OG_FRAME_LAYER_WIDTH;
+        if(row[0]==OG_FRAME_GUIDE_COLOR) { row[0]=0u; changed=1u; }
+        if(row[OG_FRAME_LAYER_WIDTH-1u]==OG_FRAME_GUIDE_COLOR) {
+            row[OG_FRAME_LAYER_WIDTH-1u]=0u;
+            changed=1u;
+        }
+    }
+    if(changed) og_dcache_clean_range((const void *)surface,OG_FRAME_LAYER_BYTES);
+}
+
+static z62_u32 og_frame_border_live_update(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
 {
     z62_u32 result=((z62_u32 (*)(z62_u32,z62_u32,z62_u32,z62_u32))OG_LIVE_UPDATE_STOCK)(a,b,c,d);
-    og_overlay_update();
+    og_frame_border_update();
     return result;
 }
 
-static void og_overlay_install(void)
+static void og_frame_border_install(void)
 {
     if(og_read_u32(OG_LIVE_UPDATE_SLOT)!=OG_LIVE_UPDATE_STOCK) return;
     __asm__ volatile("dmb sy" ::: "memory");
-    *(volatile z62_u32 *)OG_LIVE_UPDATE_SLOT=(z62_u32)og_overlay_live_update;
+    *(volatile z62_u32 *)OG_LIVE_UPDATE_SLOT=(z62_u32)og_frame_border_live_update;
     __asm__ volatile("dmb sy" ::: "memory");
-}
-
-static void og_dcache_clean_range(const void *address,z62_u32 length)
-{
-    z62_u32 start=((z62_u32)address)&~31u;
-    z62_u32 end=(((z62_u32)address)+length+31u)&~31u;
-    __asm__ volatile("dsb sy" ::: "memory");
-    for(z62_u32 p=start;p<end;p+=32u)
-        __asm__ volatile("mcr p15, 0, %0, c7, c10, 1" :: "r"(p) : "memory");
-    __asm__ volatile("dsb sy" ::: "memory");
 }
 
 static void og_icache_tlb_invalidate(void)
