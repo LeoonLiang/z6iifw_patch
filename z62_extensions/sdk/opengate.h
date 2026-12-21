@@ -697,6 +697,7 @@ static z62_u32 og_preview_refresh_tick;
 
 static volatile z62_u32 og_x_busy,og_x_rec_seen,og_x_rec_written,og_x_lv_written,og_x_file_index;
 static volatile z62_u32 og_x_rec_tick,og_x_sample_index,og_x_lv_rec_count;
+static z62_u32 og_standby_first_tick;
 static z62_u32 og_x_last_lv[12];
 static z62_u32 og_x_emit_buf[96];
 static z62_u32 og_x_lv_buf[43];
@@ -1062,14 +1063,41 @@ static z62_u32 og_video_preset_ok(void)
 
 static void og_x_extra_diag(z62_u32 *b,z62_u32 *n)
 {
+    z62_u32 tt=og_table_base();
+    z62_u32 ps=og_pool_state();
     b[(*n)++]=og_video_preset_code();
     b[(*n)++]=og_video_pending_action;
     b[(*n)++]=og_video_preset_switch_pending;
     b[(*n)++]=og_video_count;
-    b[(*n)++]=og_owner_ok(og_table_base())?1u:0u;
+    b[(*n)++]=og_owner_ok(tt)?1u:0u;
     b[(*n)++]=og_staged;
     b[(*n)++]=og_video_target_rate();
     b[(*n)++]=og_armed;
+    b[(*n)++]=ps;
+    b[(*n)++]=og_enc_handles_active()?1u:0u;
+    b[(*n)++]=og_safe_video(tt,ps)?1u:0u;
+    b[(*n)++]=og_mapped(tt,0xc29u)?1u:0u;
+    b[(*n)++]=og_mapped(tt,0xc26u)?1u:0u;
+    b[(*n)++]=og_mapped_io(tt,0x200u)?1u:0u;
+    b[(*n)++]=og_mapped_io(tt,0x203u)?1u:0u;
+    b[(*n)++]=og_read_u32(0x2006123cu);
+    for(z62_u32 i=0;i<8u;++i) b[(*n)++]=og_read_u32(0xc26a0e10u+4u*i);
+}
+
+static volatile z62_u32 og_x_standby_index;
+static z62_u32 og_x_standby_buf[128];
+
+static void og_x_standby_emit(z62_u32 tick,z62_u32 index)
+{
+    z62_u32 *b=og_x_standby_buf;
+    for(z62_u32 i=0;i<128u;++i) b[i]=0u;
+    z62_u32 n=0;
+    b[n++]=0x3153474fu; b[n++]=tick; b[n++]=index;
+    b[n++]=og_read_u32(0xc18a7694u)&255u;
+    b[n++]=*(const volatile unsigned char *)RH_MOVIE_ACTIVE;
+    b[n++]=og_status; b[n++]=og_active; b[n++]=z62_opengate_kind();
+    og_x_extra_diag(b,&n);
+    og_x_emit('S',b,n);
 }
 
 static z62_u32 og_video_stable(z62_u32 tt,z62_u32 ps)
@@ -1326,6 +1354,20 @@ static void z62_opengate_step(void)
                 og_x_sample_emit(now,started,idx);
                 idx++;
                 __atomic_store_n(&og_x_sample_index,idx,__ATOMIC_RELEASE);
+            }
+        }
+    }
+    {
+        z62_u32 mode_now=og_read_u32(0xc18a7694u)&255u;
+        z62_u32 idx=__atomic_load_n(&og_x_standby_index,__ATOMIC_RELAXED);
+        if(!recording && mode_now==8u && z62_opengate_mode() && idx<4u) {
+            static const z62_u32 sth[4]={24000000u,48000000u,96000000u,144000000u};
+            z62_u32 first=og_standby_first_tick;
+            if(!first) { og_standby_first_tick=now; first=now; }
+            if((z62_u32)(now-first)>=sth[idx]) {
+                og_x_standby_emit(now,idx);
+                idx++;
+                __atomic_store_n(&og_x_standby_index,idx,__ATOMIC_RELEASE);
             }
         }
     }
