@@ -386,6 +386,8 @@ static z62_u32 og_photo_count,og_photo_start,og_photo_last,og_photo_seq_start,og
 static z62_u32 og_video_count,og_video_pools,og_video_last;
 static z62_u32 og_was_recording,og_restore_after_record;
 static z62_u32 og_last_tick;
+static z62_u32 og_preview_refresh;
+static z62_u32 og_preview_refresh_tick;
 
 #include "opengate_menu.h"
 #include "opengate_page_hooks.h"
@@ -542,7 +544,7 @@ static void og_video_step(z62_u32 tt,z62_u32 want)
         }
         og_armed=1u;
         og_restore_after_record=0u;
-        og_video_reapply_pending=1u;
+        og_preview_refresh=1u;
         og_video_pending_action=OG_VIDEO_ACTION_NONE;
         og_video_count=0u;
         if(og_status!=OG_STATUS_ERR_REAPPLY) og_status=OG_STATUS_ACTIVE;
@@ -581,7 +583,7 @@ static void og_video_step(z62_u32 tt,z62_u32 want)
                 if(!og_video_stage(tt)) return;
                 if(!og_apply(tt,1u,ps)) { og_status=OG_STATUS_ERR_APPLY; return; }
                 og_active=1u;
-                og_video_reapply_pending=1u;
+                og_preview_refresh=1u;
                 og_video_count=0u;
             }
             og_armed=1u;
@@ -610,6 +612,7 @@ static void z62_opengate_step(void)
             og_active=0u; og_armed=0u; og_staged=0u;
             og_restore_after_record=0u;
             og_video_reapply_pending=0u;
+            og_preview_refresh=0u;
             og_status=OG_STATUS_OFF;
         }
         return;
@@ -641,6 +644,37 @@ static void z62_opengate_step(void)
     if(!og_owner_ok(tt)) {
         if(want) og_status=OG_STATUS_WAIT;
         else if(!og_active) og_status=OG_STATUS_OFF;
+        return;
+    }
+    if(mode==8u && og_preview_refresh) {
+        if(og_preview_refresh==1u) {
+            og_preview_refresh=2u;
+            og_preview_refresh_tick=now;
+            og_video_call_pick(OG_VIDEO_PICK_FHD25);
+            og_video_count=0u;
+            og_status=OG_STATUS_WAIT;
+            return;
+        }
+        if(og_preview_refresh==2u) {
+            if((z62_u32)(now-og_preview_refresh_tick)>=48000u*500u) {
+                og_preview_refresh=3u;
+                og_preview_refresh_tick=now;
+                og_video_call_pick(OG_VIDEO_PICK_FHD24);
+                og_video_count=0u;
+            }
+            og_status=OG_STATUS_WAIT;
+            return;
+        }
+        if((z62_u32)(now-og_preview_refresh_tick)>=48000u*500u) {
+            if(!og_video_fhd24()) {
+                og_preview_refresh_tick=now;
+                og_video_call_pick(OG_VIDEO_PICK_FHD24);
+            } else {
+                og_preview_refresh=0u;
+                og_status=OG_STATUS_ACTIVE;
+            }
+        }
+        og_status=OG_STATUS_WAIT;
         return;
     }
     if(mode==8u) {
@@ -764,6 +798,9 @@ static void z62_opengate_step(void)
 static const char * __attribute__((unused)) z62_opengate_label(void)
 {
     z62_u32 want=z62_opengate_mode();
+    if(og_status==OG_STATUS_ERR_APPLY) return "OpenGate 24p: E4";
+    if(og_status==OG_STATUS_ERR_RESTORE) return "OpenGate 24p: E5";
+    if(og_status==OG_STATUS_ERR_REAPPLY) return "OpenGate 24p: E6";
     if(og_active) return want ? "OpenGate 24p: On" : "OpenGate 24p: Restore";
     if(want && og_armed) return "OpenGate 24p: On";
     if(!want) return "OpenGate 24p: Off";
