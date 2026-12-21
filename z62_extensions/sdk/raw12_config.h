@@ -24,12 +24,18 @@ static inline z62_u32 z62_raw12_suppress_mov(void)
     return z62_user_config_get(Z62_RAW12_SUPPRESS_MOV_CONFIG_KEY,0u)!=0u;
 }
 
-static inline z62_u32 z62_opengate_mode(void)
+static inline z62_u32 z62_opengate_kind(void)
 {
 #if Z62_WITH_OPENGATE
-    return z62_user_config_get(Z62_OPENGATE_CONFIG_KEY,0u)!=0u;
+    z62_u32 value=z62_user_config_get(Z62_OPENGATE_CONFIG_KEY,0u);
+    return value==2u ? 2u : (value ? 1u : 0u);
 #else
     return 0u;
 #endif
+}
+
+static inline z62_u32 z62_opengate_mode(void)
+{
+    return z62_opengate_kind()!=0u;
 }
 #endif
