@@ -71,8 +71,12 @@ def main():
     parser.add_argument('--raw12-video-generic-pool', dest='raw12_video_class_pool',
                         action='store_false',
                         help='allocate RAW input/output slots from the generic pool instead of native class pools')
-    parser.add_argument('--raw12-video-hash-accept', action='store_true',
-                        help='TEST: accept RAW frames whose source/copy sample hash differs (keep source_unchanged/source_valid checks; diagnostics still recorded)')
+    parser.add_argument('--raw12-video-hash-accept', dest='raw12_video_hash_accept',
+                        action='store_true', default=True,
+                        help='accept RAW frames whose source/copy sample hash differs when source_valid/source_unchanged pass (default; diagnostics still recorded)')
+    parser.add_argument('--raw12-video-hash-strict', dest='raw12_video_hash_accept',
+                        action='store_false',
+                        help='drop RAW frames on source/copy sample hash mismatch (old strict behavior)')
     parser.add_argument('--raw12-video-no-preview-ring', action='store_true',
                         help='TEST: disable preview-ring gating/capture (QEMU full-system allocation tests only)')
     parser.add_argument('--raw12-video-standby-test', action='store_true',
@@ -201,8 +205,6 @@ def main():
         parser.error('--raw12-video-10bit requires --raw12-video')
     if args.raw12_video_mxic_window and not args.raw12_video:
         parser.error('--raw12-video-mxic-window requires --raw12-video')
-    if args.raw12_video_hash_accept and not args.raw12_video:
-        parser.error('--raw12-video-hash-accept requires --raw12-video')
     if args.raw12_video_no_preview_ring and not args.raw12_video:
         parser.error('--raw12-video-no-preview-ring requires --raw12-video')
     if args.raw12_video_standby_test and not args.raw12_video:

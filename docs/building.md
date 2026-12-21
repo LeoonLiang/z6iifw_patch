@@ -123,7 +123,7 @@ python3 z62_extensions/tools/build.py --raw12-video \
 
 默认非竖屏构建在原厂「设定」根菜单挂入 `hacked by imjiong` 与 `Module config: ready` 状态行。竖屏构建复用相同 API/文件，但不再创建第二个菜单发布任务，避免和竖屏根菜单争用；因此竖屏组合不显示这两行状态提示。`--no-module-config` 关闭服务菜单入口/初始化，SDK 读写 API 仍可用于其他功能。持久化行为和相机菜单显示仍需真机验证。
 
-默认开启共享配置服务，因此无需附加功能参数也能构建默认模块；使用 `--no-module-config` 时需至少选择一个其他功能。`--evf` 或 `--focus-probe` 自动包含竖屏依赖，但不会自动包含录像功能。`--raw12-video` 是连续 RAW 录像的唯一构建入口，固定包含 ZRV v13、音频、preview-ring、十槽裁剪区复制与 class-pool 槽缓冲；`--raw12-video-hash-accept` 仅用于 hash 不匹配撕裂验证（默认严格丢弃）；source trace 始终在内存中采集，只有 `--raw12-video-source-trace` 才导出 RST。已移除单帧 RAW12、采集 DMA 和自定义 RAW 压缩研究模式的构建开关。`--video-rotation` 独立于 `--movie` 和 `--portrait`，只负责视频文件方向元数据。旧版自制直方图/水平仪已确认不兼容，不提供构建开关。
+默认开启共享配置服务，因此无需附加功能参数也能构建默认模块；使用 `--no-module-config` 时需至少选择一个其他功能。`--evf` 或 `--focus-probe` 自动包含竖屏依赖，但不会自动包含录像功能。`--raw12-video` 是连续 RAW 录像的唯一构建入口，固定包含 ZRV v13、音频、preview-ring、十槽裁剪区复制与 class-pool 槽缓冲；source/copy 采样 hash 不一致默认只记录诊断并在 source_valid/source_unchanged 通过时放行（`--raw12-video-hash-strict` 可恢复严格丢弃）；source trace 始终在内存中采集，只有 `--raw12-video-source-trace` 才导出 RST。已移除单帧 RAW12、采集 DMA 和自定义 RAW 压缩研究模式的构建开关。`--video-rotation` 独立于 `--movie` 和 `--portrait`，只负责视频文件方向元数据。旧版自制直方图/水平仪已确认不兼容，不提供构建开关。
 
 RAW 配置的二级菜单提供 4 行：`Off`、`12-bit`、`ZRV card: ...`、`Suppress MOV: ...`。其中 `ZRV card` 和 `Suppress MOV` 会进入独立的原生三级子菜单：ZRV card 提供 `Auto`、`A (CFB)`、`B (SD)` 三项，Suppress MOV 提供 `Off`、`On` 两项；选中后返回 RAW 页面并更新父行标签，返回键回到 RAW 页面。10-bit 选项已从菜单移除，RAW 采集固定为 12-bit；此前 10-bit 只是在私有采集副本上由 CPU 右移 2 位再交给原厂 12bit NEF 无损压缩，性能过慢，且当前未找到 EXPEED 6 硬件加速转 10bit 或原生 10bit RAW 读取路径。ZRV v13 的 `header[7]` 始终表示 12bit NEF 码流，`header[15]` 记录有效位深 12；旧配置里残留的 10-bit 键值会被写入 12bit 并被采集启动逻辑忽略。若后续找到硬件 10-bit 路径，再将位数选择移到三级菜单。
 
