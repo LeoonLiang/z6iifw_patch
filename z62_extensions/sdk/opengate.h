@@ -86,6 +86,73 @@ static z62_u32 og_table_base(void)
     return value&~0x3fffu;
 }
 
+/* Hide the native 16:9 movie frame guide while OpenGate is selected. The
+ * native live view still draws a 16:9 outline over the full 3:2 preview;
+ * clear its perimeter in the shared UI layer after every native update. */
+#define OG_OVERLAY_TILE 0x10524929u
+#define OG_OVERLAY_FLUSH 0x1063acc1u
+#define OG_OVERLAY_PRESENT 0x10524627u
+#define OG_OVERLAY_PENDING 0x106387f5u
+#define OG_OVERLAY_SIZE 0x1063839bu
+#define OG_OVERLAY_CLEAR 0x2edu
+#define OG_LIVE_UPDATE_SLOT 0xc1821b6cu
+#define OG_LIVE_UPDATE_STOCK 0x104e9845u
+
+static void og_overlay_tile(unsigned x,unsigned y,unsigned w,unsigned h)
+{
+    _Alignas(4) unsigned short rect[4]={x,y,w,h};
+    ((void (*)(const unsigned short *,z62_u32))OG_OVERLAY_TILE)(rect,OG_OVERLAY_CLEAR);
+}
+
+static z62_u32 og_overlay_video_live(void)
+{
+    if(og_read_u32(0xc253dab8u)>1u) return 0u;
+    if(*(const volatile unsigned char *)0xc1821b4cu!=0u) return 0u;
+    if(og_read_u32(0xc202f7e4u)!=0xc1821b50u) return 0u;
+    if(og_read_u32(0xc181dae8u)) return 0u;
+    unsigned menu=*(const volatile unsigned char *)(0xc1824eb4u+0x6cu);
+    unsigned playback=*(const volatile unsigned char *)(0xc182814cu+0x6cu);
+    if((menu>=1u && menu<=3u) || (playback>=1u && playback<=3u)) return 0u;
+    if(*(const volatile unsigned char *)(0xc202bf40u+0x1a6u)) return 0u;
+    unsigned snapshot=*(const volatile unsigned char *)0xc202bf40u;
+    if(snapshot!=0u) {
+        if((snapshot!=2u && snapshot!=5u) ||
+           *(const volatile unsigned char *)(0xc202bf40u+0x19eu)) return 0u;
+    }
+    if(*(const volatile unsigned char *)0xc181dabdu!=0u) return 0u;
+    if(!(og_read_u32(0xc181d3ccu)&1u) || !og_read_u32(0xc181d3acu)) return 0u;
+    const unsigned short *size=((const unsigned short *(*)(z62_u32))OG_OVERLAY_SIZE)(0u);
+    if(!size || size[0]!=720u || size[1]!=480u) return 0u;
+    return 1u;
+}
+
+static void og_overlay_update(void)
+{
+    if(!z62_opengate_mode() || !og_overlay_video_live()) return;
+    if(((z62_u32 (*)(void))OG_OVERLAY_PENDING)()) return;
+    og_overlay_tile(0u,36u,720u,6u);
+    og_overlay_tile(0u,439u,720u,6u);
+    og_overlay_tile(0u,36u,6u,409u);
+    og_overlay_tile(714u,36u,6u,409u);
+    ((void (*)(z62_u32))OG_OVERLAY_FLUSH)(0u);
+    ((void (*)(void))OG_OVERLAY_PRESENT)();
+}
+
+static z62_u32 og_overlay_live_update(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
+{
+    z62_u32 result=((z62_u32 (*)(z62_u32,z62_u32,z62_u32,z62_u32))OG_LIVE_UPDATE_STOCK)(a,b,c,d);
+    og_overlay_update();
+    return result;
+}
+
+static void og_overlay_install(void)
+{
+    if(og_read_u32(OG_LIVE_UPDATE_SLOT)!=OG_LIVE_UPDATE_STOCK) return;
+    __asm__ volatile("dmb sy" ::: "memory");
+    *(volatile z62_u32 *)OG_LIVE_UPDATE_SLOT=(z62_u32)og_overlay_live_update;
+    __asm__ volatile("dmb sy" ::: "memory");
+}
+
 static void og_dcache_clean_range(const void *address,z62_u32 length)
 {
     z62_u32 start=((z62_u32)address)&~31u;

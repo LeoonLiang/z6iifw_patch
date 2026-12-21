@@ -230,6 +230,9 @@ static z62_u32 hist_gui_update(z62_u32 a, z62_u32 b, z62_u32 c, z62_u32 d)
         hist_small=0;
     }
     hist_select_painter(hist_blank_active && hist_lcd_page());
+#if Z62_WITH_OPENGATE && Z62_RAW12_VIDEO && Z62_WITH_RAW12_HOOK_ONLY
+    og_overlay_update();
+#endif
     framing_guide_update();
 #if Z62_RAW12_VIDEO
     ei_indicator_update();
