@@ -701,7 +701,7 @@ static volatile z62_u32 og_x_rec_tick,og_x_sample_index,og_x_lv_rec_count;
 static z62_u32 og_x_last_lv[12];
 static z62_u32 og_x_emit_buf[96];
 static z62_u32 og_x_lv_buf[43];
-static z62_u32 og_x_sample_buf[1024];
+static z62_u32 og_x_sample_buf[1280];
 
 static void og_x_emit(char tag,const z62_u32 *data,z62_u32 count)
 {
@@ -754,7 +754,7 @@ static void og_x_record_emit(z62_u32 events)
 static void og_x_sample_emit(z62_u32 tick,z62_u32 started,z62_u32 index)
 {
     z62_u32 *b=og_x_sample_buf;
-    for(z62_u32 i=0;i<1024u;++i) b[i]=0u;
+    for(z62_u32 i=0;i<1280u;++i) b[i]=0u;
     z62_u32 n=0;
     b[n++]=0x3154474fu; b[n++]=tick; b[n++]=tick-started; b[n++]=index;
     b[n++]=*(const volatile unsigned char *)RH_MOVIE_ACTIVE;
@@ -772,6 +772,8 @@ static void og_x_sample_emit(z62_u32 tick,z62_u32 started,z62_u32 index)
     for(z62_u32 i=0;i<12u;++i) b[n++]=og_read_u32(regs[i]);
     for(z62_u32 i=0;i<24u;++i) b[n++]=og_read_u32(0xc1f58da8u+4u*i);
     for(z62_u32 i=0;i<32u;++i) b[n++]=og_read_u32(0xc1f58e40u+4u*i);
+    for(z62_u32 i=0;i<64u;++i) b[n++]=og_read_u32(0xc1d41b08u+4u*i);
+    for(z62_u32 i=0;i<32u;++i) b[n++]=og_read_u32(0xc1f58ed0u+4u*i);
     static const z62_u32 classes[9]={0x2cu,0x2du,0x2eu,0x2fu,0x30u,0x31u,0x32u,0x33u,0x34u};
     for(z62_u32 c=0;c<9u;++c) {
         z62_u32 base=0xc1d6b6acu+classes[c]*0x2f70u;
@@ -1142,9 +1144,11 @@ static void og_record_apply(void)
 
 static void og_record_handler(z62_u32 events)
 {
+#if Z62_OPENGATE_MOV
+    if(events&1u) og_x_record_emit(events);
+#endif
     if((events&1u) && z62_opengate_mode()) {
 #if Z62_OPENGATE_MOV
-        og_x_record_emit(events);
         if(og_active) og_mov_capture_pending=1u;
 #endif
         if(*(const volatile unsigned char *)RH_MOVIE_ACTIVE!=1u)
