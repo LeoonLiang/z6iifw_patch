@@ -71,6 +71,8 @@ def main():
     parser.add_argument('--raw12-video-generic-pool', dest='raw12_video_class_pool',
                         action='store_false',
                         help='allocate RAW input/output slots from the generic pool instead of native class pools')
+    parser.add_argument('--raw12-video-hash-accept', action='store_true',
+                        help='TEST: accept RAW frames whose source/copy sample hash differs (keep source_unchanged/source_valid checks; diagnostics still recorded)')
     parser.add_argument('--raw12-video-no-preview-ring', action='store_true',
                         help='TEST: disable preview-ring gating/capture (QEMU full-system allocation tests only)')
     parser.add_argument('--raw12-video-standby-test', action='store_true',
@@ -199,6 +201,8 @@ def main():
         parser.error('--raw12-video-10bit requires --raw12-video')
     if args.raw12_video_mxic_window and not args.raw12_video:
         parser.error('--raw12-video-mxic-window requires --raw12-video')
+    if args.raw12_video_hash_accept and not args.raw12_video:
+        parser.error('--raw12-video-hash-accept requires --raw12-video')
     if args.raw12_video_no_preview_ring and not args.raw12_video:
         parser.error('--raw12-video-no-preview-ring requires --raw12-video')
     if args.raw12_video_standby_test and not args.raw12_video:
@@ -251,6 +255,7 @@ def main():
                          raw12_video_10bit=args.raw12_video_10bit,
                          raw12_video_mxic_window=args.raw12_video_mxic_window,
                          raw12_video_class_pool=args.raw12_video_class_pool,
+                         raw12_video_hash_accept=args.raw12_video_hash_accept,
                          raw12_video_standby_test=args.raw12_video_standby_test,
                          raw12_standby_probe=args.raw12_standby_probe,
                          raw12_hook_priority=args.raw12_hook_priority,
@@ -316,6 +321,7 @@ def main():
                f'Z62_RAW12_VIDEO_10BIT={int(args.raw12_video_10bit)}',
                f'Z62_RAW12_VIDEO_MXIC_WINDOW={int(args.raw12_video_mxic_window)}',
                f'Z62_RAW12_VIDEO_CLASS_POOL={int(args.raw12_video_class_pool)}',
+               f'Z62_RAW12_VIDEO_HASH_ACCEPT={int(args.raw12_video_hash_accept)}',
                f'Z62_RAW12_VIDEO_STANDBY_TEST={int(args.raw12_video_standby_test)}',
                f'Z62_RAW12_STANDBY_PROBE={int(args.raw12_standby_probe)}',
                f'Z62_RAW12_HOOK_PRIORITY={args.raw12_hook_priority}',

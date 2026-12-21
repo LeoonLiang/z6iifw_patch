@@ -12,6 +12,9 @@
 #ifndef Z62_RAW12_VIDEO_QUEUE_TRACE
 #define Z62_RAW12_VIDEO_QUEUE_TRACE 0
 #endif
+#ifndef Z62_RAW12_VIDEO_HASH_ACCEPT
+#define Z62_RAW12_VIDEO_HASH_ACCEPT 0
+#endif
 #ifndef Z62_RAW12_VIDEO_COALESCE_GAPS
 #define Z62_RAW12_VIDEO_COALESCE_GAPS 0
 #endif
@@ -179,8 +182,9 @@ struct rv_source_capture {
     z62_u32 write_queue_before, write_queue_after;
 #endif
     z62_u32 slot_states_hi, slot_ordinals_extra[6];
+    z62_u32 diag_flags, diag_post_source_hash, diag_source_hash[3], diag_copy_hash[3];
 };
-_Static_assert(RV_SLOTS==10 && sizeof(struct rv_source_capture)==(Z62_RAW12_VIDEO_QUEUE_TRACE ? 296 : 288), "RAW source trace record size");
+_Static_assert(RV_SLOTS==10 && sizeof(struct rv_source_capture)==(Z62_RAW12_VIDEO_QUEUE_TRACE ? 328 : 320), "RAW source trace record size");
 
 #if Z62_RAW12_VIDEO_STABLE_PHASE
 static z62_u32 rv_stable_event(z62_u32 frame,z62_u32 source)
@@ -480,7 +484,9 @@ static struct rv_source_capture *rv_source_capture_begin(z62_u32 frame,z62_u32 s
     record->result=blocked_state ? 0x3309u : 0x3305u;
     record->slot_states=0;
     record->slot_states_hi=0;
+    record->diag_flags=record->diag_post_source_hash=0;
     for(z62_u32 i=0;i<6u;++i) record->slot_ordinals_extra[i]=0;
+    for(z62_u32 i=0;i<3u;++i) record->diag_source_hash[i]=record->diag_copy_hash[i]=0;
     for(z62_u32 i=0;i<RV_SLOTS;++i) {
         z62_u32 state=(blocked_state && i==slot) ? blocked_state : __atomic_load_n(&rv_state[i],__ATOMIC_ACQUIRE);
         if(i<8u) record->slot_states|=state<<(i*4u);
@@ -607,6 +613,25 @@ static z62_u32 rv_copy_hash(z62_u32 copy)
         hash=rv_hash_sample(hash,sample);
     }
     return hash;
+}
+
+static z62_u32 rv_hash_one(z62_u32 sample)
+{
+    return rv_hash_sample(2166136261u,sample);
+}
+
+static z62_u32 rv_source_sample_hash(z62_u32 frame,z62_u32 index)
+{
+    const z62_u32 row=(index+1u)*rv_height/4u;
+    const z62_u32 sample=frame+(rv_crop_y+row)*rv_input_pitch+rv_crop_x*12u/8u+256u*(index+1u);
+    return rv_hash_one(sample);
+}
+
+static z62_u32 rv_copy_sample_hash(z62_u32 copy,z62_u32 index)
+{
+    const z62_u32 row=(index+1u)*rv_height/4u;
+    const z62_u32 sample=copy+row*rv_input_pitch+256u*(index+1u);
+    return rv_hash_one(sample);
 }
 #endif
 
@@ -1312,7 +1337,7 @@ static void rv_source_trace_write(void)
     int file=RH_CALL(0x105c1897,int,const char *,z62_u32)(path,0);
     if(file<0) return;
     z62_u32 header[16]={0x31545352u,
-        10u+(Z62_RAW12_VIDEO_QUEUE_TRACE ? 2u : 0u)+(Z62_RAW12_VIDEO_WRITE_BENCH ? 1u : 0u),
+        14u+(Z62_RAW12_VIDEO_QUEUE_TRACE ? 2u : 0u)+(Z62_RAW12_VIDEO_WRITE_BENCH ? 1u : 0u),
         sizeof(*rv_source_trace),rv_source_trace_count,rv_source_trace_overflow,
         48000000u,rv_frame_origin,rv_first_written_ordinal,rv_written,rv_produced,
         rv_dropped,rv_sample_fail,rv_file_index,rv_open_volume,rv_error,
@@ -1966,7 +1991,35 @@ static void rv_capture_step(void)
 #else
     z62_u32 source_valid=RH_WORD(0x20380310u)==source && rv_stable_event(frame,source);
 #endif
-    if(!source_unchanged || !source_valid || start_hash!=copy_hash) {
+    z62_u32 hash_mismatch=start_hash!=copy_hash;
+    z62_u32 fail=(!source_unchanged || !source_valid ||
+                  (hash_mismatch && !Z62_RAW12_VIDEO_HASH_ACCEPT));
+    if(fail || hash_mismatch) {
+        z62_u32 post_source_hash=rv_source_hash(source);
+        z62_u32 source_samples[3],copy_samples[3],sample_mask=0;
+        for(z62_u32 i=0;i<3u;++i) {
+            source_samples[i]=rv_source_sample_hash(source,i);
+            copy_samples[i]=rv_copy_sample_hash((z62_u32)rv_input[slot],i);
+            if(source_samples[i]!=copy_samples[i]) sample_mask|=1u<<i;
+        }
+        if(trace) {
+            trace->diag_post_source_hash=post_source_hash;
+            z62_u32 flags=0;
+            if(hash_mismatch) flags|=1u;
+            if(source_valid) flags|=2u;
+            if(source_unchanged) flags|=4u;
+            if(post_source_hash==start_hash) flags|=8u;
+            if(post_source_hash==copy_hash) flags|=16u;
+            flags|=sample_mask<<5;
+            if(!fail && hash_mismatch) flags|=1u<<8;
+            trace->diag_flags=flags;
+            for(z62_u32 i=0;i<3u;++i) {
+                trace->diag_source_hash[i]=source_samples[i];
+                trace->diag_copy_hash[i]=copy_samples[i];
+            }
+        }
+    }
+    if(fail) {
         if(trace) trace->result=0x3307u;
         ++rv_dropped;
         rv_state_set(slot,RV_FREE);

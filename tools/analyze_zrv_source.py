@@ -21,6 +21,7 @@ PIPELINE = struct.Struct('<16I')
 SLOT4_ORDINAL = struct.Struct('<I')
 QUEUE_TRACE = struct.Struct('<2I')
 SLOT_EXTRA = struct.Struct('<7I')
+HASH_DIAG = struct.Struct('<8I')
 BENCH_HEADER = struct.Struct('<16I')
 BENCH_RECORDS = struct.Struct('<32I')
 BENCH_MAGIC = 0x4e454257
@@ -30,7 +31,9 @@ TRACE_V6_BYTES = TRACE_V5_BYTES + SLOT4_ORDINAL.size
 TRACE_V8_BYTES = TRACE_V6_BYTES + QUEUE_TRACE.size
 TRACE_V10_BYTES = TRACE_V6_BYTES + SLOT_EXTRA.size
 TRACE_V12_BYTES = TRACE_V8_BYTES + SLOT_EXTRA.size
-TRACE_MAX_BYTES = TRACE_V12_BYTES
+TRACE_V14_BYTES = TRACE_V10_BYTES + HASH_DIAG.size
+TRACE_V16_BYTES = TRACE_V12_BYTES + HASH_DIAG.size
+TRACE_MAX_BYTES = TRACE_V16_BYTES
 TRACE_DMA, TRACE_SUBMIT, TRACE_CALLBACK, TRACE_WRITE, TRACE_BLOCKED = (1, 2, 4, 8, 16)
 SLOT_STATES = ('free', 'capturing', 'encoding', 'ready', 'writing')
 ALLOC_RECORD = struct.Struct('<4I')
@@ -103,7 +106,9 @@ def read_trace(path):
             (3, TRACE_V5_BYTES), (4, TRACE_V5_BYTES), (5, TRACE_V5_BYTES),
             (6, TRACE_V6_BYTES), (7, TRACE_V6_BYTES), (8, TRACE_V8_BYTES),
             (9, TRACE_V8_BYTES), (10, TRACE_V10_BYTES), (11, TRACE_V10_BYTES),
-            (12, TRACE_V12_BYTES), (13, TRACE_V12_BYTES)):
+            (12, TRACE_V12_BYTES), (13, TRACE_V12_BYTES),
+            (14, TRACE_V14_BYTES), (15, TRACE_V14_BYTES),
+            (16, TRACE_V16_BYTES), (17, TRACE_V16_BYTES)):
         raise ValueError('Unsupported RST layout')
     trace_bytes = (count + 1) * row_bytes
     if (count > TRACE_CAPACITY or len(data) < trace_bytes
@@ -138,7 +143,9 @@ def read_trace(path):
                      start_tick=bench_header[9], first_end_tick=bench_header[10],
                      last_end_tick=bench_header[11], case_results=bench_header[12:14], cases=cases)
     slot_count = 10 if version >= 10 else 4 if version >= 6 else 3 if version >= 4 else 2
-    if version >= 10 and row_bytes not in (TRACE_V10_BYTES, TRACE_V12_BYTES):
+    if version >= 14 and row_bytes not in (TRACE_V14_BYTES, TRACE_V16_BYTES):
+        raise ValueError('Invalid RST v14+ record size')
+    if 10 <= version < 14 and row_bytes not in (TRACE_V10_BYTES, TRACE_V12_BYTES):
         raise ValueError('Invalid RST v10+ record size')
     if 8 <= version < 10 and row_bytes != TRACE_V8_BYTES:
         raise ValueError('Invalid RST v8+ record size')
@@ -169,7 +176,7 @@ def read_trace(path):
             (stages, slot, submit, callback, callback_code, write_begin, write_end,
              write_result, dma_begin, encoded_bytes, states, slot0, slot1,
              card_ticks, clean_ticks, slot2) = PIPELINE.unpack_from(data, offset + PIPELINE_OFFSET)
-            has_queue = version in (8, 9, 12, 13)
+            has_queue = version in (8, 9, 12, 13, 16, 17)
             if has_queue:
                 queue_before, queue_after = QUEUE_TRACE.unpack_from(data, offset + TRACE_V6_BYTES)
                 if queue_before > active_slots or queue_after > active_slots:
@@ -180,10 +187,13 @@ def read_trace(path):
             slot_ordinals = (slot0, slot1, slot2)
             if version >= 6:
                 slot_ordinals += SLOT4_ORDINAL.unpack_from(data, offset + TRACE_V5_BYTES)
+            diag = None
             if version >= 10:
                 extra_offset = TRACE_V8_BYTES if has_queue else TRACE_V6_BYTES
                 states_hi, *extra_ordinals = SLOT_EXTRA.unpack_from(data, offset + extra_offset)
                 slot_ordinals += tuple(extra_ordinals)
+                if version >= 14:
+                    diag = HASH_DIAG.unpack_from(data, offset + extra_offset + SLOT_EXTRA.size)
             low_slots = min(slot_count, 8)
             slot_states = [(states >> (4 * i)) & 15 for i in range(low_slots)]
             slot_states += [(states_hi >> (4 * i)) & 15 for i in range(max(0, slot_count - 8))]
@@ -223,6 +233,20 @@ def read_trace(path):
             row.update(frontend_start=frontend_snapshot(frontend[:9]),
                                  frontend_end=frontend_snapshot(frontend[9:18]) if dma_attempted else None,
                                  frontend_slots=frontend[18:26], frontend_geometry=frontend[26:32])
+        if version >= 14 and diag is not None and any(diag):
+            row['hash_diag'] = dict(
+                flags=diag[0],
+                hash_mismatch=bool(diag[0] & 1),
+                source_valid=bool(diag[0] & 2),
+                source_unchanged=bool(diag[0] & 4),
+                post_equals_start=bool(diag[0] & 8),
+                post_equals_copy=bool(diag[0] & 16),
+                sample_mismatch_mask=(diag[0] >> 5) & 7,
+                accepted=bool(diag[0] & 256),
+                post_source_hash=f'{diag[1]:08x}',
+                source_samples=[f'{value:08x}' for value in diag[2:5]],
+                copy_samples=[f'{value:08x}' for value in diag[5:8]],
+            )
         if version >= 3:
             row.update(slot=slot, slot_states=[SLOT_STATES[state] for state in slot_states],
                        slot_notifications=[(origin + n) & WORD_MASK if state else None
@@ -364,10 +388,15 @@ def analyze(zrv, rst=None):
         blocked = Counter(row['slot_states'][row['slot']] for row in rows.values() if row['blocked'])
         missing = [ordinal for ordinal in range(1, stream['records'] + 1) if ordinal not in frames]
         captured_by_slot = Counter(row['slot'] for row in valid_matches.values())
+        hash_diag_rows = [row for row in rows.values() if row.get('hash_diag')]
         report['pipeline'] = dict(timing_us=timing, blocked_by_selected_slot=dict(blocked),
                                   captured_by_slot=dict(sorted(captured_by_slot.items())),
                                   zrv_missing_ordinals=missing,
-                                  missing_without_trace=[ordinal for ordinal in missing if ordinal not in rows])
+                                  missing_without_trace=[ordinal for ordinal in missing if ordinal not in rows],
+                                  hash_diagnostics=[dict(ordinal=ordinal, **rows[ordinal]['hash_diag'])
+                                                    for ordinal in sorted(rows) if rows[ordinal].get('hash_diag')])
+        if hash_diag_rows:
+            report['pipeline']['hash_mismatch_events'] = len(hash_diag_rows)
     return report
 
 
