@@ -243,11 +243,11 @@ static const z62_u32 og_pages[OG_PAGE_COUNT][4]={
     {0x10266000u,0xc7786d12u,0x6dbc0b40u,0u},
     {0x10309000u,0xa0a0c88cu,0xa21246d9u,0u},
     {0x104a4000u,0xf6087f88u,0x03b3551eu,0u},
-    {0x10477000u,0xb2b814bfu,0xaec355b7u,0u},
+    {0x10477000u,0xb2b814bfu,0xfb92b3e5u,0u},
     {0x104be000u,0xe23f5c25u,0x32d823dcu,0u},
     {0x1091d000u,0xb51ea1c2u,0x0247bdb0u,0u},
     {0x10488000u,0x7ba55845u,0x7405aba5u,0u},
-    {0x104a7000u,0xff786314u,0xcdf1c914u,0u},
+    {0x104a7000u,0xff786314u,0x6e5db48eu,0u},
     {0x106be000u,0xe3d23406u,0xbf056761u,0u}
 };
 #else
@@ -391,7 +391,7 @@ static z62_u32 og_table_match(z62_u32 tt,z62_u32 trial)
              og_read_u32(0x10488870u)==0x3e3000u &&
              og_read_u32(0x10488874u)==0xba9000u &&
              og_read_u32(0x104a75dcu)==0xbd8000u &&
-             og_read_u32(0x104a7506u)==0x6000f04fu &&
+             og_read_u32(0x104a7506u)==0x6040f04fu &&
              og_read_u32(0x106be768u)==0x3e3000u &&
              og_read_u32(0x106be5e4u)==((z62_u32)og_mov_size_override|1u) &&
              og_byte_at(0x104be46au)==0x4fu && og_byte_at(0x104be46bu)==0xf0u &&
