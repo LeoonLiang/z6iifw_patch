@@ -190,9 +190,26 @@ static z62_u32 og_safe_video(z62_u32 tt,z62_u32 ps)
     return 1u;
 }
 
-static z62_u32 og_safe_any(z62_u32 tt,z62_u32 ps)
+static z62_u32 og_safe_idle(z62_u32 tt,z62_u32 ps)
 {
-    return og_safe_photo(tt,ps) || og_safe_video(tt,ps);
+    if(!ps || !og_owner_ok(tt) || !og_mapped(tt,0xc29u) || !og_mapped(tt,0xc26u) ||
+       !og_mapped_io(tt,0x200u) || !og_mapped_io(tt,0x203u) ||
+       og_pool_state()!=ps || og_enc_handles_active()) return 0u;
+#ifdef RH_MOVIE_ACTIVE
+    if(*(const volatile unsigned char *)RH_MOVIE_ACTIVE==1u) return 0u;
+#endif
+#if Z62_RAW12_VIDEO
+    if(__atomic_load_n(&rv_open,__ATOMIC_ACQUIRE)) return 0u;
+#endif
+    return 1u;
+}
+
+static z62_u32 og_safe_for(z62_u32 tt,z62_u32 ps,z62_u32 trial)
+{
+    if(og_safe_photo(tt,ps) || og_safe_video(tt,ps)) return 1u;
+    if(trial) return 0u;
+    z62_u32 mode=og_read_u32(0xc18a7694u)&255u;
+    return mode!=8u && mode!=11u && og_safe_idle(tt,ps);
 }
 
 static _Alignas(64) unsigned char og_pool[OG_POOL_PAGES*4096u];
@@ -313,10 +330,10 @@ static void og_rollback(z62_u32 tt,z62_u32 trial,z62_u32 ps)
 
 static z62_u32 og_apply(z62_u32 tt,z62_u32 trial,z62_u32 ps)
 {
-    if(!og_safe_any(tt,ps)) return 0u;
+    if(!og_safe_for(tt,ps,trial)) return 0u;
     if(!og_pages_match(trial?0u:1u)) return 0u;
     if(!og_table_match(tt,trial?0u:1u)) return 0u;
-    if(!og_safe_any(tt,ps)) return 0u;
+    if(!og_safe_for(tt,ps,trial)) return 0u;
     for(z62_u32 i=0;i<OG_SECTION_COUNT;++i) {
         volatile z62_u32 *entry=(volatile z62_u32 *)(tt+4u*og_sections[i]);
         z62_u32 from=trial ? og_original_desc[i] : og_alternate_desc[i];
@@ -332,7 +349,7 @@ static z62_u32 og_apply(z62_u32 tt,z62_u32 trial,z62_u32 ps)
            (og_changes[i+1u][0]&~63u)!=(address&~63u))
             og_dcache_clean_range((const void *)(address&~63u),64u);
     }
-    if(!og_table_match(tt,trial) || !og_pages_match(trial) || !og_safe_any(tt,ps)) {
+    if(!og_table_match(tt,trial) || !og_pages_match(trial) || !og_safe_for(tt,ps,trial)) {
         og_rollback(tt,trial,ps);
         return 0u;
     }
@@ -373,6 +390,7 @@ static void og_video_reapply_task(void)
     const z62_u32 driver=0xc1868a70u;
     const z62_u32 current=og_read_u32(driver+0x8cu);
     z62_u32 result=0xffffffffu;
+    if(!og_safe_video(og_table_base(),og_pool_state())) goto done;
     if(og_byte_at(driver+0x12u)==6u || og_byte_at(driver+6u)==3u ||
        og_byte_at(driver+1u)==6u || og_byte_at(driver+0x29u) ||
        og_read_u32(driver+0x90u) || og_read_u32(driver+0x94u) ||
@@ -384,6 +402,7 @@ static void og_video_reapply_task(void)
         if(og_byte_at(capture)!=1u || og_byte_at(capture+1u) ||
            og_byte_at(capture+0x4d4u)!=4u || og_byte_at(capture+0x4d5u)!=1u ||
            og_byte_at(capture+0x4d6u)!=5u) {
+            ((void (*)(z62_u32,z62_u32))0x10306821u)(capture,0x51a0u);
             result=0xfffffffeu;
             goto done;
         }
@@ -539,9 +558,16 @@ static void z62_opengate_step(void)
         return;
     }
     if(mode!=11u) {
-        if(og_video_pending_action) { og_status=OG_STATUS_WAIT; return; }
-        if(want) og_status=OG_STATUS_WAIT;
-        else if(!og_active) og_status=OG_STATUS_OFF;
+        if(og_active) {
+            z62_u32 ps=og_pool_state();
+            if(og_safe_for(tt,ps,0u) && og_table_match(tt,1u) && og_pages_match(1u)) {
+                if(og_apply(tt,0u,ps)) {
+                    og_active=0u; og_staged=0u; og_status=OG_STATUS_OFF;
+                } else og_status=OG_STATUS_ERR_RESTORE;
+            } else og_status=OG_STATUS_WAIT;
+        } else if(og_video_pending_action || want) {
+            og_status=OG_STATUS_WAIT;
+        } else og_status=OG_STATUS_OFF;
         return;
     }
     if(og_video_pending_action==OG_VIDEO_ACTION_STOCK) {
