@@ -99,6 +99,8 @@ def main():
                         help='accept RAW frames when the preview frontend advances up to two slots during capture if the source samples stay unchanged')
     parser.add_argument('--raw12-video-pool-probe', action='store_true',
                         help='diagnostic: in 3840x2160 video mode write P4Kxxx.BIN with generic/class pool availability and do not record')
+    parser.add_argument('--opengate', action='store_true',
+                        help='experimental OpenGate 1080p24 RAW menu option: patch stock 3x3 readout to 2022x1346 (requires --raw12-video)')
     parser.add_argument('--raw12-card-priority', type=int, default=0,
                         help='override RAW card writer task priority (0 keeps template priority)')
     parser.add_argument('--raw12-card-core', type=int, choices=(1, 2), default=1,
@@ -231,6 +233,8 @@ def main():
         parser.error('--raw12-video-advance2 requires --raw12-video')
     if args.raw12_video_pool_probe and not args.raw12_video:
         parser.error('--raw12-video-pool-probe requires --raw12-video')
+    if args.opengate and not args.raw12_video:
+        parser.error('--opengate requires --raw12-video')
     if (args.raw12_hook_priority or args.raw12_hook_core != 1 or args.raw12_card_priority or args.raw12_card_core != 1) and not (args.raw12_video or args.write_zrv_bench):
         parser.error('task priority/core options require --raw12-video or --write-zrv-bench')
     if args.raw12_video_hplus_table and (not args.raw12_video or not args.raw12_video_mxic_test):
@@ -278,6 +282,7 @@ def main():
                          raw12_video_wide_dma=args.raw12_video_wide_dma,
                          raw12_video_advance2=args.raw12_video_advance2,
                          raw12_video_pool_probe=args.raw12_video_pool_probe,
+                         opengate=args.opengate,
                          raw12_video_mxic_window=args.raw12_video_mxic_window,
                          raw12_video_class_pool=args.raw12_video_class_pool,
                          raw12_video_large_slots=args.raw12_video_large_slots,
@@ -349,6 +354,7 @@ def main():
                f'Z62_RAW12_VIDEO_WIDE_DMA={int(args.raw12_video_wide_dma)}',
                f'Z62_RAW12_VIDEO_ADVANCE2={int(args.raw12_video_advance2)}',
                f'Z62_RAW12_VIDEO_POOL_PROBE={int(args.raw12_video_pool_probe)}',
+               f'Z62_WITH_OPENGATE={int(args.opengate)}',
                f'Z62_RAW12_VIDEO_MXIC_WINDOW={int(args.raw12_video_mxic_window)}',
                f'Z62_RAW12_VIDEO_CLASS_POOL={int(args.raw12_video_class_pool)}',
                f'Z62_RAW12_VIDEO_LARGE_SLOTS={int(args.raw12_video_large_slots and args.raw12_video_class_pool)}',

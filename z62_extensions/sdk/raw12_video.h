@@ -133,6 +133,7 @@ static z62_u32 rv_wb_initial_valid,rv_wb_emitted_valid,rv_wb_slot_valid[RV_SLOTS
 static z62_u32 rv_crop_x,rv_crop_y;
 static z62_u32 rv_input_pitch;
 static z62_u32 rv_output_pitch;
+static z62_u32 rv_copy_width;
 static z62_u32 rv_dma_ok;
 static z62_u32 rv_dma_fail;
 static z62_u32 rv_sample_fail;
@@ -832,7 +833,8 @@ static z62_u32 rv_sample_address(z62_u32 source,z62_u32 index)
 {
     const z62_u32 rows[3]={rv_crop_y,rv_crop_y+rv_height/2u,rv_crop_y+rv_height-1u};
     const z62_u32 byte_x=rv_crop_x*12u/8u;
-    const z62_u32 cols[2]={byte_x,byte_x+rv_width*12u/8u-64u};
+    const z62_u32 last=(byte_x+rv_width*12u/8u-64u)&~31u;
+    const z62_u32 cols[2]={byte_x,last};
     return source+rows[index/2u]*raw12_single_pitch+cols[index&1u];
 }
 
@@ -891,14 +893,14 @@ static z62_u32 rv_hash_one(z62_u32 sample)
     return rv_hash_sample(2166136261u,sample);
 }
 
-static z62_u32 rv_source_sample_hash(z62_u32 frame,z62_u32 index)
+static z62_u32 __attribute__((unused)) rv_source_sample_hash(z62_u32 frame,z62_u32 index)
 {
     const z62_u32 row=(index+1u)*rv_height/4u;
     const z62_u32 sample=frame+(rv_crop_y+row)*rv_input_pitch+rv_crop_x*12u/8u+256u*(index+1u);
     return rv_hash_one(sample);
 }
 
-static z62_u32 rv_copy_sample_hash(z62_u32 copy,z62_u32 index,z62_u32 byte_x)
+static z62_u32 __attribute__((unused)) rv_copy_sample_hash(z62_u32 copy,z62_u32 index,z62_u32 byte_x)
 {
     const z62_u32 row=(index+1u)*rv_height/4u;
     const z62_u32 sample=copy+row*rv_input_pitch+byte_x+256u*(index+1u);
@@ -1879,19 +1881,39 @@ static z62_u32 rv_start(void)
     rv_height=1080;
     rv_crop_x=64;
     rv_crop_y=28;
+#if Z62_WITH_OPENGATE
+    const z62_u32 opengate=z62_opengate_mode()!=0u &&
+        raw12_single_width==2022u && raw12_single_height==1346u;
+    if(opengate) {
+        rv_width=raw12_single_width;
+        rv_height=raw12_single_height;
+        rv_crop_x=0;
+        rv_crop_y=0;
+    }
+#endif
 #if Z62_RAW12_VIDEO_PREVIEW_RING
-    if(raw12_single_movie_width==3840u) {
-        rv_width=raw12_single_width<3840u ? raw12_single_width : 3840u;
-        rv_height=raw12_single_height<2160u ? raw12_single_height : 2160u;
-        rv_crop_x=((raw12_single_width-rv_width)/2u)&~63u;
-        rv_crop_y=((raw12_single_height-rv_height)/2u)&~1u;
-    } else if(raw12_single_width!=2022u || raw12_single_height!=1138u) {
-        rv_crop_x=((raw12_single_width-rv_width)/2u)&~63u;
-        rv_crop_y=((raw12_single_height-rv_height)/2u)&~1u;
+#if Z62_WITH_OPENGATE
+    if(!opengate)
+#endif
+    {
+        if(raw12_single_movie_width==3840u) {
+            rv_width=raw12_single_width<3840u ? raw12_single_width : 3840u;
+            rv_height=raw12_single_height<2160u ? raw12_single_height : 2160u;
+            rv_crop_x=((raw12_single_width-rv_width)/2u)&~63u;
+            rv_crop_y=((raw12_single_height-rv_height)/2u)&~1u;
+        } else if(raw12_single_width!=2022u || raw12_single_height!=1138u) {
+            rv_crop_x=((raw12_single_width-rv_width)/2u)&~63u;
+            rv_crop_y=((raw12_single_height-rv_height)/2u)&~1u;
+        }
     }
 #endif
     rv_input_pitch=raw12_single_pitch;
     rv_output_pitch=rv_input_pitch;
+#if Z62_WITH_OPENGATE
+    rv_copy_width=opengate ? rv_input_pitch : rv_width*12u/8u;
+#else
+    rv_copy_width=rv_width*12u/8u;
+#endif
     rv_capacity=rv_output_pitch*rv_height;
     rv_frame_bytes=raw12_single_frame_bytes;
     rv_slot_input_bytes=rv_input_pitch*rv_height;
@@ -2352,7 +2374,7 @@ static void rv_capture_step(void)
         slot_byte_x=0;
         dma_diag_flags|=8u;
         rc=rv_raster_copy((z62_u32)rv_input[slot],source+crop_offset,
-                          rv_input_pitch,rv_input_pitch,rv_width*12u/8u,rv_height);
+                          rv_input_pitch,rv_input_pitch,rv_copy_width,rv_height);
     }
     rv_slot_byte_x[slot]=slot_byte_x;
 #if Z62_RAW12_VIDEO_SOURCE_TRACE

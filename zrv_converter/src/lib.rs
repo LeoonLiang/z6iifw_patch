@@ -951,8 +951,14 @@ fn zrv_header(data: &[u8]) -> Result<Vec<u32>, Error> {
         && (2136..=2160).contains(&height)
         && src_w <= 4096
         && src_h <= 2304;
+    let opengate = width == 2022
+        && height == 1346
+        && src_w == 2022
+        && src_h == 1346
+        && crop_x == 0
+        && crop_y == 0;
     if h[2] != TARGET
-        || !(fhd || uhd)
+        || !(fhd || uhd || opengate)
         || cfa != 0x02010100
         || (src_w | src_h | crop_x | crop_y) & 1 != 0
         || src_stride < src_w * 3 / 2
@@ -1265,6 +1271,19 @@ mod tests {
         bits.chunks(8)
             .map(|chunk| chunk.iter().fold(0u8, |v, b| (v << 1) | *b))
             .collect()
+    }
+
+    #[test]
+    fn opengate_header_is_supported() {
+        let mut data = vec![0u8; PAGE];
+        let header = [
+            ZRV_MAGIC, 13, TARGET, 64, 2022, 1346, 3040, 12, 24, 1, 0x02010100, 2022, 1346, 0, 0,
+            12,
+        ];
+        for (i, value) in header.iter().enumerate() {
+            data[i * 4..i * 4 + 4].copy_from_slice(&value.to_le_bytes());
+        }
+        assert_eq!(zrv_header(&data).unwrap()[11], 2022);
     }
 
     #[test]

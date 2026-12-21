@@ -3,6 +3,7 @@
 #define Z62_RAW12_HOOK_ONLY_H
 #include "z62.h"
 #include "user_config.h"
+#include "raw12_config.h"
 #if Z62_RAW12_VIDEO
 #include "movie_sink.h"
 #include "exposure_index.h"
@@ -241,8 +242,12 @@ static z62_u32 raw12_single_geometry(void)
     if(uhd) {
         if(raw12_single_width<3800u || raw12_single_width>4096u ||
            raw12_single_height<2136u || raw12_single_height>2304u) return 0;
-    } else if(raw12_single_width<movie_width || raw12_single_width>2100u ||
-              raw12_single_height<movie_height || raw12_single_height>1200u) return 0;
+    } else {
+        z62_u32 og=z62_opengate_mode()!=0u;
+        if(raw12_single_width<movie_width || raw12_single_width>2100u ||
+           raw12_single_height<movie_height || raw12_single_height>(og ? 1400u : 1200u)) return 0;
+        if(og && (raw12_single_width!=2022u || raw12_single_height!=1346u)) return 0;
+    }
     if(raw12_single_pitch&15u) return 0;
     z62_u32 packed=(raw12_single_width*12u+7u)>>3;
     if(raw12_single_pitch<packed || raw12_single_pitch>8192) return 0;
@@ -638,6 +643,9 @@ static z62_u32 raw12_export_write(int file,void *buffer,z62_u32 size)
 #if Z62_RAW12_VIDEO
 #include "raw12_video.h"
 #endif
+#if Z62_RAW12_VIDEO && Z62_WITH_OPENGATE
+#include "opengate.h"
+#endif
 
 #if Z62_RAW12_VIDEO || Z62_NEF_DUMP || Z62_RAW12_WRITE_BENCH || Z62_RAW12_WRITE_LATENCY_BENCH || Z62_RAW12_WRITE_ZRV_BENCH
 static void raw12_capture_step(void)
@@ -669,6 +677,9 @@ static void raw12_hook_worker(void *ignored)
     for(;;) {
         ++raw12_hook_worker_iterations;
 #if Z62_RAW12_VIDEO
+#if Z62_WITH_OPENGATE
+        z62_opengate_step();
+#endif
         z62_u32 maintenance_now=RH_WORD(RH_TICK);
         if((z62_u32)(maintenance_now-maintenance_tick)>=48000u*5u) {
             maintenance_tick=maintenance_now;

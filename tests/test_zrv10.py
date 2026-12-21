@@ -1,5 +1,6 @@
 import json
 import struct
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -108,6 +109,24 @@ class Zrv10Tests(unittest.TestCase):
         self.assertEqual(summary['missing_frames'], 1)
         self.assertEqual(len(summary['white_balance_updates']), 1)
         self.assertEqual(wb_neutral(frames[0][2]), ((1020, 1024), (1, 1), (1020, 1200)))
+
+    def test_opengate_header_is_supported(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            data = bytearray(PAGE_BYTES)
+            header = [ZRV_MAGIC, 13, Z62_TARGET, 64, 2022, 1346, 3040, 12,
+                      24, 1, 0x02010100, 2022, 1346, 0, 0, 12]
+            struct.pack_into('<16I', data, 0, *header)
+            footer = [0] * 16
+            footer[:5] = [0x444E455A, 64, 2, 0, 0]
+            data.extend(struct.pack('<16I', *footer))
+            source = root / 'opengate.zrv'
+            source.write_bytes(data)
+            result = subprocess.run(
+                [sys.executable, str(Path(__file__).resolve().parents[1] / 'tools' / 'zrv_to_dng.py'),
+                 str(source), '--output', str(root / 'out.dng')],
+                capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_liveview_profile_calibrates_reference_white_balance(self):
         profile = json.loads((Path(__file__).resolve().parents[1] / 'tools' /
