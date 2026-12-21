@@ -651,8 +651,6 @@ static z62_u32 rv_idmac_direct_copy(z62_u32 dest,z62_u32 source,z62_u32 source_p
 {
     if(rv_dma_direct_disabled) { rv_dma_direct_last_rc=0x3310u; return 0x3310u; }
     z62_u32 result=0;
-    z62_u32 ctx=RH_WORD(0xc18096a8u);
-    if(ctx) RH_CALL(0x102de400,void,void *)((void *)ctx);
     if((RH_WORD(0x20070050u)&3u)!=2u) { result=0x3311u; goto done; }
     z62_u32 ctrl=RH_WORD(0x20070054u);
     RH_WORD(0x20070054u)=(ctrl&~0x11u)|0x10u;
@@ -696,7 +694,6 @@ static z62_u32 rv_idmac_direct_copy(z62_u32 dest,z62_u32 source,z62_u32 source_p
     result=0x3313u;
     __atomic_store_n(&rv_stop_requested,1u,__ATOMIC_SEQ_CST);
 done:
-    if(ctx) RH_CALL(0x102de454,void,void *)((void *)ctx);
     if(result) rv_dma_direct_disabled=1;
     rv_dma_direct_last_rc=result;
     return result;
