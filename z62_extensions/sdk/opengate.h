@@ -750,6 +750,8 @@ static void og_x_record_emit(z62_u32 events)
     og_x_emit('R',b,96u);
 }
 
+static void og_x_extra_diag(z62_u32 *b,z62_u32 *n);
+
 static void og_x_sample_emit(z62_u32 tick,z62_u32 started,z62_u32 index)
 {
     z62_u32 *b=og_x_sample_buf;
@@ -779,6 +781,7 @@ static void og_x_sample_emit(z62_u32 tick,z62_u32 started,z62_u32 index)
         for(z62_u32 i=0;i<32u;++i) b[n++]=og_read_u32(base+4u*i);
         for(z62_u32 i=0;i<32u;++i) b[n++]=og_read_u32(base+0x2ef0u+4u*i);
     }
+    og_x_extra_diag(b,&n);
     og_x_emit('T',b,n);
 }
 #endif
@@ -1057,6 +1060,18 @@ static z62_u32 og_video_preset_ok(void)
     return og_video_preset_code()==((1u<<16)|(og_video_target_rate()<<8));
 }
 
+static void og_x_extra_diag(z62_u32 *b,z62_u32 *n)
+{
+    b[(*n)++]=og_video_preset_code();
+    b[(*n)++]=og_video_pending_action;
+    b[(*n)++]=og_video_preset_switch_pending;
+    b[(*n)++]=og_video_count;
+    b[(*n)++]=og_owner_ok(og_table_base())?1u:0u;
+    b[(*n)++]=og_staged;
+    b[(*n)++]=og_video_target_rate();
+    b[(*n)++]=og_armed;
+}
+
 static z62_u32 og_video_stable(z62_u32 tt,z62_u32 ps)
 {
     if(!og_safe_video(tt,ps)) { og_video_count=0; return 0u; }
@@ -1238,8 +1253,13 @@ static void og_video_step(z62_u32 tt,z62_u32 want)
         if(want) {
             if(mode!=8u) { og_status=OG_STATUS_WAIT; return; }
             if(!og_video_preset_ok()) {
+                if(!og_video_preset_switch_pending) {
+                    og_video_preset_switch_pending=1u;
+                    og_video_call_pick(og_video_target_pick());
+                }
                 og_armed=0u; og_status=OG_STATUS_WAIT; return;
             }
+            og_video_preset_switch_pending=0u;
             if(!og_active) {
                 if(!og_video_stable(tt,ps)) { og_status=OG_STATUS_WAIT; return; }
                 if(!og_video_stage(tt)) return;
