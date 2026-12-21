@@ -17,6 +17,10 @@
 #define Z62_OPENGATE_MOV 0
 #endif
 
+#ifndef Z62_OPENGATE_DIAG
+#define Z62_OPENGATE_DIAG 0
+#endif
+
 #if Z62_WITH_OPENGATE
 
 #define OG_TABLE_BASE 0xc7f00000u
@@ -26,8 +30,9 @@
 #define OG_ENC_REC_VA 0xc2974dd0u
 
 #if Z62_OPENGATE_MOV
-enum { OG_PAGE_COUNT=19u, OG_SECTION_COUNT=5u, OG_POOL_PAGES=OG_PAGE_COUNT+OG_SECTION_COUNT+3u,
-       OG_PREVIEW_PAGE_INDEX=0xffffffffu, OG_MOV_DYNAMIC_INDEX=11u };
+enum { OG_PAGE_COUNT=26u, OG_SECTION_COUNT=7u, OG_CAPTURE_PAGES=19u,
+       OG_CAPTURE_SECTIONS=5u, OG_POOL_PAGES=OG_PAGE_COUNT+OG_SECTION_COUNT+3u,
+       OG_PREVIEW_PAGE_INDEX=0xffffffffu };
 #else
 enum { OG_PAGE_COUNT=6u, OG_SECTION_COUNT=2u, OG_POOL_PAGES=OG_PAGE_COUNT+OG_SECTION_COUNT+3u,
        OG_PREVIEW_PAGE_INDEX=5u };
@@ -229,8 +234,9 @@ static z62_u32 og_safe_for(z62_u32 tt,z62_u32 ps,z62_u32 trial)
 static _Alignas(64) unsigned char og_pool[OG_POOL_PAGES*4096u];
 static z62_u32 og_original_desc[OG_SECTION_COUNT];
 static z62_u32 og_alternate_desc[OG_SECTION_COUNT];
+static z62_u32 og_pb_installed;
 #if Z62_OPENGATE_MOV
-static const z62_u32 og_sections[OG_SECTION_COUNT]={0x103u,0x119u,0x102u,0x104u,0x109u};
+static const z62_u32 og_sections[OG_SECTION_COUNT]={0x103u,0x119u,0x102u,0x104u,0x109u,0x105u,0x106u};
 static const z62_u32 og_pages[OG_PAGE_COUNT][4]={
     {0x10306000u,0x25394e16u,0xf679984fu,0u},
     {0x119c7000u,0x5f1327eeu,0xb2c6ca0du,1u},
@@ -251,8 +257,15 @@ static const z62_u32 og_pages[OG_PAGE_COUNT][4]={
     {0x10488000u,0x7ba55845u,0xdc735626u,3u},
     {0x104be000u,0xe23f5c25u,0xa88ee2f6u,3u},
     {0x10308000u,0x1d3d8030u,0x1a967ed2u,0u},
+    {0x1059e000u,0xedffcba1u,0x138828cdu,5u},
+    {0x10694000u,0x65d617ceu,0x78dcacb9u,6u},
+    {0x10553000u,0x39fc0e70u,0x673ece63u,5u},
+    {0x106be000u,0xe3d23406u,0xd86254c3u,6u},
+    {0x10693000u,0x19e5a287u,0xa18f60ceu,6u},
+    {0x10560000u,0xd42f93ddu,0x5048c834u,5u},
+    {0x10554000u,0xd388e2ecu,0x2c6f081bu,5u},
 };
-static const z62_u32 og_mov_delta[332u][3]={
+static const z62_u32 og_mov_delta[838u][3]={
     {0x10266b3cu,0xf0u,0xb4u},
     {0x1026bac8u,0x01u,0x00u},
     {0x103069ceu,0x54u,0x80u},
@@ -498,6 +511,512 @@ static const z62_u32 og_mov_delta[332u][3]={
     {0x104f7d26u,0x80u,0xe0u},
     {0x104f7d9eu,0x38u,0x40u},
     {0x104f7d9fu,0x42u,0x52u},
+    {0x10553d6cu,0x99u,0x20u},
+    {0x10553d6du,0x6au,0x33u},
+    {0x10553d6eu,0x01u,0x1eu},
+    {0x10553d6fu,0x60u,0xe0u},
+    {0x10553d70u,0x99u,0x1au},
+    {0x10553d71u,0x6au,0x68u},
+    {0x10553d72u,0xc0u,0x42u},
+    {0x10553d73u,0xe9u,0xf6u},
+    {0x10553d74u,0x01u,0x58u},
+    {0x10553d75u,0x12u,0x11u},
+    {0x10553d76u,0xc2u,0x02u},
+    {0x10553d77u,0x60u,0xebu},
+    {0x10553d78u,0x19u,0x01u},
+    {0x10553d79u,0x6au,0x22u},
+    {0x10553d7au,0x01u,0x5au},
+    {0x10553d7bu,0x61u,0x60u},
+    {0x10553d7cu,0x59u,0x40u},
+    {0x10553d7du,0x6au,0xf2u},
+    {0x10553d7eu,0xc0u,0xe0u},
+    {0x10553d7fu,0xe9u,0x71u},
+    {0x10553d80u,0x05u,0x16u},
+    {0x10553d81u,0x12u,0xe0u},
+    {0x10553d82u,0xc2u,0x19u},
+    {0x10553d83u,0x61u,0x89u},
+    {0x10553d84u,0x19u,0x41u},
+    {0x10553d85u,0x8du,0x86u},
+    {0x10553d86u,0x41u,0x99u},
+    {0x10553d87u,0x86u,0x89u},
+    {0x10553d88u,0x99u,0x1fu},
+    {0x10553d89u,0x8du,0xe0u},
+    {0x10553d8au,0x1eu,0x00u},
+    {0x10553d8bu,0xe0u,0xbfu},
+    {0x10553d8eu,0x01u,0x40u},
+    {0x10553d8fu,0x60u,0xf2u},
+    {0x10553d90u,0x99u,0xdau},
+    {0x10553d91u,0x68u,0x72u},
+    {0x10553d92u,0xc0u,0x91u},
+    {0x10553d93u,0xe9u,0x42u},
+    {0x10553d94u,0x01u,0x0cu},
+    {0x10553d95u,0x12u,0xd1u},
+    {0x10553d96u,0xc2u,0xd9u},
+    {0x10553d97u,0x60u,0x68u},
+    {0x10553d98u,0x19u,0x40u},
+    {0x10553d99u,0x68u,0xf2u},
+    {0x10553d9au,0x01u,0x3cu},
+    {0x10553d9bu,0x61u,0x52u},
+    {0x10553d9cu,0x59u,0x91u},
+    {0x10553d9du,0x68u,0x42u},
+    {0x10553d9eu,0xc0u,0xe7u},
+    {0x10553d9fu,0xe9u,0xd0u},
+    {0x10553da1u,0x12u,0xe0u},
+    {0x10553da2u,0xc2u,0x00u},
+    {0x10553da3u,0x61u,0xbfu},
+    {0x10553da4u,0x19u,0x00u},
+    {0x10553da5u,0x89u,0xbfu},
+    {0x10553da6u,0x41u,0x00u},
+    {0x10553da7u,0x86u,0xbfu},
+    {0x10553da8u,0x99u,0x00u},
+    {0x10553da9u,0x89u,0xbfu},
+    {0x10553daau,0x0eu,0x00u},
+    {0x10553dabu,0xe0u,0xbfu},
+    {0x10553dacu,0x99u,0x10u},
+    {0x10553dadu,0x69u,0x33u},
+    {0x10553daeu,0x01u,0x99u},
+    {0x10553dafu,0x60u,0x68u},
+    {0x10553db0u,0x99u,0x00u},
+    {0x10553db1u,0x69u,0x22u},
+    {0x10553db2u,0xc0u,0x01u},
+    {0x10553db3u,0xe9u,0x60u},
+    {0x10553db4u,0x01u,0x41u},
+    {0x10553db5u,0x12u,0x60u},
+    {0x10553db6u,0xc2u,0xc0u},
+    {0x10553db7u,0x60u,0xe9u},
+    {0x10553db8u,0x19u,0x02u},
+    {0x10553db9u,0x69u,0x22u},
+    {0x10553dbau,0x01u,0x19u},
+    {0x10553dbbu,0x61u,0x68u},
+    {0x10553dbcu,0x59u,0x01u},
+    {0x10553dbdu,0x69u,0x61u},
+    {0x10553dbeu,0xc0u,0x59u},
+    {0x10553dbfu,0xe9u,0x68u},
+    {0x10553dc0u,0x05u,0x41u},
+    {0x10553dc1u,0x12u,0x61u},
+    {0x10553dc2u,0xc2u,0xc0u},
+    {0x10553dc3u,0x61u,0xe9u},
+    {0x10553dc4u,0x19u,0x06u},
+    {0x10553dc5u,0x8bu,0x22u},
+    {0x10553dc6u,0x41u,0xdcu},
+    {0x10553dc7u,0x86u,0xe7u},
+    {0x10553dc8u,0x99u,0x00u},
+    {0x10553dc9u,0x8bu,0xbfu},
+    {0x105542acu,0x30u,0xdfu},
+    {0x105542adu,0xbcu,0xf8u},
+    {0x105542aeu,0x20u,0x00u},
+    {0x105542afu,0x21u,0xf0u},
+    {0x105542b0u,0xf7u,0x55u},
+    {0x105542b1u,0xf5u,0x55u},
+    {0x105542b2u,0x7cu,0x55u},
+    {0x105542b3u,0xbdu,0x55u},
+    {0x10560fa6u,0x2du,0xdfu},
+    {0x10560fa7u,0xe9u,0xf8u},
+    {0x10560fa8u,0xf0u,0x04u},
+    {0x10560fa9u,0x41u,0xf0u},
+    {0x10560faau,0x1cu,0x00u},
+    {0x10560fabu,0x46u,0xbfu},
+    {0x10560facu,0x15u,0x33u},
+    {0x10560fadu,0x46u,0x33u},
+    {0x10560faeu,0x0eu,0x33u},
+    {0x10560fafu,0x46u,0x33u},
+    {0x10560fd2u,0x70u,0xdfu},
+    {0x10560fd3u,0xb5u,0xf8u},
+    {0x10560fd4u,0x0cu,0x04u},
+    {0x10560fd5u,0x46u,0xf0u},
+    {0x10560fd6u,0x05u,0x00u},
+    {0x10560fd7u,0x46u,0xbfu},
+    {0x10560fd8u,0x57u,0x44u},
+    {0x10560fd9u,0x48u,0x44u},
+    {0x10560fdau,0xfcu,0x44u},
+    {0x10560fdbu,0xf5u,0x44u},
+    {0x1059e4f2u,0x8du,0x81u},
+    {0x1059e4f3u,0xf7u,0x89u},
+    {0x1059e4f4u,0xf5u,0x61u},
+    {0x1059e4f5u,0xfeu,0x80u},
+    {0x1059e4f6u,0x60u,0xc0u},
+    {0x1059e4f7u,0x80u,0x89u},
+    {0x1059e4f8u,0x00u,0xa0u},
+    {0x1059e4f9u,0x98u,0x80u},
+    {0x1059e4fau,0x8du,0x4fu},
+    {0x1059e4fbu,0xf7u,0xf0u},
+    {0x1059e4fcu,0xf6u,0x05u},
+    {0x1059e4fdu,0xfeu,0x08u},
+    {0x1059e4feu,0x80u,0x04u},
+    {0x1059e4ffu,0xb2u,0x27u},
+    {0x1059e502u,0x05u,0x02u},
+    {0x1059e503u,0x08u,0x09u},
+    {0x1059e504u,0x04u,0x4fu},
+    {0x1059e505u,0x27u,0xf0u},
+    {0x1059e506u,0x4fu,0x03u},
+    {0x1059e507u,0xf0u,0x0au},
+    {0x1059e508u,0x02u,0xb1u},
+    {0x1059e509u,0x09u,0xf5u},
+    {0x1059e50au,0xb0u,0xccu},
+    {0x1059e50bu,0xf5u,0x6fu},
+    {0x1059e50cu,0x34u,0x02u},
+    {0x1059e50du,0x7fu,0xd1u},
+    {0x1059e50eu,0x4fu,0xb0u},
+    {0x1059e50fu,0xf0u,0xf5u},
+    {0x1059e510u,0x03u,0x88u},
+    {0x1059e511u,0x0au,0x6fu},
+    {0x1059e512u,0xa0u,0x27u},
+    {0x1059e513u,0x80u,0xd0u},
+    {0x1059e514u,0x28u,0xb0u},
+    {0x1059e515u,0xd0u,0xf5u},
+    {0x1059e516u,0x0du,0x34u},
+    {0x1059e517u,0xdcu,0x7fu},
+    {0x1059e518u,0xb0u,0x26u},
+    {0x1059e519u,0xf5u,0xd0u},
+    {0x1059e51au,0xd4u,0xb0u},
+    {0x1059e51bu,0x7fu,0xf5u},
+    {0x1059e51cu,0x2au,0xd4u},
+    {0x1059e51du,0xd0u,0x70u},
+    {0x1059e51eu,0xb0u,0x29u},
+    {0x1059e51fu,0xf5u,0xd0u},
+    {0x1059e520u,0xf0u,0x38u},
+    {0x1059e521u,0x7fu,0x28u},
+    {0x1059e522u,0x0du,0x24u},
+    {0x1059e523u,0xd1u,0xd0u},
+    {0x1059e524u,0x23u,0x06u},
+    {0x1059e536u,0x87u,0x24u},
+    {0x1059e537u,0x6fu,0x7fu},
+    {0x1059e53cu,0x07u,0xd9u},
+    {0x10693d74u,0x0fu,0x01u},
+    {0x10693d75u,0x49u,0x4bu},
+    {0x10693d76u,0x1cu,0x20u},
+    {0x10693d77u,0x22u,0x46u},
+    {0x10693d78u,0x20u,0x98u},
+    {0x10693d79u,0x46u,0x47u},
+    {0x10693d7au,0x10u,0x01u},
+    {0x10693d7bu,0x31u,0xe0u},
+    {0x10693d7cu,0xc9u,0x11u},
+    {0x10693d7du,0xf4u,0x11u},
+    {0x10693d7eu,0x36u,0x11u},
+    {0x10693d7fu,0xeau,0x11u},
+    {0x1069404eu,0xdfu,0x01u},
+    {0x1069404fu,0xf8u,0x98u},
+    {0x10694050u,0x88u,0xc4u},
+    {0x10694051u,0x81u,0xf8u},
+    {0x10694052u,0x41u,0xe0u},
+    {0x10694053u,0xf2u,0x00u},
+    {0x10694055u,0x09u,0xf0u},
+    {0x10694056u,0x01u,0x02u},
+    {0x10694057u,0x98u,0xf8u},
+    {0x10694058u,0x40u,0x0fu},
+    {0x10694059u,0xf6u,0x46u},
+    {0x1069405au,0x00u,0x1au},
+    {0x1069405bu,0x7au,0xe0u},
+    {0x1069405cu,0x08u,0x5eu},
+    {0x1069405du,0xf1u,0x49u},
+    {0x1069405eu,0x10u,0x4au},
+    {0x1069405fu,0x08u,0x69u},
+    {0x10694060u,0xc4u,0xb2u},
+    {0x10694061u,0xf8u,0xf5u},
+    {0x10694062u,0xe0u,0x80u},
+    {0x10694063u,0x00u,0x5fu},
+    {0x10694064u,0xd8u,0x12u},
+    {0x10694065u,0xf8u,0xd0u},
+    {0x10694066u,0x04u,0xb2u},
+    {0x10694067u,0x00u,0xf5u},
+    {0x10694068u,0x48u,0x70u},
+    {0x10694069u,0x45u,0x6fu},
+    {0x1069406au,0x01u,0x0fu},
+    {0x1069406cu,0x50u,0xa2u},
+    {0x1069406du,0x45u,0xf2u},
+    {0x1069406eu,0x01u,0xdau},
+    {0x1069406fu,0xd1u,0x72u},
+    {0x10694070u,0x07u,0x32u},
+    {0x10694071u,0x27u,0xb1u},
+    {0x10694072u,0x00u,0x06u},
+    {0x10694073u,0xe0u,0x2au},
+    {0x10694074u,0x0cu,0x08u},
+    {0x10694075u,0x27u,0xd1u},
+    {0x10694076u,0x68u,0x8au},
+    {0x10694077u,0x46u,0x69u},
+    {0x10694078u,0xa4u,0xb2u},
+    {0x10694079u,0x21u,0xf5u},
+    {0x1069407au,0xc9u,0xa8u},
+    {0x1069407bu,0xf4u,0x6fu},
+    {0x1069407cu,0x2fu,0x06u},
+    {0x1069407du,0xf9u,0xd0u},
+    {0x1069407eu,0x0au,0x03u},
+    {0x1069407fu,0x20u,0xe0u},
+    {0x10694080u,0x69u,0x8au},
+    {0x10694081u,0x46u,0x69u},
+    {0x10694082u,0xffu,0xa2u},
+    {0x10694083u,0xf7u,0xf2u},
+    {0x10694084u,0xf8u,0x3cu},
+    {0x10694085u,0xfbu,0x52u},
+    {0x10694086u,0x00u,0x0au},
+    {0x10694087u,0x25u,0xb1u},
+    {0x10694088u,0x6eu,0x0cu},
+    {0x10694089u,0x46u,0x21u},
+    {0x1069408au,0x0bu,0x70u},
+    {0x1069408bu,0xe0u,0x47u},
+    {0x1069408cu,0x06u,0x07u},
+    {0x1069408du,0xebu,0x21u},
+    {0x1069408eu,0x85u,0x70u},
+    {0x1069408fu,0x00u,0x47u},
+    {0x10694090u,0x04u,0x00u},
+    {0x10694091u,0xebu,0xbfu},
+    {0x10694092u,0x85u,0x68u},
+    {0x10694093u,0x01u,0x46u},
+    {0x10694094u,0x40u,0xa4u},
+    {0x10694095u,0x68u,0x21u},
+    {0x10694096u,0x48u,0xc9u},
+    {0x10694097u,0x64u,0xf4u},
+    {0x10694098u,0x29u,0x21u},
+    {0x10694099u,0xa9u,0xf9u},
+    {0x1069409au,0x29u,0x0au},
+    {0x1069409bu,0x90u,0x20u},
+    {0x1069409cu,0x00u,0x69u},
+    {0x1069409du,0x20u,0x46u},
+    {0x106940a0u,0xa1u,0xeau},
+    {0x106940a1u,0xffu,0xfbu},
+    {0x106940a2u,0x6du,0x00u},
+    {0x106940a3u,0x1cu,0x25u},
+    {0x106940a4u,0xbdu,0x01u},
+    {0x106940a5u,0x42u,0xaeu},
+    {0x106940a6u,0xf1u,0x01u},
+    {0x106940a7u,0xd3u,0xceu},
+    {0x106940a8u,0xd8u,0x04u},
+    {0x106940a9u,0xf8u,0xebu},
+    {0x106940aau,0x04u,0x85u},
+    {0x106940abu,0x00u,0x01u},
+    {0x106940adu,0x45u,0x64u},
+    {0x106940aeu,0x01u,0x29u},
+    {0x106940afu,0xd0u,0xa9u},
+    {0x106940b0u,0x50u,0x29u},
+    {0x106940b1u,0x45u,0x90u},
+    {0x106940b2u,0x01u,0x00u},
+    {0x106940b3u,0xd1u,0x20u},
+    {0x106940b4u,0x07u,0xffu},
+    {0x106940b5u,0x27u,0xf7u},
+    {0x106940b6u,0x00u,0x96u},
+    {0x106940b7u,0xe0u,0xffu},
+    {0x106940b8u,0x0cu,0x6du},
+    {0x106940b9u,0x27u,0x1cu},
+    {0x106940bau,0x68u,0xbdu},
+    {0x106940bbu,0x46u,0x42u},
+    {0x106940bcu,0xa4u,0xf3u},
+    {0x106940bdu,0x21u,0xd3u},
+    {0x106940beu,0xc9u,0x68u},
+    {0x106940bfu,0xf4u,0x46u},
+    {0x106940c0u,0x0du,0xa4u},
+    {0x106940c1u,0xf9u,0x21u},
+    {0x106940c2u,0x0bu,0xc9u},
+    {0x106940c3u,0x20u,0xf4u},
+    {0x106940c4u,0x69u,0x0bu},
+    {0x106940c5u,0x46u,0xf9u},
+    {0x106940c6u,0xffu,0x0bu},
+    {0x106940c7u,0xf7u,0x20u},
+    {0x106940c8u,0xd6u,0x69u},
+    {0x106940c9u,0xfbu,0x46u},
+    {0x106940cau,0x00u,0xffu},
+    {0x106940cbu,0x25u,0xf7u},
+    {0x106940ccu,0x0bu,0xd4u},
+    {0x106940cdu,0xe0u,0xfbu},
+    {0x106940ceu,0x06u,0x00u},
+    {0x106940cfu,0xebu,0x25u},
+    {0x106940d0u,0x85u,0x01u},
+    {0x106940d1u,0x00u,0xaeu},
+    {0x106940d2u,0x04u,0x01u},
+    {0x106940d3u,0xebu,0xceu},
+    {0x106940d4u,0x85u,0x04u},
+    {0x106940d5u,0x01u,0xebu},
+    {0x106940d6u,0x40u,0x85u},
+    {0x106940d7u,0x68u,0x01u},
+    {0x106940e8u,0xf1u,0xf3u},
+    {0x10694bf4u,0xbdu,0x10u},
+    {0x10694bf5u,0x49u,0xb5u},
+    {0x10694bf6u,0x10u,0xffu},
+    {0x10694bf7u,0xb5u,0xf7u},
+    {0x10694bf8u,0x49u,0x31u},
+    {0x10694bf9u,0x68u,0xfau},
+    {0x10694bfau,0xb1u,0xc0u},
+    {0x10694bfbu,0xf5u,0x4au},
+    {0x10694bfcu,0x80u,0x01u},
+    {0x10694bfdu,0x5fu,0x28u},
+    {0x10694bfeu,0x0eu,0x10u},
+    {0x10694bffu,0xd0u,0x78u},
+    {0x10694c00u,0xb1u,0x05u},
+    {0x10694c01u,0xf5u,0xd1u},
+    {0x10694c02u,0x70u,0x43u},
+    {0x10694c03u,0x6fu,0x1cu},
+    {0x10694c04u,0x0bu,0xb3u},
+    {0x10694c05u,0xd0u,0xfbu},
+    {0x10694c06u,0x0cu,0xf1u},
+    {0x10694c07u,0x21u,0xf4u},
+    {0x10694c08u,0xbcu,0x01u},
+    {0x10694c09u,0x4au,0xfbu},
+    {0x10694c0au,0x01u,0x14u},
+    {0x10694c0bu,0x28u,0x31u},
+    {0x10694c0cu,0x10u,0x11u},
+    {0x10694c0du,0x78u,0x70u},
+    {0x10694c0eu,0x05u,0x10u},
+    {0x10694c0fu,0xd1u,0xbdu},
+    {0x10694c10u,0x43u,0xb0u},
+    {0x10694c11u,0x1cu,0xf5u},
+    {0x10694c12u,0xb3u,0xccu},
+    {0x10694c13u,0xfbu,0x6fu},
+    {0x10694c14u,0xf1u,0x08u},
+    {0x10694c15u,0xf4u,0xbfu},
+    {0x10694c16u,0x01u,0xb1u},
+    {0x10694c17u,0xfbu,0xf5u},
+    {0x10694c18u,0x14u,0x88u},
+    {0x10694c19u,0x31u,0x6fu},
+    {0x10694c1au,0x11u,0x29u},
+    {0x10694c1bu,0x70u,0xf0u},
+    {0x10694c1cu,0x10u,0xf1u},
+    {0x10694c1du,0xbdu,0x84u},
+    {0x10694c1eu,0x07u,0x29u},
+    {0x10694c1fu,0x21u,0xf0u},
+    {0x10694c20u,0xf2u,0xf3u},
+    {0x10694c21u,0xe7u,0xbcu},
+    {0x106be5b0u,0x00u,0x02u},
+    {0x106be5b1u,0x20u,0x2au},
+    {0x106be5b2u,0x01u,0x27u},
+    {0x106be5b3u,0x46u,0xd8u},
+    {0x106be5b4u,0x82u,0x00u},
+    {0x106be5b5u,0xb1u,0xf0u},
+    {0x106be5b6u,0x01u,0x10u},
+    {0x106be5b7u,0x2au,0xf8u},
+    {0x106be5b8u,0x12u,0x04u},
+    {0x106be5b9u,0xd0u,0xa3u},
+    {0x106be5bau,0x02u,0x6au},
+    {0x106be5bbu,0x2au,0x68u},
+    {0x106be5bcu,0x15u,0x01u},
+    {0x106be5bdu,0xd0u,0x2au},
+    {0x106be5bfu,0x24u,0xd1u},
+    {0x106be5c0u,0x6au,0x05u},
+    {0x106be5c1u,0x68u,0x33u},
+    {0x106be5c2u,0x01u,0x6au},
+    {0x106be5c3u,0x2au,0x78u},
+    {0x106be5c4u,0x6au,0x07u},
+    {0x106be5c5u,0x78u,0x2au},
+    {0x106be5c6u,0x15u,0x1du},
+    {0x106be5c7u,0xd0u,0xd2u},
+    {0x106be5c8u,0x07u,0x9au},
+    {0x106be5c9u,0x2au,0x5cu},
+    {0x106be5cau,0x1bu,0x2bu},
+    {0x106be5cbu,0xd2u,0xe0u},
+    {0x106be5ccu,0xdfu,0x3bu},
+    {0x106be5cdu,0xe8u,0x32u},
+    {0x106be5ceu,0x02u,0x1du},
+    {0x106be5cfu,0xf0u,0x19u},
+    {0x106be5d0u,0x20u,0x17u},
+    {0x106be5d1u,0x22u,0x77u},
+    {0x106be5d2u,0x24u,0x64u},
+    {0x106be5d3u,0x26u,0x77u},
+    {0x106be5d4u,0x28u,0x64u},
+    {0x106be5d5u,0x1cu,0x77u},
+    {0x106be5d6u,0x1eu,0x77u},
+    {0x106be5d7u,0x00u,0x64u},
+    {0x106be5d8u,0x64u,0xdau},
+    {0x106be5d9u,0x48u,0xb1u},
+    {0x106be5dau,0x40u,0x02u},
+    {0x106be5dbu,0xf6u,0x2au},
+    {0x106be5dcu,0x70u,0x1du},
+    {0x106be5ddu,0x01u,0xd0u},
+    {0x106be5deu,0xefu,0x3eu},
+    {0x106be5dfu,0xe7u,0x48u},
+    {0x106be5e0u,0x4fu,0x03u},
+    {0x106be5e1u,0xf4u,0xc8u},
+    {0x106be5e2u,0xffu,0xa0u},
+    {0x106be5e3u,0x10u,0xf2u},
+    {0x106be5e4u,0x40u,0xdau},
+    {0x106be5e5u,0xf2u,0x73u},
+    {0x106be5e6u,0x38u,0x0bu},
+    {0x106be5e7u,0x41u,0xb9u},
+    {0x106be5e8u,0xeau,0x06u},
+    {0x106be5e9u,0xe7u,0x30u},
+    {0x106be5eau,0x4fu,0x04u},
+    {0x106be5ebu,0xf4u,0x31u},
+    {0x106be5ecu,0x61u,0xb0u},
+    {0x106be5edu,0x20u,0xf5u},
+    {0x106be5eeu,0x40u,0xfcu},
+    {0x106be5efu,0xf2u,0x6fu},
+    {0x106be5f0u,0xd0u,0x08u},
+    {0x106be5f1u,0x21u,0xbfu},
+    {0x106be5f2u,0xe5u,0xb1u},
+    {0x106be5f3u,0xe7u,0xf5u},
+    {0x106be5f4u,0x07u,0xa8u},
+    {0x106be5f5u,0x2au,0x6fu},
+    {0x106be5f6u,0x05u,0x02u},
+    {0x106be5f7u,0xd2u,0xd0u},
+    {0x106be5f8u,0xdfu,0xd6u},
+    {0x106be5f9u,0xe8u,0xf7u},
+    {0x106be5fau,0x02u,0x0au},
+    {0x106be5fbu,0xf0u,0xbbu},
+    {0x106be5fcu,0x06u,0x00u},
+    {0x106be5fdu,0x08u,0xbfu},
+    {0x106be5feu,0x06u,0x00u},
+    {0x106be5ffu,0x08u,0x22u},
+    {0x106be600u,0x06u,0x48u},
+    {0x106be601u,0x06u,0x43u},
+    {0x106be602u,0x08u,0x70u},
+    {0x106be603u,0x00u,0x47u},
+    {0x106be608u,0x77u,0x4fu},
+    {0x106be609u,0x22u,0xf4u},
+    {0x106be60au,0x0au,0xffu},
+    {0x106be60bu,0xe0u,0x10u},
+    {0x106be60cu,0x64u,0x40u},
+    {0x106be60du,0x22u,0xf2u},
+    {0x106be60eu,0x08u,0x38u},
+    {0x106be60fu,0xe0u,0x41u},
+    {0x106be610u,0x3bu,0x70u},
+    {0x106be611u,0x22u,0x47u},
+    {0x106be612u,0x06u,0x56u},
+    {0x106be613u,0xe0u,0x48u},
+    {0x106be614u,0x32u,0x40u},
+    {0x106be615u,0x22u,0xf6u},
+    {0x106be616u,0x04u,0x70u},
+    {0x106be617u,0xe0u,0x01u},
+    {0x106be618u,0x1du,0x70u},
+    {0x106be619u,0x22u,0x47u},
+    {0x106be61au,0x02u,0x4fu},
+    {0x106be61bu,0xe0u,0xf4u},
+    {0x106be61cu,0x19u,0x61u},
+    {0x106be61du,0x22u,0x20u},
+    {0x106be61eu,0x00u,0x40u},
+    {0x106be61fu,0xe0u,0xf2u},
+    {0x106be620u,0x17u,0xd0u},
+    {0x106be621u,0x22u,0x21u},
+    {0x106be622u,0x4fu,0x70u},
+    {0x106be623u,0xf0u,0x47u},
+    {0x106be625u,0x03u,0x23u},
+    {0x106be6bcu,0x30u,0x32u},
+    {0x106be6c0u,0xa8u,0xffu},
+    {0x106be6c1u,0x46u,0xf7u},
+    {0x106be6c2u,0x20u,0x8au},
+    {0x106be6c3u,0xb1u,0xffu},
+    {0x106be6c4u,0x01u,0x25u},
+    {0x106be6c5u,0x28u,0x48u},
+    {0x106be6c6u,0x05u,0x32u},
+    {0x106be6c7u,0xd0u,0xb1u},
+    {0x106be6c8u,0x02u,0x27u},
+    {0x106be6c9u,0x28u,0x48u},
+    {0x106be6cau,0x06u,0x01u},
+    {0x106be6cbu,0xd0u,0x2au},
+    {0x106be6ccu,0x07u,0x03u},
+    {0x106be6cdu,0xe0u,0xd0u},
+    {0x106be6ceu,0xdfu,0x25u},
+    {0x106be6cfu,0xf8u,0x48u},
+    {0x106be6d0u,0x8cu,0x02u},
+    {0x106be6d1u,0x80u,0x2au},
+    {0x106be6d2u,0x04u,0x18u},
+    {0x106be6d3u,0xe0u,0xbfu},
+    {0x106be6d4u,0xdfu,0x28u},
+    {0x106be6d5u,0xf8u,0x46u},
+    {0x106be6d6u,0x90u,0x01u},
+    {0x106be6d7u,0x80u,0xe0u},
+    {0x106be6d8u,0x01u,0x28u},
+    {0x106be6d9u,0xe0u,0xc5u},
+    {0x106be6dau,0xdfu,0xf4u},
+    {0x106be6dbu,0xf8u,0xc1u},
+    {0x106be6dcu,0x88u,0x80u},
+    {0x106be6ddu,0x80u,0x46u},
     {0x1091d6d4u,0x80u,0xe0u},
     {0x1091d6d6u,0x38u,0x40u},
     {0x1091d6d7u,0x04u,0x05u},
@@ -633,6 +1152,16 @@ static z62_u32 og_sections_ok(z62_u32 tt,z62_u32 trial)
 {
     for(z62_u32 i=0;i<OG_SECTION_COUNT;++i) {
         z62_u32 value=og_read_u32(tt+4u*og_sections[i]);
+#if Z62_OPENGATE_MOV
+        if(i>=OG_CAPTURE_SECTIONS) {
+            if(og_pb_installed) {
+                if(!og_alternate_desc[i] || value!=og_alternate_desc[i]) return 0u;
+            } else if(og_original_desc[i]) {
+                if(value!=og_original_desc[i]) return 0u;
+            } else if(!og_section_alias_ok(i,value)) return 0u;
+            continue;
+        }
+#endif
         if(trial) {
             if(!og_alternate_desc[i] || value!=og_alternate_desc[i]) return 0u;
         } else if(og_original_desc[i]) {
@@ -653,11 +1182,146 @@ __attribute__((unused)) static z62_u32 og_page_section(z62_u32 address)
 }
 
 #if Z62_OPENGATE_MOV
-static z62_u32 og_mov_page_crc;
+static z62_u32 og_mov_page_crc[OG_PAGE_COUNT];
 static void og_lv_pass(void);
+static volatile z62_u32 phase16_seen[2];
+static volatile z62_u32 poster31_status;
 static inline z62_u32 og_mov_lv_ptr(void)
 {
     return ((z62_u32)og_lv_pass)|1u;
+}
+
+__attribute__((used,noinline)) static void pb_frame11(void *dst,z62_u32 caller)
+{
+    volatile z62_u32 *const cfg=(volatile z62_u32 *)0xc1f4c4f8u;
+    volatile z62_u32 *const rect=(volatile z62_u32 *)0xc2967df4u;
+    volatile z62_u32 *const src=(volatile z62_u32 *)0xc1f4c528u;
+    if(caller==0x10697159u) {
+        z62_u32 w=src[0],h=src[1];
+        const z62_u32 oldwh=0x02400400u,newwh=0x02a80400u;
+        const z62_u32 oldlt=0x00340000u,newlt=0x00000000u;
+        const z62_u32 oldrb=0x02740400u,newrb=0x02a80400u;
+        z62_u32 og=(w==1632u && h==1088u) || (w==2010u && h==1340u) || (w==2016u && h==1344u);
+        if((og || (w==1920u && h==1080u)) && cfg[0]==1u && cfg[3]==0u &&
+           rect[0]==1u && !rect[6] && !rect[12] && !rect[18] && rect[4]==0x10001u) {
+            z62_u32 c=cfg[1],r=rect[1],l=rect[2],b=rect[3],t=og?newwh:oldwh;
+            if((c!=t || r!=t) && (c==oldwh || c==newwh) &&
+               ((r==oldwh && l==oldlt && b==oldrb) ||
+                (r==newwh && l==newlt && b==newrb)) &&
+               src[0]==w && src[1]==h && rect[1]==r && rect[2]==l && rect[3]==b) {
+                rect[2]=og?newlt:oldlt;
+                rect[3]=og?newrb:oldrb;
+                rect[1]=t;
+                __asm__ volatile("dmb sy" ::: "memory");
+                cfg[1]=t;
+                __asm__ volatile("dmb sy" ::: "memory");
+            }
+        }
+    }
+    ((void (*)(void *,const void *,z62_u32))0x1035d1ecu)(dst,(const void *)cfg,28u);
+}
+
+__attribute__((naked,noinline,used)) static void pb_auto11(void *dst)
+{
+    __asm__ volatile("ldr r1,[sp,#4]\n b.w pb_frame11\n");
+}
+
+__attribute__((used,noinline)) static z62_u32 finish16(volatile z62_u32 *d)
+{
+    const volatile z62_u32 *req=(const volatile z62_u32 *)0xc1f49768u;
+    const volatile z62_u32 *src=(const volatile z62_u32 *)0xc1f3aec0u;
+    if(((z62_u32)d==0xc1f3b5f0u || (z62_u32)d==0xc1f3b610u) &&
+       req[2]==2016u && req[3]==1344u && req[6]==1024u && req[7]==680u &&
+       src[0]==2016u && src[1]==2016u && src[5]-src[4]==2016u*1344u &&
+       !d[0] && !d[1] && d[2]==129024u && !d[3] && !d[4] &&
+       d[5]==129529u && d[6]==0x02a80400u && !d[7]) {
+        d[0]=31744u; d[1]=32329u;
+        __atomic_store_n(&phase16_seen[(z62_u32)d==0xc1f3b610u],1u,__ATOMIC_RELEASE);
+    }
+    return ((z62_u32 (*)(volatile z62_u32 *,z62_u32))0x1034bdadu)(d,32u);
+}
+
+__attribute__((used,naked,noinline)) static void tail16(void)
+{
+    __asm__ volatile("pop {r4,r5}\n b.w finish16");
+}
+
+__attribute__((used,noinline)) static z62_u32 poster30_og(z62_u32 type,z62_u32 file)
+{
+    if(type!=1u && type!=5u) return 0u;
+    if(!file || og_read_u32(0xc1888a40u)!=file || og_read_u32(0xc1888a50u)!=0xc28f94fcu) return 0u;
+    const volatile unsigned short *m=(const volatile unsigned short *)0xc28f94fcu;
+    z62_u32 w=m[0xa0/2],h=m[0xa2/2];
+    if(!((w==1632u && h==1088u) || (w==2010u && h==1340u) || (w==2016u && h==1344u))) return 0u;
+    return m[0xae/2]==160u && m[0xb0/2]==120u &&
+           m[0xb2/2]==1920u && m[0xb4/2]==1080u &&
+           (type==1u || (!m[0xba/2] && !m[0xbc/2])) ? (w|(h<<16)) : 0u;
+}
+
+__attribute__((used,noinline)) static int poster30_jpeg(const unsigned char *b,z62_u32 n,z62_u32 wh)
+{
+    if(n<12u || b[0]!=255u || b[1]!=216u) return 0;
+    if(n>65536u) n=65536u;
+    for(z62_u32 i=2u;i+4u<=n;) {
+        if(b[i++]!=255u) return 0;
+        while(i<n && b[i]==255u) i++;
+        if(i+3u>n) return 0;
+        z62_u32 marker=b[i++];
+        if(marker==0u || marker==0xdau || marker==0xd9u || marker==0xd8u ||
+           (marker>=0xd0u && marker<=0xd7u)) return 0;
+        z62_u32 len=((z62_u32)b[i]<<8)|b[i+1u];
+        if(len<2u || len>n-i) return 0;
+        if(marker==0xc0u)
+            return len>=8u && b[i+2u]==8u &&
+                   (((z62_u32)b[i+3u]<<8)|b[i+4u])==(wh>>16) &&
+                   (((z62_u32)b[i+5u]<<8)|b[i+6u])==(wh&65535u);
+        i+=len;
+    }
+    return 0;
+}
+
+__attribute__((used,noinline)) static z62_u32 poster_query30(z62_u32 type,z62_u32 arg,z62_u32 file,unsigned short *dims)
+{
+    ((void (*)(z62_u32))0x1035d1c1u)(0xc1888a34u);
+    z62_u32 ret=((z62_u32 (*)(z62_u32,z62_u32,z62_u32,unsigned short *))0x104b14afu)(type,arg,file,dims);
+    z62_u32 wh=(ret==1u && dims && dims[0]==1920u && dims[1]==1080u)?poster30_og(type,file):0u;
+    if(wh) {
+        dims[0]=(unsigned short)(wh&65535u); dims[1]=(unsigned short)(wh>>16);
+        __atomic_fetch_or(&poster31_status,type==1u?1u:2u,__ATOMIC_RELEASE);
+    }
+    ((void (*)(z62_u32))0x1035d1bbu)(0xc1888a34u);
+    return ret;
+}
+
+__attribute__((used,noinline)) static z62_u32 poster_read30(z62_u32 type,z62_u32 *p)
+{
+    ((void (*)(z62_u32))0x1035d1c1u)(0xc1888a34u);
+    z62_u32 ret=((z62_u32 (*)(z62_u32,z62_u32 *))0x104b1621u)(type,p);
+    z62_u32 wh=(ret==1u && p && p[4]==1920u && p[5]==1080u)?poster30_og(type,p[0]):0u;
+    if(wh && p[1] && p[3] && p[3]<=p[2] && p[3]<=0x300000u && p[1]<=0xffffffffu-p[3] &&
+       poster30_jpeg((const unsigned char *)p[1],p[3],wh)) {
+        p[4]=wh&65535u; p[5]=wh>>16;
+        __atomic_fetch_or(&poster31_status,type==1u?4u:8u,__ATOMIC_RELEASE);
+    }
+    ((void (*)(z62_u32))0x1035d1bbu)(0xc1888a34u);
+    return ret;
+}
+
+static inline z62_u32 og_pb_auto_ptr(void)
+{
+    return ((z62_u32)pb_auto11)|1u;
+}
+static inline z62_u32 og_tail16_ptr(void)
+{
+    return ((z62_u32)tail16)|1u;
+}
+static inline z62_u32 og_poster_query_ptr(void)
+{
+    return ((z62_u32)poster_query30)|1u;
+}
+static inline z62_u32 og_poster_read_ptr(void)
+{
+    return ((z62_u32)poster_read30)|1u;
 }
 #endif
 
@@ -666,10 +1330,10 @@ static z62_u32 og_pages_match(z62_u32 trial)
     for(z62_u32 i=0;i<OG_PAGE_COUNT;++i) {
         z62_u32 expected;
 #if Z62_OPENGATE_MOV
-        if(trial && i==OG_MOV_DYNAMIC_INDEX) {
-            expected=og_mov_page_crc;
+        if(trial || (i>=OG_CAPTURE_PAGES && og_pb_installed)) {
+            expected=og_mov_page_crc[i];
             if(!expected) return 0u;
-        } else expected=trial ? og_pages[i][2] : og_pages[i][1];
+        } else expected=og_pages[i][1];
 #else
         if(trial && i==OG_PREVIEW_PAGE_INDEX) {
             expected=og_preview_code_crc;
@@ -697,6 +1361,7 @@ static z62_u32 og_table_match(z62_u32 tt,z62_u32 trial)
 #if Z62_OPENGATE_MOV
     for(z62_u32 i=0;i<sizeof(og_mov_delta)/sizeof(og_mov_delta[0]);++i) {
         z62_u32 address=og_mov_delta[i][0];
+        if((address>>20)==0x105u || (address>>20)==0x106u) continue;
         if(address>=0x103e4544u && address<0x103e4548u) continue;
         if(og_byte_at(address)!=og_mov_delta[i][1u+trial]) return 0u;
     }
@@ -729,6 +1394,9 @@ static z62_u32 og_prepare(z62_u32 tt)
            (address>=OG_TABLE_BASE && address<OG_TABLE_BASE+0x200000u)) return 0u;
     if(!og_sections_ok(tt,0u) || !og_pages_match(0u)) return 0u;
     for(z62_u32 i=0;i<OG_SECTION_COUNT;++i) {
+#if Z62_OPENGATE_MOV
+        if(og_pb_installed && i>=OG_CAPTURE_SECTIONS) continue;
+#endif
         z62_u32 original=og_original_desc[i]=og_read_u32(tt+4u*og_sections[i]);
         z62_u32 level2=b+i*4096u;
         og_alternate_desc[i]=level2|(original&0x1e0u)|((original>>16)&8u)|1u;
@@ -737,9 +1405,16 @@ static z62_u32 og_prepare(z62_u32 tt)
     }
 #if Z62_OPENGATE_MOV
     og_preview_code_crc=0u; og_preview_l1_address=0u; og_preview_l1_original=0u;
-    og_preview_desc=0u; og_preview_stub_va=0u; og_mov_page_crc=0u;
+    og_preview_desc=0u; og_preview_stub_va=0u;
+    if(!og_pb_installed)
+        for(z62_u32 i=0;i<OG_PAGE_COUNT;++i) og_mov_page_crc[i]=0u;
     for(z62_u32 i=0;i<OG_PAGE_COUNT;++i) {
         z62_u32 address=og_pages[i][0],page=b+(OG_SECTION_COUNT+i)*4096u;
+        if(i>=OG_CAPTURE_PAGES && og_pb_installed) {
+            if(!og_mov_page_crc[i] ||
+               og_crc32((const unsigned char *)page,4096u)!=og_mov_page_crc[i]) return 0u;
+            continue;
+        }
         for(z62_u32 j=0;j<4096u;j+=4u)
             *(volatile z62_u32 *)(page+j)=og_read_u32(address+j);
         for(z62_u32 d=0;d<sizeof(og_mov_delta)/sizeof(og_mov_delta[0]);++d) {
@@ -750,11 +1425,40 @@ static z62_u32 og_prepare(z62_u32 tt)
         z62_u32 crc=og_crc32((const unsigned char *)page,4096u);
         if(crc!=og_pages[i][2]) return 0u;
         if(address==0x103e4000u) {
-            *(volatile z62_u32 *)(page+0x544u)=og_mov_lv_ptr();
+            volatile z62_u32 *slot=(volatile z62_u32 *)(page+0x544u);
+            z62_u32 cb=og_mov_lv_ptr();
+            if(*slot!=0x22222222u || !(cb&1u)) return 0u;
+            *slot=cb;
             __asm__ volatile("dmb sy" ::: "memory");
+            if(*slot!=cb) return 0u;
             crc=og_crc32((const unsigned char *)page,4096u);
-            og_mov_page_crc=crc;
+        } else if(address==0x10693000u) {
+            volatile z62_u32 *slot=(volatile z62_u32 *)(page+0xd7cu);
+            z62_u32 cb=og_pb_auto_ptr();
+            if(*slot!=0x11111111u || !(cb&1u)) return 0u;
+            *slot=cb;
+            __asm__ volatile("dmb sy" ::: "memory");
+            if(*slot!=cb) return 0u;
+            crc=og_crc32((const unsigned char *)page,4096u);
+        } else if(address==0x10554000u) {
+            volatile z62_u32 *slot=(volatile z62_u32 *)(page+0x2b0u);
+            z62_u32 cb=og_tail16_ptr();
+            if(*slot!=0x55555555u || !(cb&1u)) return 0u;
+            *slot=cb;
+            __asm__ volatile("dmb sy" ::: "memory");
+            if(*slot!=cb) return 0u;
+            crc=og_crc32((const unsigned char *)page,4096u);
+        } else if(address==0x10560000u) {
+            volatile z62_u32 *s1=(volatile z62_u32 *)(page+0xfacu);
+            volatile z62_u32 *s2=(volatile z62_u32 *)(page+0xfd8u);
+            z62_u32 c1=og_poster_query_ptr(),c2=og_poster_read_ptr();
+            if(*s1!=0x33333333u || *s2!=0x44444444u || !(c1&1u) || !(c2&1u)) return 0u;
+            *s1=c1; *s2=c2;
+            __asm__ volatile("dmb sy" ::: "memory");
+            if(*s1!=c1 || *s2!=c2) return 0u;
+            crc=og_crc32((const unsigned char *)page,4096u);
         }
+        og_mov_page_crc[i]=crc;
         z62_u32 index=og_pages[i][3];
         if(index>=OG_SECTION_COUNT || !og_original_desc[index]) return 0u;
         z62_u32 sec=og_sections[index];
@@ -849,15 +1553,23 @@ static void og_preview_set(z62_u32 installed)
     }
 }
 
-static void og_rollback(z62_u32 tt,z62_u32 trial,z62_u32 ps)
+static void og_rollback(z62_u32 tt,z62_u32 trial,z62_u32 ps,z62_u32 pb_prev)
 {
     (void)ps;
     for(z62_u32 i=0;i<OG_SECTION_COUNT;++i) {
+#if Z62_OPENGATE_MOV
+        if(trial && i>=OG_CAPTURE_SECTIONS) {
+            if(pb_prev) continue;
+        } else if(!trial && i>=OG_CAPTURE_SECTIONS) continue;
+#endif
         volatile z62_u32 *entry=(volatile z62_u32 *)(tt+4u*og_sections[i]);
         z62_u32 want=trial ? og_original_desc[i] : og_alternate_desc[i];
         z62_u32 bad=trial ? og_alternate_desc[i] : og_original_desc[i];
         if(*entry==bad) { *entry=want; og_dcache_clean_range((const void *)entry,4u); }
     }
+#if Z62_OPENGATE_MOV
+    if(trial) og_pb_installed=pb_prev;
+#endif
     og_preview_set(trial ? 0u : 1u);
     og_icache_tlb_invalidate();
     for(z62_u32 i=0;i<sizeof(og_changes)/sizeof(og_changes[0]);++i) {
@@ -876,12 +1588,21 @@ static z62_u32 og_apply(z62_u32 tt,z62_u32 trial,z62_u32 ps)
     if(!og_pages_match(trial?0u:1u)) return 0u;
     if(!og_table_match(tt,trial?0u:1u)) return 0u;
     if(!og_safe_for(tt,ps,trial)) return 0u;
+#if Z62_OPENGATE_MOV
+    z62_u32 pb_prev=og_pb_installed;
+#endif
     for(z62_u32 i=0;i<OG_SECTION_COUNT;++i) {
+#if Z62_OPENGATE_MOV
+        if(!trial && i>=OG_CAPTURE_SECTIONS) continue;
+#endif
         volatile z62_u32 *entry=(volatile z62_u32 *)(tt+4u*og_sections[i]);
         z62_u32 from=trial ? og_original_desc[i] : og_alternate_desc[i];
         z62_u32 to=trial ? og_alternate_desc[i] : og_original_desc[i];
         if(*entry==from) { *entry=to; og_dcache_clean_range((const void *)entry,4u); }
     }
+#if Z62_OPENGATE_MOV
+    if(trial) og_pb_installed=1u;
+#endif
     og_preview_set(trial ? 1u : 0u);
     og_icache_tlb_invalidate();
     for(z62_u32 i=0;i<sizeof(og_changes)/sizeof(og_changes[0]);++i) {
@@ -895,7 +1616,11 @@ static z62_u32 og_apply(z62_u32 tt,z62_u32 trial,z62_u32 ps)
     if(!og_table_match(tt,trial) || !og_pages_match(trial) ||
        (og_preview_desc && og_read_u32(og_preview_l1_address)!=
             (trial ? og_preview_desc : og_preview_l1_original))) {
-        og_rollback(tt,trial,ps);
+#if Z62_OPENGATE_MOV
+        og_rollback(tt,trial,ps,pb_prev);
+#else
+        og_rollback(tt,trial,ps,0u);
+#endif
         return 0u;
     }
     return 1u;
@@ -921,6 +1646,9 @@ static z62_u32 og_force_restore(z62_u32 tt)
            (og_changes[i+1u][0]&~63u)!=(address&~63u))
             og_dcache_clean_range((const void *)(address&~63u),64u);
     }
+#if Z62_OPENGATE_MOV
+    og_pb_installed=0u;
+#endif
     return 1u;
 }
 
@@ -941,8 +1669,9 @@ static z62_u32 og_x_emit_buf[96];
 static z62_u32 og_x_lv_buf[43];
 static z62_u32 og_x_sample_buf[1280];
 
-static void og_x_emit(char tag,const z62_u32 *data,z62_u32 count)
+__attribute__((unused)) static void og_x_emit(char tag,const z62_u32 *data,z62_u32 count)
 {
+    if(!Z62_OPENGATE_DIAG) return;
     if(!Z62_OPENGATE_MOV) return;
     if(__atomic_exchange_n(&og_x_busy,1u,__ATOMIC_ACQUIRE)) return;
     char path[16]={'A',':','\\','O','G','X','0','0','0','.','B','I','N',0,0,0};
@@ -968,8 +1697,9 @@ static void og_x_emit(char tag,const z62_u32 *data,z62_u32 count)
 }
 
 #if Z62_OPENGATE_MOV
-static void og_x_record_emit(z62_u32 events)
+__attribute__((unused)) static void og_x_record_emit(z62_u32 events)
 {
+    if(!Z62_OPENGATE_DIAG) return;
     if(__atomic_exchange_n(&og_x_rec_written,1u,__ATOMIC_ACQ_REL)) return;
     z62_u32 tick=og_read_u32(0x04266008u);
     __atomic_store_n(&og_x_rec_tick,tick,__ATOMIC_RELEASE);
@@ -991,8 +1721,9 @@ static void og_x_record_emit(z62_u32 events)
 
 static void og_x_extra_diag(z62_u32 *b,z62_u32 *n);
 
-static void og_x_sample_emit(z62_u32 tick,z62_u32 started,z62_u32 index)
+__attribute__((unused)) static void og_x_sample_emit(z62_u32 tick,z62_u32 started,z62_u32 index)
 {
+    if(!Z62_OPENGATE_DIAG) return;
     z62_u32 *b=og_x_sample_buf;
     for(z62_u32 i=0;i<1280u;++i) b[i]=0u;
     z62_u32 n=0;
@@ -1050,7 +1781,7 @@ __attribute__((used,noinline)) static z62_u32 og_lv_submit_hook(z62_u32 device,z
     z62_u32 match=(!p[5] && !x && y>=52u && y<=54u && w==1024u && h==576u &&
         unit && src) ? 1u : 0u;
     z62_u32 x_take=0u;
-    if(Z62_OPENGATE_MOV && __atomic_load_n(&og_x_rec_seen,__ATOMIC_ACQUIRE) &&
+    if(Z62_OPENGATE_DIAG && Z62_OPENGATE_MOV && __atomic_load_n(&og_x_rec_seen,__ATOMIC_ACQUIRE) &&
        !__atomic_load_n(&og_x_lv_written,__ATOMIC_ACQUIRE)) {
         if(!__atomic_exchange_n(&og_x_lv_written,1u,__ATOMIC_ACQ_REL)) {
             x_take=1u;
@@ -1068,7 +1799,7 @@ __attribute__((used,noinline)) static z62_u32 og_lv_submit_hook(z62_u32 device,z
         }
     }
     z62_u32 idx=0xffffffffu;
-    if(active && !og_lv_diag_written) {
+    if(Z62_OPENGATE_DIAG && active && !og_lv_diag_written) {
         idx=__atomic_load_n(&og_lv_diag_count,__ATOMIC_RELAXED);
         if(idx<OG_LV_DIAG_RECORDS) {
             z62_u32 *r=og_lv_diag[idx];
@@ -1111,7 +1842,7 @@ __attribute__((used,noinline)) static z62_u32 og_lv_submit_hook(z62_u32 device,z
         b[38]=p[8]; b[39]=p[9]; b[40]=p[10]; b[41]=p[11]; b[42]=result;
         og_x_emit('K',b,43u);
     }
-    if(Z62_OPENGATE_MOV && __atomic_load_n(&og_x_rec_seen,__ATOMIC_ACQUIRE)) {
+    if(Z62_OPENGATE_DIAG && Z62_OPENGATE_MOV && __atomic_load_n(&og_x_rec_seen,__ATOMIC_ACQUIRE)) {
         __atomic_add_fetch(&og_x_lv_rec_count,1u,__ATOMIC_RELAXED);
         og_x_last_lv[0]=p[8]; og_x_last_lv[1]=p[9]; og_x_last_lv[2]=p[10];
         og_x_last_lv[3]=p[11]; og_x_last_lv[4]=p[12]; og_x_last_lv[5]=p[3];
@@ -1129,8 +1860,9 @@ __attribute__((used,naked,noinline,aligned(4))) static void og_lv_pass(void)
 }
 #endif
 
-static void og_lv_diag_write(void)
+__attribute__((unused)) static void og_lv_diag_write(void)
 {
+    if(!Z62_OPENGATE_DIAG) return;
     if(og_lv_diag_written) return;
     z62_u32 count=__atomic_load_n(&og_lv_diag_count,__ATOMIC_ACQUIRE);
     if(!count) return;
@@ -1177,8 +1909,9 @@ static z62_u32 og_mov_capture_pending;
 
 static void og_mov_diag_write(void);
 
-static void og_mov_diag_capture(void)
+__attribute__((unused)) static void og_mov_diag_capture(void)
 {
+    if(!Z62_OPENGATE_DIAG) return;
     if(og_mov_seen) return;
     og_mov_seen=1u;
     z62_u32 *w=og_mov_diag;
@@ -1202,6 +1935,7 @@ static void og_mov_diag_capture(void)
 
 static void __attribute__((unused)) og_mov_diag_write(void)
 {
+    if(!Z62_OPENGATE_DIAG) return;
     if(!og_mov_seen || og_mov_diag_written) return;
     og_mov_diag_written=1u;
     char path[16]={'A',':','\\','O','G','M','0','0','0','.','B','I','N',0,0,0};
@@ -1225,8 +1959,9 @@ static void __attribute__((unused)) og_mov_diag_write(void)
 
 static z62_u32 og_diag_dump[1024];
 static z62_u32 og_diag_done,og_diag_file_index;
-static void og_diag_emit(void)
+__attribute__((unused)) static void og_diag_emit(void)
 {
+    if(!Z62_OPENGATE_DIAG) return;
     if(og_diag_done) return;
     og_diag_done=1u;
     z62_u32 *w=og_diag_dump;
@@ -1332,8 +2067,9 @@ static void og_x_extra_diag(z62_u32 *b,z62_u32 *n)
 static volatile z62_u32 og_x_standby_index;
 static z62_u32 og_x_standby_buf[128];
 
-static void og_x_standby_emit(z62_u32 tick,z62_u32 index)
+__attribute__((unused)) static void og_x_standby_emit(z62_u32 tick,z62_u32 index)
 {
+    if(!Z62_OPENGATE_DIAG) return;
     z62_u32 *b=og_x_standby_buf;
     for(z62_u32 i=0;i<128u;++i) b[i]=0u;
     z62_u32 n=0;
@@ -1508,7 +2244,7 @@ static void og_video_step(z62_u32 tt,z62_u32 want)
         if(og_active || !og_table_match(tt,0u)) {
             z62_u32 ps=og_pool_state();
             if(!og_apply(tt,0u,ps)) { og_status=OG_STATUS_ERR_RESTORE; return; }
-            og_active=0u; og_staged=0u;
+            og_active=0u; og_staged=og_pb_installed;
         }
         og_armed=0u;
         og_restore_after_record=0u;
@@ -1585,7 +2321,7 @@ static void z62_opengate_step(void)
     og_record_install();
     z62_u32 recording=*(const volatile unsigned char *)RH_MOVIE_ACTIVE==1u;
     og_was_recording=recording;
-#if Z62_OPENGATE_MOV
+#if Z62_OPENGATE_MOV && Z62_OPENGATE_DIAG
     if((recording || og_mov_capture_pending) && og_active) {
         og_mov_capture_pending=0u;
         og_mov_diag_capture();
@@ -1621,7 +2357,7 @@ static void z62_opengate_step(void)
     }
 #endif
     og_video_menu_refresh_label();
-#if Z62_OPENGATE_MOV
+#if Z62_OPENGATE_MOV && Z62_OPENGATE_DIAG
     if(!recording && og_active && !og_diag_done) og_diag_emit();
 #endif
     z62_u32 want=z62_opengate_mode();
@@ -1677,11 +2413,18 @@ static void z62_opengate_step(void)
         return;
     }
     if(mode!=11u) {
+#if Z62_OPENGATE_MOV
+        if(og_active) {
+            if(og_table_match(tt,1u) && og_pages_match(1u)) og_status=OG_STATUS_ACTIVE;
+            else og_status=OG_STATUS_WAIT;
+            return;
+        }
+#endif
         if(og_active) {
             z62_u32 ps=og_pool_state();
             if(og_safe_for(tt,ps,0u) && og_table_match(tt,1u) && og_pages_match(1u)) {
                 if(og_apply(tt,0u,ps)) {
-                    og_active=0u; og_staged=0u; og_armed=0u;
+                    og_active=0u; og_staged=og_pb_installed; og_armed=0u;
                     og_restore_after_record=0u; og_status=OG_STATUS_OFF;
                 } else og_status=OG_STATUS_ERR_RESTORE;
             } else og_status=OG_STATUS_WAIT;
@@ -1697,7 +2440,7 @@ static void z62_opengate_step(void)
             z62_u32 ps=og_pool_state();
             if(!ps || !og_safe_photo(tt,ps)) { og_status=OG_STATUS_WAIT; return; }
             if(!og_apply(tt,0u,ps)) { og_status=OG_STATUS_ERR_RESTORE; return; }
-            og_active=0u; og_staged=0u; og_armed=0u;
+            og_active=0u; og_staged=og_pb_installed; og_armed=0u;
         }
         og_armed=0u; og_restore_after_record=0u;
         z62_u32 index=og_video_pending_stock;
@@ -1714,7 +2457,7 @@ static void z62_opengate_step(void)
         z62_u32 ps=og_pool_state();
         if(!ps || !og_safe_photo(tt,ps)) { og_status=OG_STATUS_WAIT; return; }
         if(og_apply(tt,0u,ps)) {
-            og_active=0u; og_staged=0u; og_armed=0u; og_status=OG_STATUS_OFF;
+            og_active=0u; og_staged=og_pb_installed; og_armed=0u; og_status=OG_STATUS_OFF;
         } else og_status=OG_STATUS_ERR_RESTORE;
         return;
     }
@@ -1725,7 +2468,7 @@ static void z62_opengate_step(void)
         z62_u32 ps=og_pool_state();
         if(!ps || !og_safe_photo(tt,ps)) { og_status=OG_STATUS_WAIT; return; }
         if(og_apply(tt,0u,ps)) {
-            og_active=0u; og_staged=0u; og_armed=0u; og_status=OG_STATUS_OFF;
+            og_active=0u; og_staged=og_pb_installed; og_armed=0u; og_status=OG_STATUS_OFF;
         } else og_status=OG_STATUS_ERR_RESTORE;
         return;
     }
