@@ -2183,3 +2183,11 @@ python3 z62_extensions/tools/build_package.py \
 - **重建任务竞态：** `og_video_reapply_task()` 入口新增 `og_safe_video(table_base,pool_state)` 检查，只有仍处于非录像、非 encoder、sensor mode 8 的稳定视频待机时才调用重建链，避免选择档位后立即开始录像或进入关机切换时异步任务继续改 capture。
 - **离开视频模式恢复：** 新增 `og_safe_idle`/`og_safe_for`，`og_apply` 在恢复方向（`trial=0`）允许在非 video/photo 的 idle 安全状态恢复；`z62_opengate_step` 在 sensor mode 非 8/11 且 OpenGate active 时尝试恢复原 L1/R50 表，避免切模式或关机流程残留补丁。
 - 构建与测试：`artifacts/raw12-opengate-menu-1080p24/Z62APP.BIN` 39,564 字节，SHA-256 `70e77b9b837690b8c5e634233923265ece71dd6d90c607bfc0e56eabfb7908c3`；`--raw12-video --opengate --no-module-config --no-loaded-indicator` 构建通过；Python 26 项测试通过，`git diff --check` 通过。尚未真机复测关机行为；若仍延时，需确认菜单标签是否显示 `E6`（重建失败）或 `E7`（菜单校验失败），以及关机时是否仍在视频 sensor mode 8。
+
+
+**OpenGate 关机延时根因：待机保持几何补丁，改为录制期应用（2026-12-21，构建/测试通过，真机待验证）。** 用户真机确认 `OpenGate 24p` 标签为 `On` 时关机仍延时，切换到 `Off` 后无延时，排除 capture 对象泄漏；延时来自视频待机期间仍保持 R50/MMU 几何补丁。实现改为录制生命周期切换：
+- **待机不切几何：** 选择 OpenGate 档位后，视频模式只设置 1080p24 preset、调用 `og_prepare` 准备影子页（不切 L1/R50 表），新 `og_armed` 标志让旧/新菜单标签显示 `On`；待机期间仍会通过原厂 capture 重建链重置一次视频管线，但使用原厂几何。
+- **录制前应用：** 包装原厂录像事件槽 `0xc1f5926c`（原版 `0x104a83f3`，若同时构建 `--movie` 则包装 `movie_limit_record` 并在后续 worker 节拍重新包住它）。wrapper 在 `events&1` 且 `0xc18117a8==0` 时，先检查非录像/video 安全状态，再调用 `og_apply` 应用 OpenGate 几何，然后才调用原录像处理；下一次录像按键时会再次应用。
+- **停录恢复：** worker 跟踪 `0xc18117a8` 的 1→0 变化，置 `og_restore_after_record`；在视频待机稳定且无 encoder/rv 录制时恢复原厂 L1/R50 几何，保持 `og_armed` 供下一次录像使用。这样停止录像后关机不再携带 OpenGate 补丁。
+- **错误处理补充：** `og_video_reapply_task` 在安全条件不满足时直接放弃并清 `running`（不再误报 `E6`）；保留 capture 字段失败时 `0x10306821(capture,0x51a0)` 清理；`og_record_install` 每 50 ms 检查槽值，遇到后被安装的 `movie_limit_record` 会自动重新包装。离开 sensor mode 8/11 时仍保留空闲恢复逻辑。
+- **构建/测试：** `artifacts/raw12-opengate-menu-1080p24/Z62APP.BIN` 40,204 字节，SHA-256 `a1cc3e654c745f9c61ec7a33db2dd3cc68132fc695abcd3aa15ef7990428250b`；`--raw12-video --opengate` 与 `--movie --raw12-video --opengate` 组合构建均通过；Python 26 项测试通过，`git diff --check` 通过。尚未真机验证录制出的 ZRV 几何是否仍为 `2022×1346` 及关机是否立即完成。

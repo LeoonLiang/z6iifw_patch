@@ -58,7 +58,8 @@ static void og_video_menu_refresh_label(void)
 {
     static z62_u32 shown=0xffffffffu;
     if(og_video_menu_installed!=1u) return;
-    z62_u32 state=(og_active ? (z62_opengate_mode() ? 1u : 2u) : (z62_opengate_mode() ? 3u : 0u));
+    z62_u32 want=z62_opengate_mode();
+    z62_u32 state=want ? ((og_active || og_armed) ? 1u : 3u) : (og_active ? 2u : 0u);
     if(state==shown) return;
     shown=state;
     og_video_label(state==1u ? "OpenGate 24p On" :
@@ -69,7 +70,7 @@ static void og_video_menu_refresh_label(void)
 static z62_u32 og_video_stock_pick(z62_u32 index,z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
 {
     if(index>=OG_VIDEO_ROW_COUNT) return 1;
-    if(!z62_opengate_mode() && !og_active && !og_video_pending_action)
+    if(!z62_opengate_mode() && !og_active && !og_armed && !og_video_pending_action)
         return ((z62_u32 (*)(z62_u32,z62_u32,z62_u32,z62_u32))
                 og_video_pick_original[index])(a,b,c,d);
     z62_u32 result=z62_user_config_set(Z62_OPENGATE_CONFIG_KEY,0u);
