@@ -148,8 +148,9 @@ static z62_u32 rv_dma_wide_ok,rv_dma_wide_fail,rv_dma_wide_disabled,rv_dma_wide_
 static z62_u32 rv_dma_wide_width,rv_dma_wide_rows;
 #endif
 #if Z62_RAW12_VIDEO_DIRECT_IDMAC
-static z62_u32 rv_dma_direct_ok,rv_dma_direct_fail,rv_dma_direct_disabled;
+static z62_u32 rv_dma_direct_ok,rv_dma_direct_fail,rv_dma_direct_disabled,rv_dma_direct_last_rc;
 #endif
+static z62_u32 rv_raster_ctx_ptr,rv_raster_ctx_flag,rv_raster_ctx_mask;
 #if Z62_RAW12_VIDEO_MXIC_TEST && !Z62_RAW12_VIDEO_SOURCE_TRACE_EXPORT
 static z62_u32 rv_start_diag_seq,rv_start_seen,rv_start_result;
 #endif
@@ -627,6 +628,8 @@ static z62_u32 rv_raster_copy(z62_u32 dest,z62_u32 source,z62_u32 source_pitch,
     return rv_raster_copy_timeout(dest,source,source_pitch,dest_pitch,width,rows,48000u*100u);
 }
 
+static z62_u32 rv_sample_address(z62_u32 source,z62_u32 index);
+
 #if Z62_RAW12_VIDEO_DIRECT_IDMAC
 static z62_u32 rv_direct_validate(z62_u32 dest)
 {
@@ -646,12 +649,11 @@ static z62_u32 rv_direct_validate(z62_u32 dest)
 static z62_u32 rv_idmac_direct_copy(z62_u32 dest,z62_u32 source,z62_u32 source_pitch,
                                      z62_u32 dest_pitch,z62_u32 width,z62_u32 rows)
 {
-    if(rv_dma_direct_disabled) return 0x3310u;
-    if((RH_WORD(0x20070050u)&3u)!=2u) {
-        ++rv_dma_direct_fail;
-        rv_dma_direct_disabled=1;
-        return 0x3311u;
-    }
+    if(rv_dma_direct_disabled) { rv_dma_direct_last_rc=0x3310u; return 0x3310u; }
+    z62_u32 result=0;
+    z62_u32 ctx=RH_WORD(0xc18096a8u);
+    if(ctx) RH_CALL(0x102de400,void,void *)((void *)ctx);
+    if((RH_WORD(0x20070050u)&3u)!=2u) { result=0x3311u; goto done; }
     z62_u32 ctrl=RH_WORD(0x20070054u);
     RH_WORD(0x20070054u)=(ctrl&~0x11u)|0x10u;
     z62_u32 code=RH_WORD(0x20070058u);
@@ -683,18 +685,21 @@ static z62_u32 rv_idmac_direct_copy(z62_u32 dest,z62_u32 source,z62_u32 source_p
             rv_dma_hw_done_tick=RH_WORD(RV_TICK);
             rv_dma_hw_done_regs=hw;
             __atomic_store_n(&rv_raster_callback_tick,rv_dma_hw_done_tick,__ATOMIC_RELAXED);
-            return 0;
+            result=0;
+            goto done;
         }
         if(!saw_busy && (z62_u32)(RH_WORD(RV_TICK)-start)>=48000u*20u) {
-            ++rv_dma_direct_fail;
-            rv_dma_direct_disabled=1;
-            return 0x3312u;
+            result=0x3312u;
+            goto done;
         }
     }
-    ++rv_dma_direct_fail;
-    rv_dma_direct_disabled=1;
+    result=0x3313u;
     __atomic_store_n(&rv_stop_requested,1u,__ATOMIC_SEQ_CST);
-    return 0x3313u;
+done:
+    if(ctx) RH_CALL(0x102de454,void,void *)((void *)ctx);
+    if(result) rv_dma_direct_disabled=1;
+    rv_dma_direct_last_rc=result;
+    return result;
 }
 #endif
 
@@ -1538,10 +1543,15 @@ static void rv_source_trace_write(void)
 #if Z62_RAW12_VIDEO_DIRECT_IDMAC
     extra[58]=rv_dma_direct_ok;
     extra[59]=rv_dma_direct_fail;
+    extra[60]=rv_dma_direct_last_rc;
 #else
     extra[58]=0;
     extra[59]=0;
+    extra[60]=0;
 #endif
+    extra[61]=rv_raster_ctx_ptr;
+    extra[62]=rv_raster_ctx_flag;
+    extra[63]=rv_raster_ctx_mask;
     z62_u32 trace_result=raw12_export_write(file,rv_source_trace,(rv_source_trace_count+1u)*sizeof(*rv_source_trace));
 #if Z62_RAW12_VIDEO_WRITE_BENCH
     _Alignas(64) z62_u32 bench_header[16]={RV_BENCH_MAGIC,1u,16u,RV_BENCH_CASES,
@@ -1669,6 +1679,12 @@ static z62_u32 rv_start(void)
     rv_mxic_discover();
     rv_mxic_install();
 #endif
+    rv_raster_ctx_ptr=RH_WORD(0xc18096a8u);
+    rv_raster_ctx_flag=rv_raster_ctx_mask=0;
+    if(rv_raster_ctx_ptr>=0x80000000u && rv_raster_ctx_ptr<0xf0000000u) {
+        rv_raster_ctx_flag=RH_BYTE(rv_raster_ctx_ptr+4u);
+        rv_raster_ctx_mask=RH_WORD(rv_raster_ctx_ptr+8u);
+    }
     rv_wb_initial_valid=rv_wb_sample(&rv_wb_initial);
     rv_wb_emitted=rv_wb_initial;
     rv_wb_emitted_valid=rv_wb_initial_valid;
@@ -1697,6 +1713,7 @@ static z62_u32 rv_start(void)
 #endif
 #if Z62_RAW12_VIDEO_DIRECT_IDMAC
     rv_dma_direct_ok=rv_dma_direct_fail=rv_dma_direct_disabled=0;
+    rv_dma_direct_last_rc=0;
 #endif
     rv_card_write_calls=rv_card_write_bytes=rv_card_write_total_ticks=0;
     rv_card_write_max_ticks=rv_card_write_failures=0;

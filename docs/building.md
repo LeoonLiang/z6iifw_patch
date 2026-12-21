@@ -87,7 +87,7 @@ llvm-nm --version
 | `--raw12-video-mxic-window` | 测试用：Z7II 式在 NVMe 写提交前后清零/恢复 `0x20012618` 并校验模式见证字 | 只与 `--raw12-video` 一起使用；建议同时加 `--raw12-video-mxic-test` 写诊断页；尚未真机验证 |
 | `--raw12-video-wide-dma` | 测试用：把裁剪区按 30400×108 的宽行连续跨度交给 raster DMA，抽样校验失败或超时则自动回退原 2880×1080 裁剪复制 | 只与 `--raw12-video` 一起使用；状态写入 RST 扩展字 `dma_wide.ok/failed`；真机已确认无提速，不建议启用 |
 | `--raw12-video-advance2` | 测试用：复制期间 preview frontend 最多前进 2 格时，若裁剪区源采样未变且几何校验通过则放行 | 只与 `--raw12-video` 一起使用；4 槽环在第 3 次前进才复用源槽；尚未真机验证 |
-| `--raw12-video-direct-idmac` | 测试用：采集 worker 直接写空闲 IDMAC channel 1 寄存器并在副本抽样校验通过时跳过原厂 raster 消息任务，失败自动回退原路径 | 只与 `--raw12-video` 一起使用；状态写入 `trace.dma_direct` 与 `dma_diag_flags` bit5–7；尚未真机验证 |
+| `--raw12-video-direct-idmac` | 测试用：采集 worker 直接写空闲 IDMAC channel 1 寄存器并在副本抽样校验通过时跳过原厂 raster 消息任务，失败自动回退原路径 | 只与 `--raw12-video` 一起使用；启动前后调用 `0x102de400/0x102de454` 资源门控；状态写入 `trace.dma_direct`（含 last_error）、`trace.raster_ctx` 与 `dma_diag_flags` bit5–7；尚未真机验证 |
 | `--raw12-hook-core {1,2}` | 采集 worker 任务核心（默认 1） | 需要 `--raw12-video` 或 `--write-zrv-bench`；默认与 card writer（core 2）分离 |
 | `--raw12-hook-priority N` | 覆盖采集 worker 任务优先级（0 保持模板值；当前 C1.70 模板 0x10005/AUTOOP 为 12） | 数值越小优先级越高；需 `--raw12-video` 或 `--write-zrv-bench` |
 | `--raw12-card-priority N` | 覆盖 card writer 任务优先级（0 保持模板值） | 需 `--raw12-video` 或 `--write-zrv-bench` |
