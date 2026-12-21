@@ -69,13 +69,16 @@ def main():
     for pool in report['generic_pools']:
         print(f"generic pool{pool['pool']}: free={pool['free_bytes']} "
               f"largest={pool['largest_block']}")
-    print('enabled class pools with block >= input_request or nonzero query:')
+    print('enabled class pools with nonzero free blocks or block >= input_request:')
     for c in report['classes']:
         if c['enabled'] and not c['disabled'] and (
                 c['block'] >= b['input_request'] or c['avail_input_blocks'] or c['avail_output_blocks']):
+            need_in = (b['input_request'] + c['block'] - 1) // c['block'] if c['block'] else 0
+            need_out = (b['output_request'] + c['block'] - 1) // c['block'] if c['block'] else 0
+            pairs = c['avail_input_blocks'] // (need_in + need_out) if need_in + need_out else 0
             print(f"  class {c['class']:2d} base={c['base']} size={c['size']} "
-                  f"block={c['block']} avail_in={c['avail_input_blocks']} "
-                  f"avail_out={c['avail_output_blocks']}")
+                  f"block={c['block']} free_blocks={c['avail_input_blocks']} "
+                  f"need_in={need_in} need_out={need_out} slot_pairs={pairs}")
     big_disabled = [c for c in report['classes']
                     if c['block'] >= b['input_request'] and (not c['enabled'] or c['disabled'])]
     if big_disabled:

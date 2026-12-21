@@ -2309,9 +2309,9 @@ static void rv_pool_probe_step(void)
     char path[16]={'A',':','\\','P','4','K','0','0','0','.','B','I','N',0,0};
     for(z62_u32 attempt=0;attempt<1000u;++attempt) {
         z62_u32 n=rv_pool_probe_seq++%1000u;
-        path[5]=(char)('0'+n/100u);
-        path[6]=(char)('0'+n/10u%10u);
-        path[7]=(char)('0'+n%10u);
+        path[6]=(char)('0'+n/100u);
+        path[7]=(char)('0'+n/10u%10u);
+        path[8]=(char)('0'+n%10u);
         for(z62_u32 pass=0;pass<2u;++pass) {
             path[0]=pass ? 'B' : 'A';
             if(raw12_export_exists(path)) continue;
