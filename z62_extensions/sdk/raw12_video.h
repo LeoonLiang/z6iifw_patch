@@ -651,29 +651,29 @@ static z62_u32 rv_idmac_direct_copy(z62_u32 dest,z62_u32 source,z62_u32 source_p
 {
     if(rv_dma_direct_disabled) { rv_dma_direct_last_rc=0x3310u; return 0x3310u; }
     z62_u32 result=0;
-    if((RH_WORD(0x20070050u)&3u)!=2u) { result=0x3311u; goto done; }
-    z62_u32 ctrl=RH_WORD(0x20070054u);
-    RH_WORD(0x20070054u)=(ctrl&~0x11u)|0x10u;
-    z62_u32 code=RH_WORD(0x20070058u);
-    RH_WORD(0x20070058u)=code&~0x03ffffffu;
-    RH_WORD(0x2007005cu)=(unsigned short)source_pitch;
-    RH_WORD(0x20070060u)=(unsigned short)dest_pitch;
-    RH_WORD(0x20070064u)=(unsigned short)width;
-    RH_WORD(0x20070068u)=(unsigned short)rows;
-    RH_WORD(0x2007006cu)=source;
-    RH_WORD(0x20070070u)=dest;
+    if((RH_WORD(0x20070010u)&3u)!=2u) { result=0x3311u; goto done; }
+    z62_u32 ctrl=RH_WORD(0x20070014u);
+    RH_WORD(0x20070014u)=(ctrl&~0x11u)|0x10u;
+    z62_u32 code=RH_WORD(0x20070018u);
+    RH_WORD(0x20070018u)=code&~0x03ffffffu;
+    RH_WORD(0x2007001cu)=(unsigned short)source_pitch;
+    RH_WORD(0x20070020u)=(unsigned short)dest_pitch;
+    RH_WORD(0x20070024u)=(unsigned short)width;
+    RH_WORD(0x20070028u)=(unsigned short)rows;
+    RH_WORD(0x2007002cu)=source;
+    RH_WORD(0x20070030u)=dest;
     rv_dma_hw_before=(RH_WORD(0x20070010u)&0xffffu)|((RH_WORD(0x20070050u)&0xffffu)<<16);
     rv_dma_hw_change_tick=rv_dma_hw_change_regs=0;
     rv_dma_hw_done_tick=rv_dma_hw_done_regs=0;
     __asm__ volatile("dmb sy" ::: "memory");
     z62_u32 start=RH_WORD(RV_TICK);
-    RH_WORD(0x20070050u)=1u;
+    RH_WORD(0x20070010u)=1u;
     rv_dma_post_tick=RH_WORD(RV_TICK);
     z62_u32 saw_busy=0;
     while((z62_u32)(RH_WORD(RV_TICK)-start)<48000u*100u) {
         RH_CALL(0x103dec95,void,z62_u32)(1);
-        z62_u32 st=RH_WORD(0x20070050u);
-        z62_u32 hw=(RH_WORD(0x20070010u)&0xffffu)|((st&0xffffu)<<16);
+        z62_u32 st=RH_WORD(0x20070010u);
+        z62_u32 hw=(st&0xffffu)|((RH_WORD(0x20070050u)&0xffffu)<<16);
         if(!rv_dma_hw_change_tick && hw!=rv_dma_hw_before) {
             rv_dma_hw_change_tick=RH_WORD(RV_TICK);
             rv_dma_hw_change_regs=hw;
