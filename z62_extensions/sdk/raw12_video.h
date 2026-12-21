@@ -138,6 +138,15 @@ static z62_u32 rv_slot_full_max_ticks;
 static z62_u32 rv_slot_max_occupied;
 static z62_u32 rv_slot_full_active;
 static z62_u32 rv_slot_full_last_tick;
+static z62_u32 rv_slot_byte_x[RV_SLOTS];
+#if Z62_RAW12_VIDEO
+static z62_u32 rv_hook_template_core,rv_hook_template_priority;
+static z62_u32 rv_hook_applied_core,rv_hook_applied_priority;
+#endif
+#if Z62_RAW12_VIDEO_WIDE_DMA
+static z62_u32 rv_dma_wide_ok,rv_dma_wide_fail,rv_dma_wide_disabled,rv_dma_wide_pending;
+static z62_u32 rv_dma_wide_width,rv_dma_wide_rows;
+#endif
 #if Z62_RAW12_VIDEO_MXIC_TEST && !Z62_RAW12_VIDEO_SOURCE_TRACE_EXPORT
 static z62_u32 rv_start_diag_seq,rv_start_seen,rv_start_result;
 #endif
@@ -529,11 +538,12 @@ static void rv_state_set(z62_u32 slot,z62_u32 state)
 static void rv_raster_complete(z62_u32 code,z62_u32 context)
 {
     (void)context;
-    rv_raster_done=(code==RV_RASTER_SUCCESS) ? 1u : 2u;
+    __atomic_store_n(&rv_raster_done,(code==RV_RASTER_SUCCESS) ? 1u : 2u,__ATOMIC_RELEASE);
 }
 
-static z62_u32 rv_raster_copy(z62_u32 dest,z62_u32 source,z62_u32 source_pitch,
-                               z62_u32 dest_pitch,z62_u32 width,z62_u32 rows)
+static z62_u32 rv_raster_copy_timeout(z62_u32 dest,z62_u32 source,z62_u32 source_pitch,
+                                       z62_u32 dest_pitch,z62_u32 width,z62_u32 rows,
+                                       z62_u32 timeout_ticks)
 {
     rv_queue_state=RH_WORD(RV_RASTER_QUEUE+0x20u);
     if((int)rv_queue_state<=0) return 0x3301;
@@ -552,16 +562,45 @@ static z62_u32 rv_raster_copy(z62_u32 dest,z62_u32 source,z62_u32 source_pitch,
     rv_raster_msg[4]=RV_RASTER_OPCODE;
     rv_raster_msg[5]=(z62_u32)&rv_raster;
     rv_raster_msg[6]=0;
-    rv_raster_done=0;
+    __atomic_store_n(&rv_raster_done,0u,__ATOMIC_RELEASE);
     __asm__ volatile("dmb sy" ::: "memory");
     z62_u32 start=RH_WORD(RV_TICK);
     RH_CALL(RV_RASTER_POST,void,void *)(rv_raster_msg);
-    for(z62_u32 wait=0;wait<3000 && !rv_raster_done;++wait)
+    while(__atomic_load_n(&rv_raster_done,__ATOMIC_ACQUIRE)==0u) {
+        if((z62_u32)(RH_WORD(RV_TICK)-start)>=timeout_ticks) break;
         RH_CALL(0x103dec95,void,z62_u32)(1);
+    }
     rv_dma_ticks=RH_WORD(RV_TICK)-start;
     RH_CALL(RV_NEF_SEM_GIVE,void,z62_u32)(RV_RASTER_LOCK);
-    return rv_raster_done==1u ? 0 : (rv_raster_done==2u ? 0x3303 : 0x3304);
+    z62_u32 done=__atomic_load_n(&rv_raster_done,__ATOMIC_ACQUIRE);
+    return done==1u ? 0 : (done==2u ? 0x3303 : 0x3304);
 }
+
+static z62_u32 rv_raster_copy(z62_u32 dest,z62_u32 source,z62_u32 source_pitch,
+                               z62_u32 dest_pitch,z62_u32 width,z62_u32 rows)
+{
+    return rv_raster_copy_timeout(dest,source,source_pitch,dest_pitch,width,rows,48000u*100u);
+}
+
+#if Z62_RAW12_VIDEO_WIDE_DMA
+static z62_u32 rv_wide_validate(z62_u32 dest,z62_u32 source)
+{
+    const z62_u32 rows[5]={0u,rv_height/4u,rv_height/2u,3u*rv_height/4u,rv_height-1u};
+    const z62_u32 byte_x=rv_crop_x*12u/8u;
+    const z62_u32 offsets[2]={0u,rv_width*12u/8u-64u};
+    for(z62_u32 i=0;i<5u;++i) {
+        for(z62_u32 j=0;j<2u;++j) {
+            z62_u32 s=source+(rv_crop_y+rows[i])*rv_input_pitch+byte_x+offsets[j];
+            z62_u32 c=dest+rows[i]*rv_input_pitch+byte_x+offsets[j];
+            RH_CALL(0x1034bde9,void,void *,z62_u32)((unsigned char *)s,64);
+            RH_CALL(0x1034bde9,void,void *,z62_u32)((unsigned char *)c,64);
+            for(z62_u32 k=0;k<64u;++k)
+                if(RH_BYTE(s+k)!=RH_BYTE(c+k)) return 0;
+        }
+    }
+    return 1;
+}
+#endif
 
 static void rv_sample_save(z62_u32 source)
 {
@@ -604,12 +643,12 @@ static z62_u32 rv_source_hash(z62_u32 frame)
     return hash;
 }
 
-static z62_u32 rv_copy_hash(z62_u32 copy)
+static z62_u32 rv_copy_hash(z62_u32 copy,z62_u32 byte_x)
 {
     z62_u32 hash=2166136261u;
     const z62_u32 rows[3]={rv_height/4u,rv_height/2u,3u*rv_height/4u};
     for(z62_u32 i=0;i<3;++i) {
-        z62_u32 sample=copy+rows[i]*rv_input_pitch+256u*(i+1u);
+        z62_u32 sample=copy+rows[i]*rv_input_pitch+byte_x+256u*(i+1u);
         hash=rv_hash_sample(hash,sample);
     }
     return hash;
@@ -627,10 +666,10 @@ static z62_u32 rv_source_sample_hash(z62_u32 frame,z62_u32 index)
     return rv_hash_one(sample);
 }
 
-static z62_u32 rv_copy_sample_hash(z62_u32 copy,z62_u32 index)
+static z62_u32 rv_copy_sample_hash(z62_u32 copy,z62_u32 index,z62_u32 byte_x)
 {
     const z62_u32 row=(index+1u)*rv_height/4u;
-    const z62_u32 sample=copy+row*rv_input_pitch+256u*(index+1u);
+    const z62_u32 sample=copy+row*rv_input_pitch+byte_x+256u*(index+1u);
     return rv_hash_one(sample);
 }
 #endif
@@ -1362,6 +1401,18 @@ static void rv_source_trace_write(void)
     extra[49]=(ms_opens&0x7fffffffu)|(ms_installed?0x80000000u:0u);
     extra[50]=(ms_discarded_bytes&0x7fffffffu)|(ms_enabled?0x80000000u:0u);
 #endif
+    extra[51]=0x31544852u;
+    extra[52]=rv_hook_template_core;
+    extra[53]=rv_hook_template_priority;
+    extra[54]=rv_hook_applied_core;
+    extra[55]=rv_hook_applied_priority;
+#if Z62_RAW12_VIDEO_WIDE_DMA
+    extra[56]=rv_dma_wide_ok;
+    extra[57]=rv_dma_wide_fail;
+#else
+    extra[56]=0;
+    extra[57]=0;
+#endif
     z62_u32 trace_result=raw12_export_write(file,rv_source_trace,(rv_source_trace_count+1u)*sizeof(*rv_source_trace));
 #if Z62_RAW12_VIDEO_WRITE_BENCH
     _Alignas(64) z62_u32 bench_header[16]={RV_BENCH_MAGIC,1u,16u,RV_BENCH_CASES,
@@ -1509,7 +1560,12 @@ static z62_u32 rv_start(void)
     rv_ready_wait_total=rv_ready_wait_max=0;
     for(z62_u32 i=0;i<RV_SLOTS;++i) {
         rv_slot_ready_wait[i]=0;
+        rv_slot_byte_x[i]=0;
     }
+#if Z62_RAW12_VIDEO_WIDE_DMA
+    rv_dma_wide_ok=rv_dma_wide_fail=rv_dma_wide_disabled=rv_dma_wide_pending=0;
+    rv_dma_wide_width=rv_dma_wide_rows=0;
+#endif
     rv_card_write_calls=rv_card_write_bytes=rv_card_write_total_ticks=0;
     rv_card_write_max_ticks=rv_card_write_failures=0;
     rv_card_clean_total_ticks=rv_card_clean_max_ticks=0;
@@ -1569,6 +1625,12 @@ static z62_u32 rv_start(void)
     rv_capacity=rv_output_pitch*rv_height;
     rv_frame_bytes=raw12_single_frame_bytes;
     rv_slot_input_bytes=rv_input_pitch*rv_height;
+#if Z62_RAW12_VIDEO_WIDE_DMA
+    if(rv_slot_input_bytes==3283200u && rv_input_pitch==3040u) {
+        rv_dma_wide_width=30400u;
+        rv_dma_wide_rows=108u;
+    }
+#endif
 #if Z62_RAW12_VIDEO_PREVIEW_RING
     rv_preview_reference_mode=raw12_single_fps_numerator==30000u && raw12_single_fps_denominator==1001u &&
         raw12_single_width==2022u && raw12_single_height==1138u && rv_input_pitch==3040u;
@@ -1808,11 +1870,11 @@ static inline void rv_store_unaligned(unsigned char *p,z62_u32 value)
     __builtin_memcpy(p,&value,4);
 }
 
-static void rv_reduce_to_10(unsigned char *base)
+static void rv_reduce_to_10(unsigned char *base,z62_u32 row_offset)
 {
     if(rv_bit_depth!=10u) return;
     for(z62_u32 y=0;y<rv_height;++y) {
-        unsigned char *row=base+y*rv_input_pitch;
+        unsigned char *row=base+y*rv_input_pitch+row_offset;
         z62_u32 chunks=rv_width/8u;
         for(z62_u32 c=0;c<chunks;++c) {
             unsigned char *p=row+c*12u;
@@ -1950,8 +2012,47 @@ static void rv_capture_step(void)
 #if Z62_RAW12_VIDEO_SOURCE_TRACE
     if(trace) trace->dma_begin=RH_WORD(RV_TICK);
 #endif
-    z62_u32 rc=rv_raster_copy((z62_u32)rv_input[slot],source+crop_offset,
-                              rv_input_pitch,rv_input_pitch,rv_width*12u/8u,rv_height);
+    z62_u32 slot_byte_x=0;
+    z62_u32 rc=0;
+    int need_safe=1;
+#if Z62_RAW12_VIDEO_WIDE_DMA
+    if(rv_dma_wide_width && rv_dma_wide_rows) {
+        if(rv_dma_wide_pending) {
+            z62_u32 wstart=RH_WORD(RV_TICK);
+            while(__atomic_load_n(&rv_raster_done,__ATOMIC_ACQUIRE)==0u &&
+                  (z62_u32)(RH_WORD(RV_TICK)-wstart)<48000u*100u)
+                RH_CALL(0x103dec95,void,z62_u32)(1);
+            if(__atomic_load_n(&rv_raster_done,__ATOMIC_ACQUIRE)!=0u) rv_dma_wide_pending=0;
+            else { rc=0x3304u; need_safe=0; }
+        }
+        if(need_safe && !rv_dma_wide_disabled) {
+            z62_u32 wide_rc=rv_raster_copy_timeout((z62_u32)rv_input[slot],
+                                                   source+rv_crop_y*rv_input_pitch,
+                                                   rv_dma_wide_width,rv_dma_wide_width,
+                                                   rv_dma_wide_width,rv_dma_wide_rows,
+                                                   48000u*50u);
+            if(!wide_rc && rv_wide_validate((z62_u32)rv_input[slot],source)) {
+                ++rv_dma_wide_ok;
+                slot_byte_x=rv_crop_x*12u/8u;
+                need_safe=0;
+            } else {
+                ++rv_dma_wide_fail;
+                rv_dma_wide_disabled=1;
+                if(wide_rc==0x3304u) {
+                    rv_dma_wide_pending=1;
+                    rc=wide_rc;
+                    need_safe=0;
+                }
+            }
+        }
+    }
+#endif
+    if(need_safe) {
+        slot_byte_x=0;
+        rc=rv_raster_copy((z62_u32)rv_input[slot],source+crop_offset,
+                          rv_input_pitch,rv_input_pitch,rv_width*12u/8u,rv_height);
+    }
+    rv_slot_byte_x[slot]=slot_byte_x;
 #if Z62_RAW12_VIDEO_SOURCE_TRACE
     if(trace) {
         trace->end_tick=RH_WORD(RV_TICK);
@@ -1967,14 +2068,14 @@ static void rv_capture_step(void)
     z62_u32 source_unchanged=rv_sample_check(source);
     if(!source_unchanged) ++rv_sample_fail;
 #if Z62_RAW12_VIDEO_STABLE_PHASE || Z62_RAW12_VIDEO_PREVIEW_RING
-    z62_u32 copy_hash=rv_copy_hash((z62_u32)rv_input[slot]);
+    z62_u32 copy_hash=rv_copy_hash((z62_u32)rv_input[slot],slot_byte_x);
 #endif
     if(trace) {
         trace->source_unchanged=source_unchanged;
 #if Z62_RAW12_VIDEO_STABLE_PHASE || Z62_RAW12_VIDEO_PREVIEW_RING
         trace->copy_hash=copy_hash;
 #else
-        trace->copy_hash=rv_copy_hash((z62_u32)rv_input[slot]);
+        trace->copy_hash=rv_copy_hash((z62_u32)rv_input[slot],slot_byte_x);
 #endif
     }
 #else
@@ -1999,7 +2100,7 @@ static void rv_capture_step(void)
         z62_u32 source_samples[3],copy_samples[3],sample_mask=0;
         for(z62_u32 i=0;i<3u;++i) {
             source_samples[i]=rv_source_sample_hash(source,i);
-            copy_samples[i]=rv_copy_sample_hash((z62_u32)rv_input[slot],i);
+            copy_samples[i]=rv_copy_sample_hash((z62_u32)rv_input[slot],i,slot_byte_x);
             if(source_samples[i]!=copy_samples[i]) sample_mask|=1u<<i;
         }
         if(trace) {
@@ -2026,8 +2127,8 @@ static void rv_capture_step(void)
         return;
     }
 #endif
-    rv_reduce_to_10(rv_input[slot]);
-    rv_fill_job(slot,(z62_u32)rv_input[slot]);
+    rv_reduce_to_10(rv_input[slot],slot_byte_x);
+    rv_fill_job(slot,(z62_u32)rv_input[slot]+slot_byte_x);
     z62_u32 rc_submit=rv_submit(slot);
     if(rc_submit) {
 #if Z62_RAW12_VIDEO_SOURCE_TRACE

@@ -41,6 +41,12 @@
 #ifndef Z62_RAW12_CARD_CORE
 #define Z62_RAW12_CARD_CORE 1
 #endif
+#ifndef Z62_RAW12_HOOK_CORE
+#define Z62_RAW12_HOOK_CORE 1
+#endif
+#ifndef Z62_RAW12_VIDEO_WIDE_DMA
+#define Z62_RAW12_VIDEO_WIDE_DMA 0
+#endif
 #ifndef Z62_RAW12_VIDEO_STANDBY_TEST
 #define Z62_RAW12_VIDEO_STANDBY_TEST 0
 #endif
@@ -648,11 +654,18 @@ static void raw12_capture_step(void)
 static void raw12_hook_worker(void *ignored)
 {
     (void)ignored;
+#if Z62_RAW12_VIDEO
+    z62_u32 maintenance_tick=RH_WORD(RH_TICK)-48000u*5u;
+#endif
     for(;;) {
         ++raw12_hook_worker_iterations;
 #if Z62_RAW12_VIDEO
-        movie_sink_refresh();
-        z62_ei_update();
+        z62_u32 maintenance_now=RH_WORD(RH_TICK);
+        if((z62_u32)(maintenance_now-maintenance_tick)>=48000u*5u) {
+            maintenance_tick=maintenance_now;
+            movie_sink_refresh();
+            z62_ei_update();
+        }
 #endif
         z62_u32 callback=RH_WORD(RH_MIPU_SLOT);
         if(callback!=(z62_u32)raw12_hook_event && raw12_hook_rom_function(callback)) {
@@ -679,9 +692,10 @@ static void raw12_hook_worker(void *ignored)
 #endif
         z62_u32 delay=10;
 #if Z62_RAW12_VIDEO
-        if(rv_open && (raw12_single_fps_numerator>=50u || raw12_single_fps_numerator==60000u)) delay=1;
+        if(rv_open && (raw12_single_fps_numerator>=50u || raw12_single_fps_numerator==60000u))
+            delay=(__atomic_load_n(&raw12_hook_frames,__ATOMIC_RELAXED)!=rv_last_frame) ? 0u : 1u;
 #endif
-        RH_CALL(0x103dec95,void,z62_u32)(delay);
+        if(delay) RH_CALL(0x103dec95,void,z62_u32)(delay);
     }
 }
 
@@ -689,12 +703,20 @@ static z62_u32 raw12_hook_only_install(void)
 {
     const unsigned char *original=(const unsigned char *)RH_CALL(0x103d655b,z62_u32,z62_u32)(0x10005);
     for(z62_u32 i=0;i<28;++i) raw12_hook_descriptor[i]=original[i];
-    raw12_hook_descriptor[0]=1;
+#if Z62_RAW12_VIDEO
+    rv_hook_template_core=raw12_hook_descriptor[0];
+    rv_hook_template_priority=*(z62_u32 *)(raw12_hook_descriptor+4);
+#endif
+    raw12_hook_descriptor[0]=Z62_RAW12_HOOK_CORE;
 #if Z62_RAW12_HOOK_PRIORITY
     *(z62_u32 *)(raw12_hook_descriptor+4)=Z62_RAW12_HOOK_PRIORITY;
 #endif
     *(z62_u32 *)(raw12_hook_descriptor+8)=8192;
     *(unsigned short *)(raw12_hook_descriptor+26)=0;
+#if Z62_RAW12_VIDEO
+    rv_hook_applied_core=raw12_hook_descriptor[0];
+    rv_hook_applied_priority=*(z62_u32 *)(raw12_hook_descriptor+4);
+#endif
     RH_CALL(0x103debc7,int,void *,void (*)(void *),void *)(raw12_hook_task,raw12_hook_worker,raw12_hook_descriptor);
     if((int)raw12_hook_task[0]<=0) return 1;
 #if Z62_RAW12_VIDEO

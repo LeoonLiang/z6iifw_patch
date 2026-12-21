@@ -85,6 +85,11 @@ llvm-nm --version
 | `--raw12-video-coalesce-gaps` | 将缺帧占位页放入输出槽预留前缀，与下一帧合并为一次文件服务写调用 | 只与 `--raw12-video` 一起使用；默认关闭，尚未真机验证 |
 | `--raw12-video-10bit` | 测试用：录制前把 12bit 样本右移 2 位（快速批量位操作）按 10-bit 压缩 | 只与 `--raw12-video` 一起使用；覆盖菜单并写入 `header[15]=10`，尚未真机验证 |
 | `--raw12-video-mxic-window` | 测试用：Z7II 式在 NVMe 写提交前后清零/恢复 `0x20012618` 并校验模式见证字 | 只与 `--raw12-video` 一起使用；建议同时加 `--raw12-video-mxic-test` 写诊断页；尚未真机验证 |
+| `--raw12-video-wide-dma` | 测试用：把裁剪区按 30400×108 的宽行连续跨度交给 raster DMA，抽样校验失败或超时则自动回退原 2880×1080 裁剪复制 | 只与 `--raw12-video` 一起使用；状态写入 RST 扩展字 `dma_wide.ok/failed`；尚未真机验证 |
+| `--raw12-hook-core {1,2}` | 采集 worker 任务核心（默认 1） | 需要 `--raw12-video` 或 `--write-zrv-bench`；默认与 card writer（core 2）分离 |
+| `--raw12-hook-priority N` | 覆盖采集 worker 任务优先级（0 保持模板值；当前 C1.70 模板 0x10005/AUTOOP 为 12） | 数值越小优先级越高；需 `--raw12-video` 或 `--write-zrv-bench` |
+| `--raw12-card-priority N` | 覆盖 card writer 任务优先级（0 保持模板值） | 需 `--raw12-video` 或 `--write-zrv-bench` |
+| `--raw12-card-core {1,2}` | card writer 任务核心（默认 1；已验证构建用 2） | 需 `--raw12-video` 或 `--write-zrv-bench` |
 | `--raw12-video-mxic-test` | 只读记录 RAW 写卡时 MXIC 寄存器状态 | 只与 `--raw12-video` 一起使用，不修改 MXIC |
 | `--raw12-video-hplus-table` | 只读快照候选 H+ 模式表及其配置块 | 需要 `--raw12-video` 和 `--raw12-video-mxic-test` |
 | `--nef-dump` | 正常拍摄 NEF 后导出原厂预设、码表、LUT、完成状态、寄存器及完整封装上下文候选 | 只读诊断，不启动自定义压缩；等待上限 600 秒；上下文扫描尚待真机验收 |
@@ -118,6 +123,19 @@ python3 z62_extensions/tools/build.py --raw12-video \
 ```
 
 该配置在 CFexpress A 卡、`Suppress MOV=On` 下验证了 1080p60（约 59 fps、98% 有效帧）；同时录制 MOV/MP4 未测试，4K RAW 未测试且当前会因内存分配失败（`RVS` reason `0x3002`）。
+
+1080p100p worker 调度与 DMA 优化测试构建（尚未真机验证）：
+
+```sh
+python3 z62_extensions/tools/build.py --raw12-video \
+  --raw12-video-source-trace --raw12-video-queue-trace \
+  --raw12-video-direct-write --raw12-video-mxic-test \
+  --raw12-video-mxic-window --raw12-card-priority 10 --raw12-card-core 2 \
+  --raw12-hook-priority 8 --raw12-hook-core 1 --raw12-video-wide-dma \
+  --output artifacts/raw12-1080p100p-worker-dma/Z62APP.BIN --force
+```
+
+任务模板 `0x10005`（`AUTOOP`）的默认值为 core 1、priority 12；`--raw12-hook-priority 30` 是降低优先级。新构建增加：worker 维护任务（MOV sink 配置刷新 + EI 增益更新）从每轮改为 5 ms 节流；高帧率录制且已有待处理帧时跳过轮询休眠；宽行连续 DMA 复制（30400 字节×108 行，覆盖完整 3040 pitch 行）带抽样校验与安全复制回退，成功时 NEF 输入指针改为槽首 + 96 字节。RST v16 仍使用原版本号，在扩展区 words 51..57 写入 `RHT1` 魔数、模板/实际 core 与 priority、wide DMA 成功/失败计数，`tools/analyze_zrv_source.py` 会解析为 `trace.hook_task` 和 `trace.dma_wide`。
 
 共享配置 API 是模块的默认配置后端。其他模块可包含 `sdk/user_config.h`，用 `z62_user_config_get(key, fallback)` 读取、`z62_user_config_set(key, value)` 写入 512 个持久化键值；批量写入可用 `z62_user_config_set_many(keys, values, count)`。键由模块自行分配且必须非零，配置记录优先读取 SD 卷 `B:\Z62MOD.CFG`，不存在或不可用时回退 `A:\Z62MOD.CFG`；写入优先已加载的卷，失败再回退另一卷。仅插入 CFB（A 卷）时配置仍可保存，不会导致 EI、ZRV card 等菜单项“点了没反应”。配置包含版本与校验。竖屏 UI 的设置也使用此后端，并使用 `0x5a620000` 起始的保留键区；不读取或迁移旧 `Z62APP.CFG`。`Z62_USER_CONFIG_OK` 表示写入成功，零键、槽位不足和文件写入错误返回非成功值。
 

@@ -279,6 +279,12 @@ def read_trace(path):
         blocks, samples, partial, rejected, allocated = struct.unpack_from('<5I', data, 240)
         trace['audio'] = dict(native_blocks=blocks, pcm_sample_frames=samples,
                               partial_groups=partial, rejected_descriptors=rejected, buffer_allocated=bool(allocated))
+    if len(data) >= 64 + 58 * 4:
+        hook = struct.unpack_from('<7I', data, 64 + 51 * 4)
+        if hook[0] == 0x31544852:
+            trace['hook_task'] = dict(template_core=hook[1], template_priority=hook[2],
+                                      applied_core=hook[3], applied_priority=hook[4])
+            trace['dma_wide'] = dict(ok=hook[5], failed=hook[6])
     if version >= 8:
         sink_state, sink_bytes = struct.unpack_from('<2I', data, 260)
         if sink_state or sink_bytes:
