@@ -33,7 +33,10 @@ TRACE_V10_BYTES = TRACE_V6_BYTES + SLOT_EXTRA.size
 TRACE_V12_BYTES = TRACE_V8_BYTES + SLOT_EXTRA.size
 TRACE_V14_BYTES = TRACE_V10_BYTES + HASH_DIAG.size
 TRACE_V16_BYTES = TRACE_V12_BYTES + HASH_DIAG.size
-TRACE_MAX_BYTES = TRACE_V16_BYTES
+DMA_DIAG = struct.Struct('<4I')
+TRACE_V18_BYTES = TRACE_V16_BYTES + DMA_DIAG.size
+TRACE_V18_NOQUEUE_BYTES = TRACE_V14_BYTES + DMA_DIAG.size
+TRACE_MAX_BYTES = TRACE_V18_BYTES
 TRACE_DMA, TRACE_SUBMIT, TRACE_CALLBACK, TRACE_WRITE, TRACE_BLOCKED = (1, 2, 4, 8, 16)
 SLOT_STATES = ('free', 'capturing', 'encoding', 'ready', 'writing')
 ALLOC_RECORD = struct.Struct('<4I')
@@ -108,7 +111,9 @@ def read_trace(path):
             (9, TRACE_V8_BYTES), (10, TRACE_V10_BYTES), (11, TRACE_V10_BYTES),
             (12, TRACE_V12_BYTES), (13, TRACE_V12_BYTES),
             (14, TRACE_V14_BYTES), (15, TRACE_V14_BYTES),
-            (16, TRACE_V16_BYTES), (17, TRACE_V16_BYTES)):
+            (16, TRACE_V16_BYTES), (17, TRACE_V16_BYTES),
+            (18, TRACE_V18_NOQUEUE_BYTES), (19, TRACE_V18_NOQUEUE_BYTES),
+            (20, TRACE_V18_BYTES), (21, TRACE_V18_BYTES)):
         raise ValueError('Unsupported RST layout')
     trace_bytes = (count + 1) * row_bytes
     if (count > TRACE_CAPACITY or len(data) < trace_bytes
@@ -143,7 +148,9 @@ def read_trace(path):
                      start_tick=bench_header[9], first_end_tick=bench_header[10],
                      last_end_tick=bench_header[11], case_results=bench_header[12:14], cases=cases)
     slot_count = 10 if version >= 10 else 4 if version >= 6 else 3 if version >= 4 else 2
-    if version >= 14 and row_bytes not in (TRACE_V14_BYTES, TRACE_V16_BYTES):
+    if version >= 18 and row_bytes not in (TRACE_V18_NOQUEUE_BYTES, TRACE_V18_BYTES):
+        raise ValueError('Invalid RST v18+ record size')
+    if 14 <= version < 18 and row_bytes not in (TRACE_V14_BYTES, TRACE_V16_BYTES):
         raise ValueError('Invalid RST v14+ record size')
     if 10 <= version < 14 and row_bytes not in (TRACE_V10_BYTES, TRACE_V12_BYTES):
         raise ValueError('Invalid RST v10+ record size')
@@ -176,7 +183,7 @@ def read_trace(path):
             (stages, slot, submit, callback, callback_code, write_begin, write_end,
              write_result, dma_begin, encoded_bytes, states, slot0, slot1,
              card_ticks, clean_ticks, slot2) = PIPELINE.unpack_from(data, offset + PIPELINE_OFFSET)
-            has_queue = version in (8, 9, 12, 13, 16, 17)
+            has_queue = version in (8, 9, 12, 13, 16, 17, 20, 21)
             if has_queue:
                 queue_before, queue_after = QUEUE_TRACE.unpack_from(data, offset + TRACE_V6_BYTES)
                 if queue_before > active_slots or queue_after > active_slots:
@@ -188,12 +195,16 @@ def read_trace(path):
             if version >= 6:
                 slot_ordinals += SLOT4_ORDINAL.unpack_from(data, offset + TRACE_V5_BYTES)
             diag = None
+            dma_diag = None
             if version >= 10:
                 extra_offset = TRACE_V8_BYTES if has_queue else TRACE_V6_BYTES
                 states_hi, *extra_ordinals = SLOT_EXTRA.unpack_from(data, offset + extra_offset)
                 slot_ordinals += tuple(extra_ordinals)
                 if version >= 14:
                     diag = HASH_DIAG.unpack_from(data, offset + extra_offset + SLOT_EXTRA.size)
+                if version >= 18:
+                    dma_diag = DMA_DIAG.unpack_from(
+                        data, offset + extra_offset + SLOT_EXTRA.size + HASH_DIAG.size)
             low_slots = min(slot_count, 8)
             slot_states = [(states >> (4 * i)) & 15 for i in range(low_slots)]
             slot_states += [(states_hi >> (4 * i)) & 15 for i in range(max(0, slot_count - 8))]
@@ -246,6 +257,17 @@ def read_trace(path):
                 post_source_hash=f'{diag[1]:08x}',
                 source_samples=[f'{value:08x}' for value in diag[2:5]],
                 copy_samples=[f'{value:08x}' for value in diag[5:8]],
+            )
+        if version >= 18 and dma_diag is not None:
+            lock_ticks, callback_tick, queue_state, diag_flags = dma_diag
+            row.update(
+                dma_lock_us=elapsed_us(0, lock_ticks),
+                dma_callback_us=elapsed_us(dma_begin, callback_tick)
+                if dma_attempted and callback_tick else None,
+                dma_wake_lag_us=elapsed_us(callback_tick, end_tick)
+                if dma_attempted and callback_tick else None,
+                dma_queue_state=queue_state,
+                dma_diag_flags=diag_flags,
             )
         if version >= 3:
             row.update(slot=slot, slot_states=[SLOT_STATES[state] for state in slot_states],
@@ -382,7 +404,8 @@ def analyze(zrv, rst=None):
                                       Counter(row['capture_result'] for row in rows.values()).items())})
     if trace and trace['version'] >= 3:
         metrics = ('event_to_capture_us', 'capture_to_dma_return_us', 'dma_call_us',
-                   'dma_return_to_nef_submit_us', 'nef_submit_to_callback_us', 'ready_to_write_us',
+                   'dma_lock_us', 'dma_callback_us', 'dma_wake_lag_us', 'dma_return_to_nef_submit_us',
+                   'nef_submit_to_callback_us', 'ready_to_write_us',
                    'write_us', 'card_call_us', 'cache_clean_us')
         timing = {}
         for metric in metrics:

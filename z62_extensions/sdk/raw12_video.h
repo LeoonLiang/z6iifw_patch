@@ -156,8 +156,8 @@ static struct {
     z62_u32 source,dest,options[5];
 } rv_raster;
 static z62_u32 rv_raster_msg[7];
-static z62_u32 rv_raster_done;
-static unsigned char rv_sample[3][64];
+static z62_u32 rv_raster_done,rv_raster_callback_tick,rv_dma_lock_ticks;
+static unsigned char rv_sample[6][64];
 #if Z62_RAW12_VIDEO_WRITE_BENCH
 #define RV_BENCH_CASES 2u
 #define RV_BENCH_BYTES (32u<<20)
@@ -192,8 +192,9 @@ struct rv_source_capture {
 #endif
     z62_u32 slot_states_hi, slot_ordinals_extra[6];
     z62_u32 diag_flags, diag_post_source_hash, diag_source_hash[3], diag_copy_hash[3];
+    z62_u32 dma_lock_ticks, dma_callback_tick, dma_queue_state, dma_diag_flags;
 };
-_Static_assert(RV_SLOTS==10 && sizeof(struct rv_source_capture)==(Z62_RAW12_VIDEO_QUEUE_TRACE ? 328 : 320), "RAW source trace record size");
+_Static_assert(RV_SLOTS==10 && sizeof(struct rv_source_capture)==(Z62_RAW12_VIDEO_QUEUE_TRACE ? 344 : 336), "RAW source trace record size");
 
 #if Z62_RAW12_VIDEO_STABLE_PHASE
 static z62_u32 rv_stable_event(z62_u32 frame,z62_u32 source)
@@ -257,23 +258,34 @@ static z62_u32 rv_preview_matches(const struct rv_frontend_snapshot *snapshot,z6
     return rv_preview_geometry(snapshot);
 }
 
-static z62_u32 rv_preview_matches_advanced(const struct rv_frontend_snapshot *snapshot,
-                                           const struct rv_frontend_snapshot *before)
+static z62_u32 __attribute__((unused)) rv_preview_matches_advanced(
+    const struct rv_frontend_snapshot *snapshot,
+    const struct rv_frontend_snapshot *before)
 {
     if(snapshot->index==before->index ||
        ((snapshot->index-before->index)&3u)!=1u) return 0;
     return rv_preview_geometry(snapshot);
 }
 
-/* A slot can finish and advance the frontend index while the DMA runs. The
- * source is the previous slot (index - 1), so one index advance still leaves
- * it untouched; two or more advances are rejected conservatively. */
-static z62_u32 rv_preview_matches_same_or_next(const struct rv_frontend_snapshot *snapshot,
-                                               z62_u32 before_index)
+/* A slot can finish and advance the frontend index while the copy runs. The
+ * source is the previous slot (index - 1), so one index advance leaves it
+ * untouched; with crop sample validation two advances are also safe because
+ * the four-slot ring does not reuse the source until the third advance. */
+static z62_u32 __attribute__((unused)) rv_preview_matches_same_or_next(
+    const struct rv_frontend_snapshot *snapshot,z62_u32 before_index)
 {
     if(before_index>=4u) return 0;
     if(snapshot->index!=before_index &&
        ((snapshot->index-before_index)&3u)!=1u) return 0;
+    return rv_preview_geometry(snapshot);
+}
+
+static z62_u32 rv_preview_matches_within(const struct rv_frontend_snapshot *snapshot,
+                                         const struct rv_frontend_snapshot *before,
+                                         z62_u32 max_step)
+{
+    if(before->index>=4u || snapshot->index>=4u || max_step>2u) return 0;
+    if(((snapshot->index-before->index)&3u)>max_step) return 0;
     return rv_preview_geometry(snapshot);
 }
 
@@ -494,6 +506,8 @@ static struct rv_source_capture *rv_source_capture_begin(z62_u32 frame,z62_u32 s
     record->slot_states=0;
     record->slot_states_hi=0;
     record->diag_flags=record->diag_post_source_hash=0;
+    record->dma_lock_ticks=record->dma_callback_tick=0;
+    record->dma_queue_state=record->dma_diag_flags=0;
     for(z62_u32 i=0;i<6u;++i) record->slot_ordinals_extra[i]=0;
     for(z62_u32 i=0;i<3u;++i) record->diag_source_hash[i]=record->diag_copy_hash[i]=0;
     for(z62_u32 i=0;i<RV_SLOTS;++i) {
@@ -538,6 +552,7 @@ static void rv_state_set(z62_u32 slot,z62_u32 state)
 static void rv_raster_complete(z62_u32 code,z62_u32 context)
 {
     (void)context;
+    __atomic_store_n(&rv_raster_callback_tick,RH_WORD(RV_TICK),__ATOMIC_RELAXED);
     __atomic_store_n(&rv_raster_done,(code==RV_RASTER_SUCCESS) ? 1u : 2u,__ATOMIC_RELEASE);
 }
 
@@ -547,7 +562,9 @@ static z62_u32 rv_raster_copy_timeout(z62_u32 dest,z62_u32 source,z62_u32 source
 {
     rv_queue_state=RH_WORD(RV_RASTER_QUEUE+0x20u);
     if((int)rv_queue_state<=0) return 0x3301;
+    z62_u32 lock_start=RH_WORD(RV_TICK);
     if(!RH_CALL(RV_NEF_SEM_TAKE,int,z62_u32)(RV_RASTER_LOCK)) return 0x3302;
+    rv_dma_lock_ticks+=RH_WORD(RV_TICK)-lock_start;
     rv_raster.format=1;
     rv_raster.src_pitch=(unsigned short)source_pitch;
     rv_raster.dst_pitch=(unsigned short)dest_pitch;
@@ -562,6 +579,7 @@ static z62_u32 rv_raster_copy_timeout(z62_u32 dest,z62_u32 source,z62_u32 source
     rv_raster_msg[4]=RV_RASTER_OPCODE;
     rv_raster_msg[5]=(z62_u32)&rv_raster;
     rv_raster_msg[6]=0;
+    __atomic_store_n(&rv_raster_callback_tick,0u,__ATOMIC_RELAXED);
     __atomic_store_n(&rv_raster_done,0u,__ATOMIC_RELEASE);
     __asm__ volatile("dmb sy" ::: "memory");
     z62_u32 start=RH_WORD(RV_TICK);
@@ -602,11 +620,18 @@ static z62_u32 rv_wide_validate(z62_u32 dest,z62_u32 source)
 }
 #endif
 
+static z62_u32 rv_sample_address(z62_u32 source,z62_u32 index)
+{
+    const z62_u32 rows[3]={rv_crop_y,rv_crop_y+rv_height/2u,rv_crop_y+rv_height-1u};
+    const z62_u32 byte_x=rv_crop_x*12u/8u;
+    const z62_u32 cols[2]={byte_x,byte_x+rv_width*12u/8u-64u};
+    return source+rows[index/2u]*raw12_single_pitch+cols[index&1u];
+}
+
 static void rv_sample_save(z62_u32 source)
 {
-    const z62_u32 rows[3]={0,raw12_single_height/2u,raw12_single_height-1u};
-    for(z62_u32 i=0;i<3;++i) {
-        z62_u32 addr=source+rows[i]*raw12_single_pitch;
+    for(z62_u32 i=0;i<6u;++i) {
+        z62_u32 addr=rv_sample_address(source,i);
         RH_CALL(0x1034bde9,void,void *,z62_u32)((unsigned char *)addr,64);
         for(z62_u32 j=0;j<64;++j) rv_sample[i][j]=RH_BYTE(addr+j);
     }
@@ -614,9 +639,8 @@ static void rv_sample_save(z62_u32 source)
 
 static z62_u32 rv_sample_check(z62_u32 source)
 {
-    const z62_u32 rows[3]={0,raw12_single_height/2u,raw12_single_height-1u};
-    for(z62_u32 i=0;i<3;++i) {
-        z62_u32 addr=source+rows[i]*raw12_single_pitch;
+    for(z62_u32 i=0;i<6u;++i) {
+        z62_u32 addr=rv_sample_address(source,i);
         RH_CALL(0x1034bde9,void,void *,z62_u32)((unsigned char *)addr,64);
         for(z62_u32 j=0;j<64;++j) if(RH_BYTE(addr+j)!=rv_sample[i][j]) return 0;
     }
@@ -1376,7 +1400,7 @@ static void rv_source_trace_write(void)
     int file=RH_CALL(0x105c1897,int,const char *,z62_u32)(path,0);
     if(file<0) return;
     z62_u32 header[16]={0x31545352u,
-        14u+(Z62_RAW12_VIDEO_QUEUE_TRACE ? 2u : 0u)+(Z62_RAW12_VIDEO_WRITE_BENCH ? 1u : 0u),
+        18u+(Z62_RAW12_VIDEO_QUEUE_TRACE ? 2u : 0u)+(Z62_RAW12_VIDEO_WRITE_BENCH ? 1u : 0u),
         sizeof(*rv_source_trace),rv_source_trace_count,rv_source_trace_overflow,
         48000000u,rv_frame_origin,rv_first_written_ordinal,rv_written,rv_produced,
         rv_dropped,rv_sample_fail,rv_file_index,rv_open_volume,rv_error,
@@ -2014,7 +2038,9 @@ static void rv_capture_step(void)
 #endif
     z62_u32 slot_byte_x=0;
     z62_u32 rc=0;
+    z62_u32 dma_diag_flags=0;
     int need_safe=1;
+    rv_dma_lock_ticks=0;
 #if Z62_RAW12_VIDEO_WIDE_DMA
     if(rv_dma_wide_width && rv_dma_wide_rows) {
         if(rv_dma_wide_pending) {
@@ -2026,6 +2052,7 @@ static void rv_capture_step(void)
             else { rc=0x3304u; need_safe=0; }
         }
         if(need_safe && !rv_dma_wide_disabled) {
+            dma_diag_flags|=1u;
             z62_u32 wide_rc=rv_raster_copy_timeout((z62_u32)rv_input[slot],
                                                    source+rv_crop_y*rv_input_pitch,
                                                    rv_dma_wide_width,rv_dma_wide_width,
@@ -2035,13 +2062,16 @@ static void rv_capture_step(void)
                 ++rv_dma_wide_ok;
                 slot_byte_x=rv_crop_x*12u/8u;
                 need_safe=0;
+                dma_diag_flags|=2u;
             } else {
                 ++rv_dma_wide_fail;
                 rv_dma_wide_disabled=1;
+                dma_diag_flags|=4u;
                 if(wide_rc==0x3304u) {
                     rv_dma_wide_pending=1;
                     rc=wide_rc;
                     need_safe=0;
+                    dma_diag_flags|=16u;
                 }
             }
         }
@@ -2049,6 +2079,7 @@ static void rv_capture_step(void)
 #endif
     if(need_safe) {
         slot_byte_x=0;
+        dma_diag_flags|=8u;
         rc=rv_raster_copy((z62_u32)rv_input[slot],source+crop_offset,
                           rv_input_pitch,rv_input_pitch,rv_width*12u/8u,rv_height);
     }
@@ -2061,6 +2092,10 @@ static void rv_capture_step(void)
         trace->end_source=RH_WORD(0x20380310u);
         rv_frontend_read(&trace->frontend_end);
         trace->result=rc;
+        trace->dma_lock_ticks=rv_dma_lock_ticks;
+        trace->dma_callback_tick=__atomic_load_n(&rv_raster_callback_tick,__ATOMIC_ACQUIRE);
+        trace->dma_queue_state=rv_queue_state;
+        trace->dma_diag_flags=dma_diag_flags;
     }
 #endif
     if(rc) { ++rv_dma_fail; rv_last_rc=rc; ++rv_dropped; rv_state_set(slot,RV_FREE); return; }
@@ -2087,8 +2122,14 @@ static void rv_capture_step(void)
     struct rv_frontend_snapshot after;
     rv_frontend_read(&after);
     z62_u32 end_frame=__atomic_load_n(&raw12_hook_frames,__ATOMIC_ACQUIRE);
+#if Z62_RAW12_VIDEO_ADVANCE2
+    z62_u32 end_delta=(end_frame-frame)&0xffffffffu;
+    z62_u32 source_valid=end_delta<=2u &&
+        rv_preview_matches_within(&after,&before,2u);
+#else
     z62_u32 source_valid=end_frame==frame ? rv_preview_matches_same_or_next(&after,before.index) :
         (end_frame==frame+1u && rv_preview_matches_advanced(&after,&before));
+#endif
 #else
     z62_u32 source_valid=RH_WORD(0x20380310u)==source && rv_stable_event(frame,source);
 #endif
