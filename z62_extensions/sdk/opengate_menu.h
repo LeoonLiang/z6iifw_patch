@@ -56,15 +56,10 @@ static inline void og_video_label(const char *label)
 
 static void og_video_menu_refresh_label(void)
 {
-    static z62_u32 shown=0xffffffffu;
-    if(og_video_menu_installed!=1u) return;
-    z62_u32 want=z62_opengate_mode();
-    z62_u32 state=want ? ((og_active || og_armed) ? 1u : 3u) : (og_active ? 2u : 0u);
-    if(state==shown) return;
-    shown=state;
-    og_video_label(state==1u ? "OpenGate 24p On" :
-                   state==2u ? "OpenGate 24p Off" :
-                   state==3u ? "OpenGate 24p Wait" : "OpenGate 24p");
+    static z62_u32 shown;
+    if(og_video_menu_installed!=1u || shown) return;
+    shown=1u;
+    og_video_label("OpenGate 24p");
 }
 
 static z62_u32 og_video_stock_pick(z62_u32 index,z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)

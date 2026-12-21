@@ -364,6 +364,7 @@ static z62_u32 og_was_recording,og_restore_after_record;
 static z62_u32 og_last_tick;
 
 #include "opengate_menu.h"
+#include "opengate_page_hooks.h"
 
 static z62_u32 og_video_preset_code(void)
 {
@@ -593,6 +594,7 @@ static void z62_opengate_step(void)
         if(!og_video_menu_prepare()) og_video_menu_installed=1u;
         else if(og_status==OG_STATUS_OFF) og_status=OG_STATUS_ERR_MENU;
     }
+    if(og_video_menu_installed) og_menu_hooks_install();
     og_record_install();
     z62_u32 recording=*(const volatile unsigned char *)RH_MOVIE_ACTIVE==1u;
     if(og_was_recording && !recording) og_restore_after_record=1u;
