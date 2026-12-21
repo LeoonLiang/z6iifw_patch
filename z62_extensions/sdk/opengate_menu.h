@@ -29,11 +29,11 @@
 #define OG_VIDEO_ITEM_ROW_ID_25 0x2fa2u
 #define OG_VIDEO_ITEM_ROW_ID_30 0x2fa3u
 #define OG_VIDEO_ITEM_ROW_ID_50 0x2fa4u
-#define OG_VIDEO_LABEL_SLOT_60 4u
-#define OG_VIDEO_LABEL_SLOT_24 5u
-#define OG_VIDEO_LABEL_SLOT_25 10u
-#define OG_VIDEO_LABEL_SLOT_30 11u
-#define OG_VIDEO_LABEL_SLOT_50 12u
+#define OG_VIDEO_LABEL_SLOT_24 10u
+#define OG_VIDEO_LABEL_SLOT_25 11u
+#define OG_VIDEO_LABEL_SLOT_30 12u
+#define OG_VIDEO_LABEL_SLOT_50 13u
+#define OG_VIDEO_LABEL_SLOT_60 14u
 #define OG_ICON_ID_24 0x15e4u
 #define OG_ICON_ID_60 0x15e5u
 #define OG_ICON_ID_25 0x15e6u
@@ -110,16 +110,22 @@ static z62_u32 og_video_item_row_current(void)
     }
 }
 
-static void og_video_menu_refresh_label(void)
+static void og_video_labels_write(void)
 {
-    static z62_u32 shown;
-    if(og_video_menu_installed!=1u || shown) return;
-    shown=1u;
+    if(og_video_menu_installed!=1u) return;
     og_video_label(OG_VIDEO_LABEL_SLOT_24,"OpenGate 24p");
     og_video_label(OG_VIDEO_LABEL_SLOT_25,"OpenGate 25p");
     og_video_label(OG_VIDEO_LABEL_SLOT_30,"OpenGate 30p");
     og_video_label(OG_VIDEO_LABEL_SLOT_50,"OpenGate 50p");
     og_video_label(OG_VIDEO_LABEL_SLOT_60,"OpenGate 60p");
+}
+
+static void og_video_menu_refresh_label(void)
+{
+    static z62_u32 shown;
+    if(og_video_menu_installed!=1u || shown) return;
+    shown=1u;
+    og_video_labels_write();
 }
 
 static z62_u32 og_video_stock_pick(z62_u32 index,z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)

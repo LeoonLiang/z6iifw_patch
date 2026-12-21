@@ -100,6 +100,7 @@ static z62_u32 og_page_row(z62_u32 page,z62_u32 row_id)
 static void og_size_page_init(z62_u32 page)
 {
     ((void (*)(z62_u32))OG_SIZE_NATIVE_INIT)(page);
+    og_video_labels_write();
     if(!(z62_opengate_mode() && (og_active || og_armed))) return;
     z62_u32 target=og_video_item_row_current();
     if(og_page_row(page,target)==0xffffffffu) return;

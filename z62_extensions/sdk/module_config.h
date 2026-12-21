@@ -357,9 +357,20 @@ static z62_u32 module_config_guide_selected(void)
     }
 }
 
+static void module_config_guide_labels_write(void)
+{
+    z62_menu_set_label(15,"Off");
+    z62_menu_set_label(10,"1:1");
+    z62_menu_set_label(11,"4:3");
+    z62_menu_set_label(12,"2:1");
+    z62_menu_set_label(13,"2.35:1");
+    z62_menu_set_label(14,"3:1");
+}
+
 static z62_u32 module_config_open_guide(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
 {
     (void)a;(void)b;(void)c;(void)d;
+    module_config_guide_labels_write();
     module_config_guide_page.selected=module_config_guide_selected();
     return z62_native_menu_show(&module_config_guide_page);
 }
@@ -634,14 +645,7 @@ static void module_config_worker(void *ignored)
                 continue;
             }
             module_config_hist_ready=1;
-            if(!module_config_guide_ready) {
-                z62_menu_set_label(15,"Off");
-                z62_menu_set_label(10,"1:1");
-                z62_menu_set_label(11,"4:3");
-                z62_menu_set_label(12,"2:1");
-                z62_menu_set_label(13,"2.35:1");
-                z62_menu_set_label(14,"3:1");
-            }
+            if(!module_config_guide_ready) module_config_guide_labels_write();
             if(!module_config_guide_ready &&
                z62_native_menu_prepare(&module_config_guide_page,0,
                                        module_config_guide_items,6)) {
