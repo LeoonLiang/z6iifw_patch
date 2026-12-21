@@ -26,7 +26,7 @@
 #define OG_ENC_REC_VA 0xc2974dd0u
 
 #if Z62_OPENGATE_MOV
-enum { OG_PAGE_COUNT=13u, OG_SECTION_COUNT=5u, OG_POOL_PAGES=OG_PAGE_COUNT+OG_SECTION_COUNT+3u,
+enum { OG_PAGE_COUNT=16u, OG_SECTION_COUNT=6u, OG_POOL_PAGES=OG_PAGE_COUNT+OG_SECTION_COUNT+3u,
        OG_PREVIEW_PAGE_INDEX=5u };
 #else
 enum { OG_PAGE_COUNT=6u, OG_SECTION_COUNT=2u, OG_POOL_PAGES=OG_PAGE_COUNT+OG_SECTION_COUNT+3u,
@@ -230,7 +230,7 @@ static _Alignas(64) unsigned char og_pool[OG_POOL_PAGES*4096u];
 static z62_u32 og_original_desc[OG_SECTION_COUNT];
 static z62_u32 og_alternate_desc[OG_SECTION_COUNT];
 #if Z62_OPENGATE_MOV
-static const z62_u32 og_sections[OG_SECTION_COUNT]={0x103u,0x119u,0x102u,0x104u,0x109u};
+static const z62_u32 og_sections[OG_SECTION_COUNT]={0x103u,0x119u,0x102u,0x104u,0x109u,0x106u};
 static const z62_u32 og_pages[OG_PAGE_COUNT][4]={
     {0x10306000u,0x25394e16u,0x3e47ad92u,0x9feu},
     {0x119c7000u,0x5f1327eeu,0xb2c6ca0du,0xeccu},
@@ -244,7 +244,10 @@ static const z62_u32 og_pages[OG_PAGE_COUNT][4]={
     {0x10309000u,0xa0a0c88cu,0xa21246d9u,0u},
     {0x104a4000u,0xf6087f88u,0x4ca69255u,0u},
     {0x104be000u,0xe23f5c25u,0xc0158286u,0u},
-    {0x1091d000u,0xb51ea1c2u,0x0247bdb0u,0u}
+    {0x1091d000u,0xb51ea1c2u,0x0247bdb0u,0u},
+    {0x10488000u,0x7ba55845u,0x8af88da9u,0u},
+    {0x104a7000u,0xff786314u,0x450ff399u,0u},
+    {0x106be000u,0xe3d23406u,0xbf056761u,0u}
 };
 #else
 static const z62_u32 og_sections[OG_SECTION_COUNT]={0x103u,0x119u};
@@ -286,6 +289,7 @@ static z62_u32 og_section_alias_ok(z62_u32 index,z62_u32 value)
 #if Z62_OPENGATE_MOV
     if(section==0x102u && pa==0xcc4u) return 1u;
     if(section==0x104u && pa==0xcc6u) return 1u;
+    if(section==0x106u && ((pa>=0xcc0u && pa<=0xccfu) || (pa>=0x100u && pa<=0x124u))) return 1u;
 #endif
     return 0u;
 }
@@ -376,6 +380,11 @@ static z62_u32 og_table_match(z62_u32 tt,z62_u32 trial)
              (og_byte_at(0x10266b3cu)==0xb4u && og_byte_at(0x10266b3du)==0x21u) &&
              og_read_u32(0x104a4f04u)==0x3e0400u &&
              og_read_u32(0x104a4f08u)==0x3e0400u &&
+             og_read_u32(0x1048886cu)==0xba8c00u &&
+             og_read_u32(0x10488870u)==0x3e0400u &&
+             og_read_u32(0x10488874u)==0xba0c00u &&
+             og_read_u32(0x104a75dcu)==0xba8c00u &&
+             og_read_u32(0x106be768u)==0x3e0400u &&
              og_byte_at(0x104be46au)==0x4fu && og_byte_at(0x104be46bu)==0xf0u &&
              og_byte_at(0x104be46cu)==0x33u && og_byte_at(0x104be46du)==0x02u &&
              og_half_at(0x1091d6d4u)==2016u && og_half_at(0x1091d6d6u)==1344u &&
@@ -431,6 +440,20 @@ static z62_u32 og_patch_mov_page(z62_u32 page,z62_u32 address)
         og_store_u32(page+0xd12u,0x5340f240u);
         og_store_u32(page+0xf04u,0x3e0400u);
         og_store_u32(page+0xf08u,0x3e0400u);
+        return 1u;
+    }
+    if(address==0x10488000u) {
+        og_store_u32(page+0x86cu,0xba8c00u);
+        og_store_u32(page+0x870u,0x3e0400u);
+        og_store_u32(page+0x874u,0xba0c00u);
+        return 1u;
+    }
+    if(address==0x104a7000u) {
+        og_store_u32(page+0x5dcu,0xba8c00u);
+        return 1u;
+    }
+    if(address==0x106be000u) {
+        og_store_u32(page+0x768u,0x3e0400u);
         return 1u;
     }
     if(address==0x104be000u) {
