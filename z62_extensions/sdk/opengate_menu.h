@@ -9,24 +9,48 @@
 #define OG_VIDEO_ROWS_SRC 0x1176c33cu
 #define OG_VIDEO_MAPS_SRC 0x1178f420u
 #define OG_VIDEO_ROW_COUNT 15u
-#define OG_VIDEO_TOTAL_ROWS 17u
+#define OG_VIDEO_OPEN_COUNT 5u
+#define OG_VIDEO_TOTAL_ROWS (OG_VIDEO_ROW_COUNT+OG_VIDEO_OPEN_COUNT)
+#define OG_VIDEO_SLOW_ROW 12u
 #define OG_VIDEO_FHD60_ROW 7u
+#define OG_VIDEO_FHD50_ROW 8u
+#define OG_VIDEO_FHD30_ROW 9u
+#define OG_VIDEO_FHD25_ROW 10u
 #define OG_VIDEO_FHD24_ROW 11u
-#define OG_VIDEO_OPEN60_ROW 8u
-#define OG_VIDEO_OPEN24_ROW 13u
+#define OG_VIDEO_OPEN24_ROW 12u
+#define OG_VIDEO_OPEN25_ROW 13u
+#define OG_VIDEO_OPEN30_ROW 14u
+#define OG_VIDEO_OPEN50_ROW 15u
+#define OG_VIDEO_OPEN60_ROW 16u
 #define OG_VIDEO_COUNT 0x8000fu
-#define OG_VIDEO_COUNT_FINAL 0x80011u
+#define OG_VIDEO_COUNT_FINAL (OG_VIDEO_COUNT+OG_VIDEO_OPEN_COUNT)
 #define OG_VIDEO_ITEM_ROW_ID_24 0x2fa0u
 #define OG_VIDEO_ITEM_ROW_ID_60 0x2fa1u
-#define OG_VIDEO_LABEL_SLOT_24 5u
+#define OG_VIDEO_ITEM_ROW_ID_25 0x2fa2u
+#define OG_VIDEO_ITEM_ROW_ID_30 0x2fa3u
+#define OG_VIDEO_ITEM_ROW_ID_50 0x2fa4u
 #define OG_VIDEO_LABEL_SLOT_60 4u
+#define OG_VIDEO_LABEL_SLOT_24 5u
+#define OG_VIDEO_LABEL_SLOT_25 10u
+#define OG_VIDEO_LABEL_SLOT_30 11u
+#define OG_VIDEO_LABEL_SLOT_50 12u
 #define OG_ICON_ID_24 0x15e4u
 #define OG_ICON_ID_60 0x15e5u
+#define OG_ICON_ID_25 0x15e6u
+#define OG_ICON_ID_30 0x15e7u
+#define OG_ICON_ID_50 0x15e8u
 #define OG_VIDEO_EVENT_MAX 19u
 
 #define OG_VIDEO_PICK_FHD24 0x10596f41u
 #define OG_VIDEO_PICK_FHD60 0x10596ed3u
 #define OG_VIDEO_PICK_FHD25 0x10596f2bu
+#define OG_VIDEO_PICK_FHD30 0x10596f15u
+#define OG_VIDEO_PICK_FHD50 0x10596f01u
+#define OG_OPEN_SENTINEL_24 0xffffffffu
+#define OG_OPEN_SENTINEL_60 0xfffffffeu
+#define OG_OPEN_SENTINEL_25 0xfffffffdu
+#define OG_OPEN_SENTINEL_30 0xfffffffcu
+#define OG_OPEN_SENTINEL_50 0xfffffffbu
 
 enum {
     OG_VIDEO_ACTION_NONE=0, OG_VIDEO_ACTION_OPENGATE=1, OG_VIDEO_ACTION_STOCK=2
@@ -66,12 +90,24 @@ static inline void og_video_label(z62_u32 slot,const char *label)
 
 static z62_u32 og_video_icon_current(void)
 {
-    return z62_opengate_kind()==2u ? OG_ICON_ID_60 : OG_ICON_ID_24;
+    switch(z62_opengate_kind()) {
+    case 2u: return OG_ICON_ID_60;
+    case 3u: return OG_ICON_ID_25;
+    case 4u: return OG_ICON_ID_30;
+    case 5u: return OG_ICON_ID_50;
+    default: return OG_ICON_ID_24;
+    }
 }
 
 static z62_u32 og_video_item_row_current(void)
 {
-    return z62_opengate_kind()==2u ? OG_VIDEO_ITEM_ROW_ID_60 : OG_VIDEO_ITEM_ROW_ID_24;
+    switch(z62_opengate_kind()) {
+    case 2u: return OG_VIDEO_ITEM_ROW_ID_60;
+    case 3u: return OG_VIDEO_ITEM_ROW_ID_25;
+    case 4u: return OG_VIDEO_ITEM_ROW_ID_30;
+    case 5u: return OG_VIDEO_ITEM_ROW_ID_50;
+    default: return OG_VIDEO_ITEM_ROW_ID_24;
+    }
 }
 
 static void og_video_menu_refresh_label(void)
@@ -80,6 +116,9 @@ static void og_video_menu_refresh_label(void)
     if(og_video_menu_installed!=1u || shown) return;
     shown=1u;
     og_video_label(OG_VIDEO_LABEL_SLOT_24,"OpenGate 24p");
+    og_video_label(OG_VIDEO_LABEL_SLOT_25,"OpenGate 25p");
+    og_video_label(OG_VIDEO_LABEL_SLOT_30,"OpenGate 30p");
+    og_video_label(OG_VIDEO_LABEL_SLOT_50,"OpenGate 50p");
     og_video_label(OG_VIDEO_LABEL_SLOT_60,"OpenGate 60p");
 }
 
@@ -135,6 +174,24 @@ static z62_u32 og_video_opengate_pick_60(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d
     return og_video_opengate_pick_kind(2u);
 }
 
+static z62_u32 og_video_opengate_pick_25(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
+{
+    (void)a;(void)b;(void)c;(void)d;
+    return og_video_opengate_pick_kind(3u);
+}
+
+static z62_u32 og_video_opengate_pick_30(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
+{
+    (void)a;(void)b;(void)c;(void)d;
+    return og_video_opengate_pick_kind(4u);
+}
+
+static z62_u32 og_video_opengate_pick_50(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
+{
+    (void)a;(void)b;(void)c;(void)d;
+    return og_video_opengate_pick_kind(5u);
+}
+
 static z62_u32 og_video_copy_events(z62_u32 dest,z62_u32 events_address,z62_u32 stock_index)
 {
     const volatile z62_u32 *src=(const volatile z62_u32 *)events_address;
@@ -142,10 +199,16 @@ static z62_u32 og_video_copy_events(z62_u32 dest,z62_u32 events_address,z62_u32 
         z62_u32 ev=src[i*4u],fn=src[i*4u+1u],pred=src[i*4u+2u],dest_word=src[i*4u+3u];
         if(stock_index<OG_VIDEO_ROW_COUNT && fn==og_video_pick_original[stock_index])
             fn=og_video_stock_wrappers[stock_index];
-        else if(stock_index==0xffffffffu && fn==OG_VIDEO_PICK_FHD24)
+        else if(stock_index==OG_OPEN_SENTINEL_24 && fn==OG_VIDEO_PICK_FHD24)
             fn=(z62_u32)og_video_opengate_pick_24;
-        else if(stock_index==0xfffffffeu && fn==OG_VIDEO_PICK_FHD60)
+        else if(stock_index==OG_OPEN_SENTINEL_60 && fn==OG_VIDEO_PICK_FHD60)
             fn=(z62_u32)og_video_opengate_pick_60;
+        else if(stock_index==OG_OPEN_SENTINEL_25 && fn==OG_VIDEO_PICK_FHD25)
+            fn=(z62_u32)og_video_opengate_pick_25;
+        else if(stock_index==OG_OPEN_SENTINEL_30 && fn==OG_VIDEO_PICK_FHD30)
+            fn=(z62_u32)og_video_opengate_pick_30;
+        else if(stock_index==OG_OPEN_SENTINEL_50 && fn==OG_VIDEO_PICK_FHD50)
+            fn=(z62_u32)og_video_opengate_pick_50;
         og_video_events[dest][i][0]=ev;
         og_video_events[dest][i][1]=fn;
         og_video_events[dest][i][2]=pred;
@@ -191,19 +254,30 @@ static int og_video_menu_prepare(void)
     for(z62_u32 i=0;i<OG_VIDEO_ROW_COUNT;++i) {
         z62_u32 events=src_maps[i];
         if(events<0x11000000u || events>=0x12600000u) return 1;
-        z62_u32 dest=i+(i>=OG_VIDEO_FHD60_ROW+1u ? 1u : 0u)+
-                      (i>=OG_VIDEO_FHD24_ROW+1u ? 1u : 0u);
+        z62_u32 dest=i+(i>=OG_VIDEO_SLOW_ROW ? OG_VIDEO_OPEN_COUNT : 0u);
         og_video_copy_row(dest,src_rows+i*7u);
         if(og_video_copy_events(dest,events,i)) return 1;
         og_video_maps[dest]=(z62_u32)og_video_events[dest];
     }
-    og_video_fill_open_row(OG_VIDEO_OPEN60_ROW,OG_VIDEO_FHD60_ROW,
-        OG_VIDEO_LABEL_SLOT_60,OG_ICON_ID_60,OG_VIDEO_ITEM_ROW_ID_60,
-        src_maps[OG_VIDEO_FHD60_ROW],0xfffffffeu);
     og_video_fill_open_row(OG_VIDEO_OPEN24_ROW,OG_VIDEO_FHD24_ROW,
         OG_VIDEO_LABEL_SLOT_24,OG_ICON_ID_24,OG_VIDEO_ITEM_ROW_ID_24,
-        src_maps[OG_VIDEO_FHD24_ROW],0xffffffffu);
+        src_maps[OG_VIDEO_FHD24_ROW],OG_OPEN_SENTINEL_24);
+    og_video_fill_open_row(OG_VIDEO_OPEN25_ROW,OG_VIDEO_FHD25_ROW,
+        OG_VIDEO_LABEL_SLOT_25,OG_ICON_ID_25,OG_VIDEO_ITEM_ROW_ID_25,
+        src_maps[OG_VIDEO_FHD25_ROW],OG_OPEN_SENTINEL_25);
+    og_video_fill_open_row(OG_VIDEO_OPEN30_ROW,OG_VIDEO_FHD30_ROW,
+        OG_VIDEO_LABEL_SLOT_30,OG_ICON_ID_30,OG_VIDEO_ITEM_ROW_ID_30,
+        src_maps[OG_VIDEO_FHD30_ROW],OG_OPEN_SENTINEL_30);
+    og_video_fill_open_row(OG_VIDEO_OPEN50_ROW,OG_VIDEO_FHD50_ROW,
+        OG_VIDEO_LABEL_SLOT_50,OG_ICON_ID_50,OG_VIDEO_ITEM_ROW_ID_50,
+        src_maps[OG_VIDEO_FHD50_ROW],OG_OPEN_SENTINEL_50);
+    og_video_fill_open_row(OG_VIDEO_OPEN60_ROW,OG_VIDEO_FHD60_ROW,
+        OG_VIDEO_LABEL_SLOT_60,OG_ICON_ID_60,OG_VIDEO_ITEM_ROW_ID_60,
+        src_maps[OG_VIDEO_FHD60_ROW],OG_OPEN_SENTINEL_60);
     og_video_label(OG_VIDEO_LABEL_SLOT_24,"OpenGate 24p");
+    og_video_label(OG_VIDEO_LABEL_SLOT_25,"OpenGate 25p");
+    og_video_label(OG_VIDEO_LABEL_SLOT_30,"OpenGate 30p");
+    og_video_label(OG_VIDEO_LABEL_SLOT_50,"OpenGate 50p");
     og_video_label(OG_VIDEO_LABEL_SLOT_60,"OpenGate 60p");
     __asm__ volatile("dmb sy" ::: "memory");
     header[3]=(z62_u32)og_video_rows;

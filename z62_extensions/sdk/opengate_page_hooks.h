@@ -10,8 +10,11 @@
 #define OG_MOVIE_PAGE_CALLBACKS 0x1096cfe0u
 #define OG_SIZE_PAGE_CALLBACKS 0x1096d01cu
 #define OG_MOVIE_FRAME_ROW_ID 0x196cu
-#define OG_SIZE_FHD24_ROW_ID 0x1971u
 #define OG_SIZE_FHD60_ROW_ID 0x196du
+#define OG_SIZE_FHD50_ROW_ID 0x196eu
+#define OG_SIZE_FHD30_ROW_ID 0x196fu
+#define OG_SIZE_FHD25_ROW_ID 0x1970u
+#define OG_SIZE_FHD24_ROW_ID 0x1971u
 #define OG_SIZE_NATIVE_INIT 0x10595741u
 #define OG_MOVIE_NATIVE_VALUE 0x105989c9u
 
@@ -23,7 +26,7 @@ static z62_u32 og_page_hooks_installed;
 #define OG_ATLAS_SLOT 0xc18107b4u
 #define OG_ICON_MAP_SLOT 0xc18107b8u
 #define OG_FACTORY_ICONS 0x15e4u
-#define OG_CUSTOM_ICONS 2u
+#define OG_CUSTOM_ICONS 5u
 #define OG_ICON_ENTRY_BYTES 20u
 
 static _Alignas(64) unsigned char og_icon_atlas[(OG_FACTORY_ICONS+OG_CUSTOM_ICONS)*OG_ICON_ENTRY_BYTES];
@@ -33,7 +36,9 @@ static void og_icons_install(void)
 {
     if(og_icon_installed) return;
     if(og_read_u32(OG_ATLAS_SLOT)!=OG_NATIVE_ATLAS) return;
-    if(OG_ICON_ID_24!=OG_FACTORY_ICONS || OG_ICON_ID_60!=OG_FACTORY_ICONS+1u) return;
+    if(OG_ICON_ID_24!=OG_FACTORY_ICONS || OG_ICON_ID_60!=OG_FACTORY_ICONS+1u ||
+       OG_ICON_ID_25!=OG_FACTORY_ICONS+2u || OG_ICON_ID_30!=OG_FACTORY_ICONS+3u ||
+       OG_ICON_ID_50!=OG_FACTORY_ICONS+4u) return;
     ((void (*)(void *,const void *,z62_u32))0x1035d254u)(
         og_icon_atlas,(const void *)OG_NATIVE_ATLAS,
         OG_FACTORY_ICONS*OG_ICON_ENTRY_BYTES);
@@ -50,6 +55,24 @@ static void og_icons_install(void)
     entry[2]=0u;
     entry[3]=0u;
     entry[4]=(z62_u32)og_icon_badge_60p;
+    entry+=5;
+    entry[0]=0x100u;
+    entry[1]=(z62_u32)sizeof(og_icon_badge_25p);
+    entry[2]=0u;
+    entry[3]=0u;
+    entry[4]=(z62_u32)og_icon_badge_25p;
+    entry+=5;
+    entry[0]=0x100u;
+    entry[1]=(z62_u32)sizeof(og_icon_badge_30p);
+    entry[2]=0u;
+    entry[3]=0u;
+    entry[4]=(z62_u32)og_icon_badge_30p;
+    entry+=5;
+    entry[0]=0x100u;
+    entry[1]=(z62_u32)sizeof(og_icon_badge_50p);
+    entry[2]=0u;
+    entry[3]=0u;
+    entry[4]=(z62_u32)og_icon_badge_50p;
     __asm__ volatile("dmb sy" ::: "memory");
     *(volatile z62_u32 *)OG_ATLAS_SLOT=(z62_u32)og_icon_atlas;
     __asm__ volatile("dmb sy" ::: "memory");
@@ -80,10 +103,13 @@ static void og_size_page_init(z62_u32 page)
     if(!(z62_opengate_mode() && (og_active || og_armed))) return;
     z62_u32 target=og_video_item_row_current();
     if(og_page_row(page,target)==0xffffffffu) return;
-    if(og_page_row(page,OG_SIZE_FHD24_ROW_ID)!=0xffffffffu)
-        ((void (*)(z62_u32,z62_u32,z62_u32))0x1063de25u)(page,OG_SIZE_FHD24_ROW_ID,0u);
-    if(og_page_row(page,OG_SIZE_FHD60_ROW_ID)!=0xffffffffu)
-        ((void (*)(z62_u32,z62_u32,z62_u32))0x1063de25u)(page,OG_SIZE_FHD60_ROW_ID,0u);
+    static const z62_u32 stock_rows[5]={
+        OG_SIZE_FHD60_ROW_ID,OG_SIZE_FHD50_ROW_ID,OG_SIZE_FHD30_ROW_ID,
+        OG_SIZE_FHD25_ROW_ID,OG_SIZE_FHD24_ROW_ID
+    };
+    for(z62_u32 i=0;i<5u;++i)
+        if(og_page_row(page,stock_rows[i])!=0xffffffffu)
+            ((void (*)(z62_u32,z62_u32,z62_u32))0x1063de25u)(page,stock_rows[i],0u);
     if(((z62_u32 (*)(void))0x1063f18fu)()!=1u)
         ((void (*)(z62_u32,z62_u32))0x1063bb9bu)(page,target);
     ((void (*)(z62_u32,z62_u32,z62_u32))0x1063de25u)(page,target,1u);

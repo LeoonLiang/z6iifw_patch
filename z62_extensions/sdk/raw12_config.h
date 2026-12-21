@@ -28,7 +28,7 @@ static inline z62_u32 z62_opengate_kind(void)
 {
 #if Z62_WITH_OPENGATE
     z62_u32 value=z62_user_config_get(Z62_OPENGATE_CONFIG_KEY,0u);
-    return value==2u ? 2u : (value ? 1u : 0u);
+    return value && value<=5u ? value : (value ? 1u : 0u);
 #else
     return 0u;
 #endif

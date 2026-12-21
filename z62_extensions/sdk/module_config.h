@@ -28,9 +28,6 @@
 #define MODULE_CONFIG_RAW_VOLUME_A_SLOT 23u
 #define MODULE_CONFIG_RAW_VOLUME_B_SLOT 29u
 #define MODULE_CONFIG_RAW_MOV_ON_SLOT 37u
-#if Z62_WITH_OPENGATE
-#define MODULE_CONFIG_RAW_MODE_SLOT 44u
-#endif
 #endif
 
 #if Z62_WITH_MODULE_CONFIG
@@ -53,26 +50,6 @@ static const char *const module_config_raw_mov_labels[2]={
 static z62_u32 module_config_raw_test_enabled=1;
 static z62_u32 module_config_raw_test_volume=0;
 static z62_u32 module_config_raw_test_suppress=0;
-#endif
-#if Z62_WITH_OPENGATE
-static const char *module_config_opengate_shown;
-static void module_config_opengate_refresh(void)
-{
-    const char *label=z62_opengate_label();
-    if(label==module_config_opengate_shown) return;
-    z62_menu_set_label(MODULE_CONFIG_RAW_MODE_SLOT,label);
-    module_config_opengate_shown=label;
-}
-static z62_u32 module_config_raw_toggle_opengate(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
-{
-    (void)a;(void)b;(void)c;(void)d;
-    z62_u32 next=z62_opengate_mode() ? 0u : 1u;
-    z62_u32 result=z62_user_config_set(Z62_OPENGATE_CONFIG_KEY,next);
-    if(result!=Z62_USER_CONFIG_OK) return result;
-    module_config_opengate_refresh();
-    module_config_raw_page.selected=4u;
-    return z62_native_menu_show(&module_config_raw_page);
-}
 #endif
 #endif
 static z62_u32 module_config_task[8];
@@ -205,12 +182,9 @@ static const struct z62_native_menu_item module_config_raw_items[]={
     {Z62_MENU_SLOT+MODULE_CONFIG_RAW_OFF_SLOT,0x2f60u,module_config_raw_off,0u},
     {Z62_MENU_SLOT+8u,0x2f61u,module_config_raw_12,0u},
     {Z62_MENU_SLOT+MODULE_CONFIG_RAW_VOLUME_SLOT,0x2f8au,module_config_raw_open_volume,0x435u},
-    {Z62_MENU_SLOT+MODULE_CONFIG_RAW_MOV_SLOT,0x2f8bu,module_config_raw_open_mov,0x435u},
-#if Z62_WITH_OPENGATE
-    {Z62_MENU_SLOT+MODULE_CONFIG_RAW_MODE_SLOT,0x2f91u,module_config_raw_toggle_opengate,0x435u}
-#endif
+    {Z62_MENU_SLOT+MODULE_CONFIG_RAW_MOV_SLOT,0x2f8bu,module_config_raw_open_mov,0x435u}
 };
-#define MODULE_CONFIG_RAW_ITEM_COUNT (4u + (Z62_WITH_OPENGATE ? 1u : 0u))
+#define MODULE_CONFIG_RAW_ITEM_COUNT 4u
 
 static const struct z62_native_menu_item module_config_raw_volume_items[]={
     {Z62_MENU_SLOT+MODULE_CONFIG_RAW_VOLUME_AUTO_SLOT,0x2f8cu,module_config_raw_volume_auto,0x435u},
@@ -614,10 +588,6 @@ static void module_config_worker(void *ignored)
                                    module_config_raw_volume_labels[module_config_raw_volume()]);
                 z62_menu_set_label(MODULE_CONFIG_RAW_MOV_SLOT,
                                    module_config_raw_mov_labels[module_config_raw_suppress()]);
-#if Z62_WITH_OPENGATE
-                module_config_opengate_shown=0;
-                module_config_opengate_refresh();
-#endif
                 z62_menu_set_label(MODULE_CONFIG_RAW_VOLUME_AUTO_SLOT,"Auto");
                 z62_menu_set_label(MODULE_CONFIG_RAW_VOLUME_A_SLOT,"A (CFB)");
                 z62_menu_set_label(MODULE_CONFIG_RAW_VOLUME_B_SLOT,"B (SD)");
@@ -754,9 +724,6 @@ static void module_config_worker(void *ignored)
         }
 #if Z62_RAW12_VIDEO
         if(module_config_installed) module_config_ei_refresh_labels();
-#if Z62_WITH_OPENGATE
-        if(module_config_installed) module_config_opengate_refresh();
-#endif
 #endif
 #if Z62_WITH_PIXEL_SHIFT
         if(module_config_installed)

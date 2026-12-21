@@ -596,15 +596,27 @@ static z62_u32 og_video_preset_code(void)
 
 static z62_u32 og_video_target_rate(void)
 {
-    return z62_opengate_kind()==2u ? 2u : 6u;
+    switch(z62_opengate_kind()) {
+    case 2u: return 2u;
+    case 3u: return 5u;
+    case 4u: return 4u;
+    case 5u: return 3u;
+    default: return 6u;
+    }
 }
 
 static z62_u32 og_video_target_pick(void)
 {
-    return z62_opengate_kind()==2u ? OG_VIDEO_PICK_FHD60 : OG_VIDEO_PICK_FHD24;
+    switch(z62_opengate_kind()) {
+    case 2u: return OG_VIDEO_PICK_FHD60;
+    case 3u: return OG_VIDEO_PICK_FHD25;
+    case 4u: return OG_VIDEO_PICK_FHD30;
+    case 5u: return OG_VIDEO_PICK_FHD50;
+    default: return OG_VIDEO_PICK_FHD24;
+    }
 }
 
-static z62_u32 og_video_fhd24(void)
+static z62_u32 og_video_preset_ok(void)
 {
     return og_video_preset_code()==((1u<<16)|(og_video_target_rate()<<8));
 }
@@ -640,7 +652,7 @@ static void og_video_reapply_task(void)
         ((void (*)(z62_u32))0x10315cc9u)(capture);
         if(og_byte_at(capture)!=1u || og_byte_at(capture+1u) ||
            og_byte_at(capture+0x4d4u)!=4u || og_byte_at(capture+0x4d5u)!=1u ||
-           og_byte_at(capture+0x4d6u)!=5u) {
+           og_byte_at(capture+0x4d6u)!=og_video_target_rate()) {
             ((void (*)(z62_u32,z62_u32))0x10306821u)(capture,0x51a0u);
             result=0xfffffffeu;
             goto done;
@@ -732,7 +744,7 @@ static void og_video_step(z62_u32 tt,z62_u32 want)
     z62_u32 action=og_video_pending_action;
     z62_u32 mode=og_read_u32(0xc18a7694u)&255u;
     if(action==OG_VIDEO_ACTION_OPENGATE) {
-        if(!og_video_fhd24()) {
+        if(!og_video_preset_ok()) {
             if(!og_video_preset_switch_pending) {
                 og_video_preset_switch_pending=1u;
                 og_video_call_pick(og_video_target_pick());
@@ -782,7 +794,7 @@ static void og_video_step(z62_u32 tt,z62_u32 want)
         z62_u32 ps=og_pool_state();
         if(want) {
             if(mode!=8u) { og_status=OG_STATUS_WAIT; return; }
-            if(!og_video_fhd24()) {
+            if(!og_video_preset_ok()) {
                 og_armed=0u; og_status=OG_STATUS_WAIT; return;
             }
             if(!og_active) {
@@ -841,7 +853,7 @@ static void z62_opengate_step(void)
     z62_u32 want=z62_opengate_mode();
     z62_u32 tt=og_table_base();
     z62_u32 mode=og_read_u32(0xc18a7694u)&255u;
-    if(og_video_pending_action==OG_VIDEO_ACTION_OPENGATE && !og_video_fhd24()) {
+    if(og_video_pending_action==OG_VIDEO_ACTION_OPENGATE && !og_video_preset_ok()) {
         if(!og_video_preset_switch_pending) {
             og_video_preset_switch_pending=1u;
             og_video_call_pick(og_video_target_pick());
@@ -874,7 +886,7 @@ static void z62_opengate_step(void)
             return;
         }
         if((z62_u32)(now-og_preview_refresh_tick)>=48000u*500u) {
-            if(!og_video_fhd24()) {
+            if(!og_video_preset_ok()) {
                 og_preview_refresh_tick=now;
                 og_video_call_pick(OG_VIDEO_PICK_FHD24);
             } else {
