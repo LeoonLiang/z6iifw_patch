@@ -235,7 +235,7 @@ static z62_u32 rv_preview_geometry(const struct rv_frontend_snapshot *snapshot)
        (RH_WORD(0x2038030cu)&0xffffu)!=rv_input_pitch) return 0;
     for(z62_u32 i=0;i<8;++i)
         if(RH_WORD(0x20069a50u+4u*i)!=rv_preview_slots[i%4u]) return 0;
-    return RH_WORD(0x20069a74u)==snapshot->index;
+    return 1;
 }
 
 static z62_u32 rv_preview_matches(const struct rv_frontend_snapshot *snapshot,z62_u32 index)
@@ -249,6 +249,18 @@ static z62_u32 rv_preview_matches_advanced(const struct rv_frontend_snapshot *sn
 {
     if(snapshot->index==before->index ||
        ((snapshot->index-before->index)&3u)!=1u) return 0;
+    return rv_preview_geometry(snapshot);
+}
+
+/* A slot can finish and advance the frontend index while the DMA runs. The
+ * source is the previous slot (index - 1), so one index advance still leaves
+ * it untouched; two or more advances are rejected conservatively. */
+static z62_u32 rv_preview_matches_same_or_next(const struct rv_frontend_snapshot *snapshot,
+                                               z62_u32 before_index)
+{
+    if(before_index>=4u) return 0;
+    if(snapshot->index!=before_index &&
+       ((snapshot->index-before_index)&3u)!=1u) return 0;
     return rv_preview_geometry(snapshot);
 }
 
@@ -1949,7 +1961,7 @@ static void rv_capture_step(void)
     struct rv_frontend_snapshot after;
     rv_frontend_read(&after);
     z62_u32 end_frame=__atomic_load_n(&raw12_hook_frames,__ATOMIC_ACQUIRE);
-    z62_u32 source_valid=end_frame==frame ? rv_preview_matches(&after,before.index) :
+    z62_u32 source_valid=end_frame==frame ? rv_preview_matches_same_or_next(&after,before.index) :
         (end_frame==frame+1u && rv_preview_matches_advanced(&after,&before));
 #else
     z62_u32 source_valid=RH_WORD(0x20380310u)==source && rv_stable_event(frame,source);
