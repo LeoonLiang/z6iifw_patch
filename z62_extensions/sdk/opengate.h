@@ -26,7 +26,7 @@
 #define OG_ENC_REC_VA 0xc2974dd0u
 
 #if Z62_OPENGATE_MOV
-enum { OG_PAGE_COUNT=16u, OG_SECTION_COUNT=6u, OG_POOL_PAGES=OG_PAGE_COUNT+OG_SECTION_COUNT+3u,
+enum { OG_PAGE_COUNT=17u, OG_SECTION_COUNT=6u, OG_POOL_PAGES=OG_PAGE_COUNT+OG_SECTION_COUNT+3u,
        OG_PREVIEW_PAGE_INDEX=5u };
 #else
 enum { OG_PAGE_COUNT=6u, OG_SECTION_COUNT=2u, OG_POOL_PAGES=OG_PAGE_COUNT+OG_SECTION_COUNT+3u,
@@ -239,10 +239,11 @@ static const z62_u32 og_pages[OG_PAGE_COUNT][4]={
     {0x119ca000u,0x30a39a42u,0x87e52333u,0x292u},
     {OG_PREVIEW_PAGE,0x2242e4e2u,0u,0u},
     {0x119c5000u,0x9709ea60u,0xdab3dd82u,0u},
-    {0x11992000u,0x7d8e8e61u,0xb5df42a3u,0u},
+    {0x11992000u,0x7d8e8e61u,0xb36c0b82u,0u},
     {0x10266000u,0xc7786d12u,0x6dbc0b40u,0u},
     {0x10309000u,0xa0a0c88cu,0xa21246d9u,0u},
     {0x104a4000u,0xf6087f88u,0x516d87ccu,0u},
+    {0x10477000u,0xb2b814bfu,0xaec355b7u,0u},
     {0x104be000u,0xe23f5c25u,0x32d823dcu,0u},
     {0x1091d000u,0xb51ea1c2u,0x0247bdb0u,0u},
     {0x10488000u,0x7ba55845u,0x7405aba5u,0u},
@@ -369,10 +370,10 @@ static z62_u32 og_table_match(z62_u32 tt,z62_u32 trial)
         if(!(og_half_at(0x119ca292u)==1344u && og_half_at(0x119ca294u)==2u &&
              og_half_at(0x119ca296u)==2016u &&
              og_half_at(0x119c58e8u)==2016u && og_half_at(0x119c58eau)==1344u &&
-             og_half_at(0x119921e8u)==506u && og_half_at(0x119921eau)==337u &&
-             og_half_at(0x119921f8u)==506u && og_half_at(0x119921fau)==337u &&
-             og_half_at(0x119922e4u)==253u && og_half_at(0x119922e6u)==169u &&
-             og_half_at(0x119922f4u)==253u && og_half_at(0x119922f6u)==169u &&
+             og_half_at(0x119921e8u)==504u && og_half_at(0x119921eau)==336u &&
+             og_half_at(0x119921f8u)==504u && og_half_at(0x119921fau)==336u &&
+             og_half_at(0x119922e4u)==252u && og_half_at(0x119922e6u)==168u &&
+             og_half_at(0x119922f4u)==252u && og_half_at(0x119922f6u)==168u &&
              og_half_at(0x119927e0u)==2016u && og_half_at(0x119927e2u)==1344u &&
              og_half_at(0x11992804u)==2u && og_half_at(0x11992806u)==0u &&
              og_half_at(0x11992828u)==2016u && og_half_at(0x1199282au)==1344u &&
@@ -382,6 +383,7 @@ static z62_u32 og_table_match(z62_u32 tt,z62_u32 trial)
              og_half_at(0x119928dcu)==2016u && og_half_at(0x119928deu)==1344u &&
              og_half_at(0x11992900u)==0u && og_half_at(0x11992902u)==0u &&
              og_read_u32(0x10309a88u)==0x3e3000u &&
+             og_byte_at(0x1047727eu)==0x2eu && og_byte_at(0x1047727fu)==0x26u &&
              (og_byte_at(0x10266b3cu)==0xb4u && og_byte_at(0x10266b3du)==0x21u) &&
              og_read_u32(0x104a4f04u)==0x3e3000u &&
              og_read_u32(0x104a4f08u)==0xbdd800u &&
@@ -425,10 +427,10 @@ static z62_u32 og_patch_mov_page(z62_u32 page,z62_u32 address)
         return 1u;
     }
     if(address==0x11992000u) {
-        og_store_u16(page+0x1e8u,506u); og_store_u16(page+0x1eau,337u);
-        og_store_u16(page+0x1f8u,506u); og_store_u16(page+0x1fau,337u);
-        og_store_u16(page+0x2e4u,253u); og_store_u16(page+0x2e6u,169u);
-        og_store_u16(page+0x2f4u,253u); og_store_u16(page+0x2f6u,169u);
+        og_store_u16(page+0x1e8u,504u); og_store_u16(page+0x1eau,336u);
+        og_store_u16(page+0x1f8u,504u); og_store_u16(page+0x1fau,336u);
+        og_store_u16(page+0x2e4u,252u); og_store_u16(page+0x2e6u,168u);
+        og_store_u16(page+0x2f4u,252u); og_store_u16(page+0x2f6u,168u);
         static const z62_u32 entries[2]={0x7e0u,0x894u};
         for(z62_u32 k=0;k<2u;++k) {
             z62_u32 off=entries[k];
@@ -474,6 +476,10 @@ static z62_u32 og_patch_mov_page(z62_u32 page,z62_u32 address)
         og_store_u32(page+0x5e0u,0xf000f8dfu);
         og_store_u32(page+0x5e4u,((z62_u32)og_mov_size_override)|1u);
         og_store_u32(page+0x768u,0x3e3000u);
+        return 1u;
+    }
+    if(address==0x10477000u) {
+        og_write_u8(page+0x27eu,0x2eu); og_write_u8(page+0x27fu,0x26u);
         return 1u;
     }
     if(address==0x104be000u) {
@@ -827,10 +833,9 @@ static void og_mov_diag_capture(void)
     for(z62_u32 i=0;i<6u;++i) w[184u+i]=og_read_u32(pool[i]);
     w[190]=og_read_u32(0x10309a88u);
     w[191]=og_read_u32(0x104a4f04u);
-    og_mov_diag_write();
 }
 
-static void og_mov_diag_write(void)
+static void __attribute__((unused)) og_mov_diag_write(void)
 {
     if(!og_mov_seen || og_mov_diag_written) return;
     og_mov_diag_written=1u;
