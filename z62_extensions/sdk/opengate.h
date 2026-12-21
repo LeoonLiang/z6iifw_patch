@@ -242,11 +242,11 @@ static const z62_u32 og_pages[OG_PAGE_COUNT][4]={
     {0x11992000u,0x7d8e8e61u,0xb5df42a3u,0u},
     {0x10266000u,0xc7786d12u,0x6dbc0b40u,0u},
     {0x10309000u,0xa0a0c88cu,0xa21246d9u,0u},
-    {0x104a4000u,0xf6087f88u,0x4ca69255u,0u},
-    {0x104be000u,0xe23f5c25u,0xc0158286u,0u},
+    {0x104a4000u,0xf6087f88u,0x516d87ccu,0u},
+    {0x104be000u,0xe23f5c25u,0x32d823dcu,0u},
     {0x1091d000u,0xb51ea1c2u,0x0247bdb0u,0u},
-    {0x10488000u,0x7ba55845u,0x8af88da9u,0u},
-    {0x104a7000u,0xff786314u,0x450ff399u,0u},
+    {0x10488000u,0x7ba55845u,0x7405aba5u,0u},
+    {0x104a7000u,0xff786314u,0x6e5db48eu,0u},
     {0x106be000u,0xe3d23406u,0xbf056761u,0u}
 };
 #else
@@ -268,6 +268,7 @@ static const z62_u32 og_changes[][3]={
 };
 
 static z62_u32 og_preview_code_crc;
+static z62_u32 og_mov_106_trial_crc;
 static z62_u32 og_preview_l1_address;
 static z62_u32 og_preview_l1_original;
 static z62_u32 og_preview_desc;
@@ -318,6 +319,7 @@ static z62_u32 og_page_section(z62_u32 address)
 }
 
 #if Z62_OPENGATE_MOV
+static void og_mov_size_override(void);
 static void og_store_u16(z62_u32 address,z62_u32 value)
 {
     *(volatile unsigned short *)address=(unsigned short)value;
@@ -335,6 +337,9 @@ static z62_u32 og_pages_match(z62_u32 trial)
         z62_u32 expected;
         if(trial && i==OG_PREVIEW_PAGE_INDEX) {
             expected=og_preview_code_crc;
+            if(!expected) return 0u;
+        } else if(trial && og_pages[i][0]==0x106be000u) {
+            expected=og_mov_106_trial_crc;
             if(!expected) return 0u;
         } else expected=trial ? og_pages[i][2] : og_pages[i][1];
         if(og_crc32((const unsigned char *)og_pages[i][0],4096u)!=expected) return 0u;
@@ -378,15 +383,18 @@ static z62_u32 og_table_match(z62_u32 tt,z62_u32 trial)
              og_half_at(0x11992900u)==0u && og_half_at(0x11992902u)==0u &&
              og_read_u32(0x10309a88u)==0x3e3000u &&
              (og_byte_at(0x10266b3cu)==0xb4u && og_byte_at(0x10266b3du)==0x21u) &&
-             og_read_u32(0x104a4f04u)==0x3e0400u &&
-             og_read_u32(0x104a4f08u)==0x3e0400u &&
-             og_read_u32(0x1048886cu)==0xba8c00u &&
-             og_read_u32(0x10488870u)==0x3e0400u &&
-             og_read_u32(0x10488874u)==0xba0c00u &&
-             og_read_u32(0x104a75dcu)==0xba8c00u &&
-             og_read_u32(0x106be768u)==0x3e0400u &&
+             og_read_u32(0x104a4f04u)==0x3e3000u &&
+             og_read_u32(0x104a4f08u)==0xbdd800u &&
+             og_read_u32(0x1048886cu)==0xbd8000u &&
+             og_read_u32(0x10488870u)==0x3e3000u &&
+             og_read_u32(0x10488874u)==0xba9000u &&
+             og_read_u32(0x104a75dcu)==0xbd8000u &&
+             og_read_u32(0x106be768u)==0x3e3000u &&
+             og_read_u32(0x106be5e4u)==((z62_u32)og_mov_size_override|1u) &&
              og_byte_at(0x104be46au)==0x4fu && og_byte_at(0x104be46bu)==0xf0u &&
              og_byte_at(0x104be46cu)==0x33u && og_byte_at(0x104be46du)==0x02u &&
+             og_byte_at(0x104be488u)==0x33u && og_byte_at(0x104be489u)==0x22u &&
+             og_byte_at(0x104be48cu)==0x33u && og_byte_at(0x104be48du)==0x22u &&
              og_half_at(0x1091d6d4u)==2016u && og_half_at(0x1091d6d6u)==1344u &&
              og_half_at(0x1091d6e4u)==1u && og_half_at(0x1091d7f4u)==2016u &&
              og_half_at(0x1091d7f6u)==1344u && og_half_at(0x1091d804u)==1u)) return 0u;
@@ -399,6 +407,17 @@ static z62_u32 og_table_match(z62_u32 tt,z62_u32 trial)
 }
 
 #if Z62_OPENGATE_MOV
+__attribute__((used,naked,noinline,aligned(4))) static void og_mov_size_override(void)
+{
+    __asm__ volatile(
+        "movw r0, #0x5800\n"
+        "movt r0, #0x29\n"
+        "movw r1, #0x540\n"
+        "movw r12, #0xe5e9\n"
+        "movt r12, #0x106b\n"
+        "bx r12\n");
+}
+
 static z62_u32 og_patch_mov_page(z62_u32 page,z62_u32 address)
 {
     if(address==0x119c5000u) {
@@ -438,26 +457,29 @@ static z62_u32 og_patch_mov_page(z62_u32 page,z62_u32 address)
         og_store_u32(page+0xd08u,0x5340f240u);
         og_store_u32(page+0xd0eu,0x72e0f240u);
         og_store_u32(page+0xd12u,0x5340f240u);
-        og_store_u32(page+0xf04u,0x3e0400u);
-        og_store_u32(page+0xf08u,0x3e0400u);
+        og_store_u32(page+0xf04u,0x3e3000u);
         return 1u;
     }
     if(address==0x10488000u) {
-        og_store_u32(page+0x86cu,0xba8c00u);
-        og_store_u32(page+0x870u,0x3e0400u);
-        og_store_u32(page+0x874u,0xba0c00u);
+        og_store_u32(page+0x86cu,0xbd8000u);
+        og_store_u32(page+0x870u,0x3e3000u);
+        og_store_u32(page+0x874u,0xba9000u);
         return 1u;
     }
     if(address==0x104a7000u) {
-        og_store_u32(page+0x5dcu,0xba8c00u);
+        og_store_u32(page+0x5dcu,0xbd8000u);
         return 1u;
     }
     if(address==0x106be000u) {
-        og_store_u32(page+0x768u,0x3e0400u);
+        og_store_u32(page+0x5e0u,0xf000f8dfu);
+        og_store_u32(page+0x5e4u,((z62_u32)og_mov_size_override)|1u);
+        og_store_u32(page+0x768u,0x3e3000u);
         return 1u;
     }
     if(address==0x104be000u) {
         og_store_u32(page+0x46au,0x0233f04fu);
+        og_write_u8(page+0x488u,0x33u); og_write_u8(page+0x489u,0x22u);
+        og_write_u8(page+0x48cu,0x33u); og_write_u8(page+0x48du,0x22u);
         return 1u;
     }
     if(address==0x1091d000u) {
@@ -558,6 +580,7 @@ static z62_u32 og_prepare(z62_u32 tt)
         }
         z62_u32 crc=og_crc32((const unsigned char *)page,4096u);
         if(i==OG_PREVIEW_PAGE_INDEX) og_preview_code_crc=crc;
+        else if(address==0x106be000u) og_mov_106_trial_crc=crc;
         else if(crc!=og_pages[i][2]) return 0u;
         z62_u32 index=og_page_section(address);
         if(index==0xffffffffu || !og_original_desc[index]) return 0u;
@@ -779,6 +802,9 @@ static void og_lv_diag_write(void)
 #if Z62_OPENGATE_MOV
 static z62_u32 og_mov_diag[208];
 static z62_u32 og_mov_seen,og_mov_diag_written,og_mov_file_index;
+static z62_u32 og_mov_capture_pending;
+
+static void og_mov_diag_write(void);
 
 static void og_mov_diag_capture(void)
 {
@@ -801,14 +827,13 @@ static void og_mov_diag_capture(void)
     for(z62_u32 i=0;i<6u;++i) w[184u+i]=og_read_u32(pool[i]);
     w[190]=og_read_u32(0x10309a88u);
     w[191]=og_read_u32(0x104a4f04u);
+    og_mov_diag_write();
 }
 
 static void og_mov_diag_write(void)
 {
     if(!og_mov_seen || og_mov_diag_written) return;
-    if(*(const volatile unsigned char *)RH_MOVIE_ACTIVE==1u) return;
     og_mov_diag_written=1u;
-    og_mov_diag[5]=og_read_u32(0x04266008u)-og_mov_diag[5];
     char path[16]={'A',':','\\','O','G','M','0','0','0','.','B','I','N',0,0,0};
     int file=-1;
     for(z62_u32 n=0;n<1000u && file<0;++n) {
@@ -950,9 +975,13 @@ static void og_record_apply(void)
 
 static void og_record_handler(z62_u32 events)
 {
-    if((events&1u) && z62_opengate_mode() &&
-       *(const volatile unsigned char *)RH_MOVIE_ACTIVE!=1u)
-        og_record_apply();
+    if((events&1u) && z62_opengate_mode()) {
+#if Z62_OPENGATE_MOV
+        if(og_active) og_mov_capture_pending=1u;
+#endif
+        if(*(const volatile unsigned char *)RH_MOVIE_ACTIVE!=1u)
+            og_record_apply();
+    }
     z62_u32 native=og_record_native;
     if(native) ((void (*)(z62_u32))native)(events);
 }
@@ -1093,8 +1122,13 @@ static void z62_opengate_step(void)
     z62_u32 recording=*(const volatile unsigned char *)RH_MOVIE_ACTIVE==1u;
     og_was_recording=recording;
 #if Z62_OPENGATE_MOV
-    if(recording && og_active) og_mov_diag_capture();
-    if(!recording && og_mov_seen) og_mov_diag_write();
+    if((recording || og_mov_capture_pending) && og_active) {
+        og_mov_capture_pending=0u;
+        og_mov_diag_capture();
+    } else if(!recording) og_mov_capture_pending=0u;
+    if(!recording && og_mov_seen) {
+        og_mov_seen=0u; og_mov_diag_written=0u;
+    }
 #endif
     og_video_menu_refresh_label();
     z62_u32 want=z62_opengate_mode();
