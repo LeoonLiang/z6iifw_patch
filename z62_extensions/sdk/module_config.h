@@ -645,7 +645,10 @@ static void module_config_worker(void *ignored)
                 continue;
             }
             module_config_hist_ready=1;
-            if(!module_config_guide_ready) module_config_guide_labels_write();
+            /* The guide labels share dynamic slots 10-14 with the OpenGate
+             * movie-size rows. Write them only when the guide page opens
+             * (module_config_open_guide) so a cold boot into the movie-size
+             * page keeps the OpenGate labels prepared at boot. */
             if(!module_config_guide_ready &&
                z62_native_menu_prepare(&module_config_guide_page,0,
                                        module_config_guide_items,6)) {
