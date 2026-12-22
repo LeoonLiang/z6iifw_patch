@@ -242,6 +242,41 @@ static void pxs_sleep(z62_u32 milliseconds)
     PXS_CALL(PXS_FN_SLEEP, void, z62_u32)(milliseconds);
 }
 
+#if Z62_PIXEL_SHIFT_DIAG
+static z62_u32 pxs_diag_next;
+static void pxs_diag_event(z62_u32 event,z62_u32 shot,z62_u32 grid,int x,int y,z62_u32 a,z62_u32 b)
+{
+    if(!pxs_diag_next) pxs_diag_next=(PXS_WORD(0x04266008u)/48000u)%1000u;
+    char path[16]={'A',':','\\','P','S','X','0','0','0','.','B','I','N',0,0};
+    for(z62_u32 attempt=0;attempt<50u;++attempt) {
+        z62_u32 n=pxs_diag_next%1000u; ++pxs_diag_next;
+        path[6]=(char)('0'+n/100u);
+        path[7]=(char)('0'+(n/10u)%10u);
+        path[8]=(char)('0'+n%10u);
+        if(raw12_export_exists(path)) continue;
+        int file=PXS_CALL(0x105c1897,int,const char *,z62_u32)(path,0);
+        if(file<0) continue;
+        _Alignas(64) z62_u32 data[16];
+        for(z62_u32 i=0;i<16u;++i) data[i]=0u;
+        data[0]=0x31585350u; data[1]=event; data[2]=shot; data[3]=grid;
+        data[4]=(z62_u32)x; data[5]=(z62_u32)y; data[6]=a; data[7]=b;
+        data[8]=PXS_WORD(0x04266008u); data[9]=PXS_WORD(0x04266008u);
+        data[10]=PXS_WORD(PXS_BODY_VR_STATE); data[11]=PXS_WORD(PXS_BODY_VR_STATE+0x20u);
+        data[12]=PXS_WORD(PXS_CAPTURE_PHASE); data[13]=PXS_WORD(PXS_CAPTURE_WORD4C);
+        data[14]=PXS_WORD(PXS_CAPTURE_WORD50); data[15]=PXS_WORD(0xc1869324u);
+        struct { z62_u32 kind; void *buffer; z62_u32 capacity; } req={1,data,sizeof(data)};
+        z62_u32 actual=0;
+        PXS_CALL(0x1034bdad,void,void *,z62_u32)(data,sizeof(data));
+        PXS_CALL(0x105c17e5,z62_u32,int,void *,z62_u32,z62_u32 *)(file,&req,sizeof(data),&actual);
+        PXS_CALL(0x105c1749,z62_u32,int)(file);
+        return;
+    }
+}
+#define PXS_DIAG(event,shot,grid,x,y,a,b) pxs_diag_event(event,shot,grid,x,y,a,b)
+#else
+#define PXS_DIAG(event,shot,grid,x,y,a,b) ((void)0)
+#endif
+
 static z62_u32 pxs_vr_queue_ready(void)
 {
     return PXS_HALF(0x103deb5au) == 0xb510u &&
@@ -654,6 +689,7 @@ static int pxs_wait_capture_done(z62_u32 base_b, z62_u32 base_a)
         if (__atomic_load_n(&pxs_release_callbacks, __ATOMIC_ACQUIRE)) break;
         pxs_sleep(20);
     }
+    PXS_DIAG(10u,0xffffffffu,0u,0,0,pxs_release_callbacks,pxs_release_event);
     if (!__atomic_load_n(&pxs_release_callbacks, __ATOMIC_ACQUIRE)) return 0;
     z62_u32 last_size = 0, stable = 0, file_ok = 0;
     for (z62_u32 attempt = 0; attempt < 1500u; ++attempt) {
@@ -673,10 +709,14 @@ static int pxs_wait_capture_done(z62_u32 base_b, z62_u32 base_a)
             }
             if (file_ok && pxs_capture_idle() &&
                 !PXS_WORD(PXS_BODY_VR_STATE + 0x20u) &&
-                pxs_bus_idle()) return 1;
+                pxs_bus_idle()) {
+                PXS_DIAG(11u,0xffffffffu,0u,1,0,last_size,attempt);
+                return 1;
+            }
         }
         pxs_sleep(20);
     }
+    PXS_DIAG(11u,0xffffffffu,0u,0,0,last_size,0u);
     return 0;
 }
 
@@ -740,40 +780,6 @@ static z62_u32 pxs_ticks_now(void)
     return PXS_WORD(0x04266008u);
 }
 
-#if Z62_PIXEL_SHIFT_DIAG
-static z62_u32 pxs_diag_next;
-static void pxs_diag_event(z62_u32 event,z62_u32 shot,z62_u32 grid,int x,int y,z62_u32 a,z62_u32 b)
-{
-    if(!pxs_diag_next) pxs_diag_next=(pxs_ticks_now()/48000u)%1000u;
-    char path[16]={'A',':','\\','P','S','X','0','0','0','.','B','I','N',0,0};
-    for(z62_u32 attempt=0;attempt<50u;++attempt) {
-        z62_u32 n=pxs_diag_next%1000u; ++pxs_diag_next;
-        path[6]=(char)('0'+n/100u);
-        path[7]=(char)('0'+(n/10u)%10u);
-        path[8]=(char)('0'+n%10u);
-        if(raw12_export_exists(path)) continue;
-        int file=PXS_CALL(0x105c1897,int,const char *,z62_u32)(path,0);
-        if(file<0) continue;
-        _Alignas(64) z62_u32 data[16];
-        for(z62_u32 i=0;i<16u;++i) data[i]=0u;
-        data[0]=0x31585350u; data[1]=event; data[2]=shot; data[3]=grid;
-        data[4]=(z62_u32)x; data[5]=(z62_u32)y; data[6]=a; data[7]=b;
-        data[8]=pxs_ticks_now(); data[9]=PXS_WORD(0x04266008u);
-        data[10]=PXS_WORD(PXS_BODY_VR_STATE); data[11]=PXS_WORD(PXS_BODY_VR_STATE+0x20u);
-        data[12]=PXS_WORD(PXS_CAPTURE_PHASE); data[13]=PXS_WORD(PXS_CAPTURE_WORD4C);
-        data[14]=PXS_WORD(PXS_CAPTURE_WORD50); data[15]=PXS_WORD(0xc1869324u);
-        struct { z62_u32 kind; void *buffer; z62_u32 capacity; } req={1,data,sizeof(data)};
-        z62_u32 actual=0;
-        PXS_CALL(0x1034bdad,void,void *,z62_u32)(data,sizeof(data));
-        PXS_CALL(0x105c17e5,z62_u32,int,void *,z62_u32,z62_u32 *)(file,&req,sizeof(data),&actual);
-        PXS_CALL(0x105c1749,z62_u32,int)(file);
-        return;
-    }
-}
-#define PXS_DIAG(event,shot,grid,x,y,a,b) pxs_diag_event(event,shot,grid,x,y,a,b)
-#else
-#define PXS_DIAG(event,shot,grid,x,y,a,b) ((void)0)
-#endif
 
 static int pxs_wait_gap(z62_u32 started, z62_u32 gap_ms)
 {
@@ -857,6 +863,7 @@ static int pxs_run_sequence(void)
             ok = 0;
             break;
         }
+        pxs_restore_vr_context();
         frame_started = pxs_ticks_now();
         z62_u32 release_status=pxs_capture_release();
         PXS_DIAG(4u,shot,grid,x,y,release_status,pxs_ticks_now());
