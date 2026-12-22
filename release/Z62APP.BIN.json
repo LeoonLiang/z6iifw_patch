@@ -733,6 +733,7 @@
     "raw12_video_advance2": true,
     "raw12_video_pool_probe": false,
     "opengate": true,
+    "opengate_mov": true,
     "raw12_video_mxic_window": true,
     "raw12_video_class_pool": true,
     "raw12_video_large_slots": true,

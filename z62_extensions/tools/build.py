@@ -255,6 +255,7 @@ def main():
                          raw12_video_advance2=args.raw12_video_advance2,
                          raw12_video_pool_probe=args.raw12_video_pool_probe,
                          opengate=args.opengate,
+                         opengate_mov=args.opengate_mov,
                          raw12_video_mxic_window=args.raw12_video_mxic_window,
                          raw12_video_class_pool=args.raw12_video_class_pool,
                          raw12_video_large_slots=args.raw12_video_large_slots,
