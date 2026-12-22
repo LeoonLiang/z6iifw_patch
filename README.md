@@ -40,7 +40,7 @@
 
 ### 像素位移拍摄与标定
 
-在「设定菜单 → Pixel shift shooting」选择 `Shots`（4/16）、`Format`、`Delay`、`Interval` 后执行 `Shoot`。`Interval` 的 `ASAP`（内页显示 `As Soon As Possible`）表示不额外等待固定间隔，每张释放回调后仍固定等待约 3 秒完成写卡与恢复；其他档位设置相邻曝光开始的最小间隔。电脑端可对带标签的 NEF 做内容对齐 DNG 合并，并用 `Z62PXCAL.BIN` 保存每台机身的 D7 标定偏移。完整操作、标定和排错见[像素位移拍摄与标定指南](docs/pixel-shift-guide.md)。
+在「设定菜单 → Pixel shift shooting」选择 `Shots`（4/16）、`Format`、`Delay`、`Interval` 后执行 `Shoot`。`Interval` 的 `ASAP`（内页显示 `As Soon As Possible`）表示不额外等待固定间隔，每张释放回调后仍固定等待约 3 秒完成写卡与恢复（安全下限，5 s/10 s 会延长）；其他档位设置相邻曝光开始的最小间隔。电脑端可对带标签的 NEF 做内容对齐 DNG 合并，并用 `Z62PXCAL.BIN` 保存每台机身的 D7 标定偏移。完整操作、标定和排错见[像素位移拍摄与标定指南](docs/pixel-shift-guide.md)。
 
 ### 加载状态提示
 

@@ -651,17 +651,6 @@ static void pxs_restore_properties(struct pxs_saved_properties *saved)
             pxs_set_property(saved->ids[i], saved->values[i]);
 }
 
-static int pxs_capture_idle(void)
-{
-    return PXS_BYTE(PXS_CAPTURE_PHASE) == 2u &&
-           !PXS_BYTE(PXS_CAPTURE_BUSY1) &&
-           !PXS_BYTE(PXS_CAPTURE_FLAG8) &&
-           !PXS_BYTE(PXS_CAPTURE_FLAG9) &&
-           !PXS_BYTE(PXS_CAPTURE_FLAG15) &&
-           !PXS_WORD(PXS_CAPTURE_WORD4C) &&
-           !PXS_WORD(PXS_CAPTURE_WORD50);
-}
-
 static int pxs_wait_capture_done(z62_u32 gap_ms)
 {
     for (z62_u32 attempt = 0; attempt < 30u; ++attempt) {
@@ -673,18 +662,10 @@ static int pxs_wait_capture_done(z62_u32 gap_ms)
         PXS_DIAG(11u,0xffffffffu,0u,0,0,pxs_release_event,0u);
         return 0;
     }
-    z62_u32 need = gap_ms > 1000u ? gap_ms : 1000u;
-    for (z62_u32 waited = 0u; waited < 15000u; waited += 50u) {
-        if (__atomic_load_n(&pxs_cancel, __ATOMIC_ACQUIRE)) return 0;
-        pxs_sleep(50);
-        if (waited + 50u >= need && pxs_capture_idle() &&
-            !PXS_WORD(PXS_BODY_VR_STATE + 0x20u) && pxs_bus_idle()) {
-            PXS_DIAG(11u,0xffffffffu,0u,1,0,waited + 50u,need);
-            return 1;
-        }
-    }
-    PXS_DIAG(11u,0xffffffffu,0u,0,0,0u,need);
-    return 0;
+    z62_u32 wait_ms = gap_ms > 3000u ? gap_ms : 3000u;
+    pxs_sleep(wait_ms);
+    PXS_DIAG(11u,0xffffffffu,0u,1,0,wait_ms,0u);
+    return 1;
 }
 
 static z62_u32 pxs_cal_checksum(const unsigned char *data)
