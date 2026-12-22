@@ -1,6 +1,6 @@
 [中文](README.md) | **English**
 
-# Z6II Firmware Patch
+# z6ii-cinematic
 
 ![enbyware](https://pride-badges.pony.workers.dev/static/v1?label=enbyware&labelColor=%23555&stripeWidth=8&stripeColors=FCF434%2CFFFFFF%2C9C59D1%2C2C2C2C)
 
@@ -68,6 +68,12 @@ If the same loader is already installed, this step is not needed.
 - **Remove the loader**: reinstall Nikon's original Z6II C 1.70 firmware package.
 - **Module failure**: turn the camera off, remove the memory card, and start the camera again; do not remove the card while the camera is accessing it.
 
+## Special thanks
+
++ [qemu-expeed](https://github.com/abaeyens/qemu-expeed)
++ [z7ii-extensions](https://github.com/JKWTCN/z7ii-extensions)
++ @Cookie-co0
+
 ## Star History
 
-[![Star History Chart](https://api.star-history.com/svg?repos=xioi/z6iifw_patch&type=Date)](https://star-history.com/#xioi/z6iifw_patch&Date)
+[![Star History Chart](https://api.star-history.com/svg?repos=xioi/z6ii-cinematic&type=Date)](https://star-history.com/#xioi/z6ii-cinematic&Date)

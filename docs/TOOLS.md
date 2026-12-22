@@ -1,8 +1,8 @@
 # 工具与模拟器用法（TOOLS）
 
-本文记录本项目（`z62fw_patch`）实际使用过的工具、来源、调用方式和注意事项。构建功能组合的完整参数表见[构建说明](building.md)；研究结论与内存布局证据见[研究笔记](research-notes.md)。
+本文记录本项目（`z6ii-cinematic`）实际使用过的工具、来源、调用方式和注意事项。构建功能组合的完整参数表见[构建说明](building.md)；研究结论与内存布局证据见[研究笔记](research-notes.md)。
 
-除非特别说明，命令在 `z62fw_patch` 根目录执行。本机的 qemu-expeed 与 z7ii-extensions 副本位于相邻仓库 `../nikon-fw-key-tool/other_researches/`（在 `nikon-fw-key-tool` 仓库内记作 `other_researches/`），下面按该相对路径示例。
+除非特别说明，命令在 `z6ii-cinematic` 根目录执行。本机的 qemu-expeed 与 z7ii-extensions 副本位于相邻仓库 `../nikon-fw-key-tool/other_researches/`（在 `nikon-fw-key-tool` 仓库内记作 `other_researches/`），下面按该相对路径示例。
 
 > [!NOTE]
 > 模拟器通过不等于真机验证；所有临时测试产物放 `artifacts/`（已被 `.gitignore` 忽略）。不要把 `key.json`、`sig*.json` 或 K8 等密钥材料提交到 Git。
@@ -179,7 +179,7 @@ QEMU="$PWD/.runtime/qemu-9.1.0/build/qemu-system-arm" \
 `tools/qemu_module_image.py` 会验证 `Z62M` 头、目标、长度和 CRC，按 `--load-address`（默认 `0xd1000000`）重定位并生成 `api.ram`、`module.ram` 和 `loader.json`；输出目录必须**不存在**。每次重新构建后都要重新读取 `loader.json` 的 `entry`、`memory_bytes`、`load_before`，不要复用旧参数。
 
 ```sh
-# 在 z62fw_patch 根目录
+# 在 z6ii-cinematic 根目录
 python3 tools/qemu_module_image.py artifacts/<版本>/Z62APP.BIN \
   --output /tmp/z62-qemu-img
 

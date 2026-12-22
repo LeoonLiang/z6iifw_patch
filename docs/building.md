@@ -414,18 +414,18 @@ cp -R docs "$STAGE/"
   shasum -a 256 \
     firmware/Z6_2_0170_loader.bin \
     sd/Z62APP.BIN > SHA256SUMS.txt
-  zip -r "../z62fw_patch-$VERSION.zip" \
+  zip -r "../z6ii-cinematic-$VERSION.zip" \
     README.md LICENSE docs firmware sd SHA256SUMS.txt
 )
 
-shasum -a 256 "artifacts/z62fw_patch-$VERSION.zip" \
-  > "artifacts/z62fw_patch-$VERSION.zip.sha256"
+shasum -a 256 "artifacts/z6ii-cinematic-$VERSION.zip" \
+  > "artifacts/z6ii-cinematic-$VERSION.zip.sha256"
 ```
 
 发布时建议：
 
 1. 先提交源码并创建与 `VERSION` 对应的 Git 标签，记录实际测试提交。
-2. 上传 `z62fw_patch-$VERSION.zip` 及其 `.sha256`，不要只依赖自动 Source code 附件。
+2. 上传 `z6ii-cinematic-$VERSION.zip` 及其 `.sha256`，不要只依赖自动 Source code 附件。
 3. 在 Release Notes 中写明模块构建参数，并附上对应 `.json` 清单。
 4. 链接 README 的已知问题，列出工具链版本、QEMU 范围和真机测试范围。
 5. 未验证的 EVF、录像超过 29:59、Z6II 真机视频方向文件、其他参数组合和长期稳定性不得标为已完成。

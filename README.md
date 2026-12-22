@@ -1,6 +1,6 @@
 **中文** | [English](README.en.md)
 
-# Z6II Firmware Patch
+# z6ii-cinematic
 
 ![enbyware](https://pride-badges.pony.workers.dev/static/v1?label=enbyware&labelColor=%23555&stripeWidth=8&stripeColors=FCF434%2CFFFFFF%2C9C59D1%2C2C2C2C)
 
@@ -68,6 +68,12 @@ macOS 可运行 `shasum -a 256 release/Z6_2_0170_loader.bin` 核对，Linux 使�
 - **移除加载器**：刷回尼康原厂 Z6II C 1.70 升级包。
 - **模块异常**：关机并取出存储卡后重新启动；不要在相机仍访问存储卡时拔卡。
 
+## 特别感谢
+
++ [qemu-expeed](https://github.com/abaeyens/qemu-expeed)
++ [z7ii-extensions](https://github.com/JKWTCN/z7ii-extensions)
++ @Cookie-co0
+
 ## Star History
 
-[![Star History Chart](https://api.star-history.com/svg?repos=xioi/z6iifw_patch&type=Date)](https://star-history.com/#xioi/z6iifw_patch&Date)
+[![Star History Chart](https://api.star-history.com/svg?repos=xioi/z6ii-cinematic&type=Date)](https://star-history.com/#xioi/z6ii-cinematic&Date)
