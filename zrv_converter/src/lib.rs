@@ -691,6 +691,7 @@ fn write_dng(
     bits: u32,
     neutral: Option<Vec<Rational>>,
     baseline_exposure: Option<Rational>,
+    frame_rate: Option<Rational>,
     force: bool,
 ) -> Result<(), Error> {
     if path.exists() && !force {
@@ -777,20 +778,18 @@ fn write_dng(
         pack_u32(&mut v, &[0, 0, height as u32, width as u32]);
         v
     });
-    e(50830, 4, 2, {
+    e(50718, 5, 2, rational_bytes(
+        &[Rational(1, 1), Rational(1, 1)],
+        false,
+    ));
+    e(50719, 4, 2, {
         let mut v = Vec::new();
-        pack_u32(&mut v, &[4, 4]);
+        pack_u32(&mut v, &[0, 0]);
         v
     });
-    e(50831, 4, 2, {
+    e(50720, 4, 2, {
         let mut v = Vec::new();
-        pack_u32(
-            &mut v,
-            &[
-                width.saturating_sub(8) as u32,
-                height.saturating_sub(8) as u32,
-            ],
-        );
+        pack_u32(&mut v, &[width as u32, height as u32]);
         v
     });
     if let Some(v) = black {
@@ -801,6 +800,12 @@ fn write_dng(
     }
     if let Some(v) = baseline_exposure {
         e(50730, 10, 1, rational_bytes(&[v], true));
+    }
+    if let Some(v) = frame_rate {
+        if v.0 <= 0 || v.1 <= 0 {
+            return Err(Error::Invalid("frame rate must be positive".into()));
+        }
+        e(51044, 10, 1, rational_bytes(&[v], true));
     }
     entries.sort_by_key(|x| x.0);
     let type_size = |k: u16| match k {
@@ -1073,6 +1078,7 @@ pub fn convert_file(
             Some(g) => Some(wb_neutral(g, options.profile.as_ref())?),
             None => None,
         };
+        let frame_rate = Rational(fps_n as i32, frame_step as i32);
         write_dng(
             &path,
             &raw,
@@ -1084,6 +1090,7 @@ pub fn convert_file(
             bits,
             neutral,
             baseline_exposure.clone(),
+            Some(frame_rate),
             options.force,
         )?;
         outputs.push(path);
@@ -1398,7 +1405,7 @@ mod tests {
         let temp = std::env::temp_dir().join(format!("zrv-converter-{}.dng", std::process::id()));
         let _ = fs::remove_file(&temp);
         let pixels = vec![1u16, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
-        write_dng(&temp, &pixels, 4, 4, None, Some(15), 1023, 10, None, Some(Rational(6, 3)), false).unwrap();
+        write_dng(&temp, &pixels, 4, 4, None, Some(15), 1023, 10, None, Some(Rational(6, 3)), Some(Rational(30000, 1001)), false).unwrap();
         let data = fs::read(&temp).unwrap();
         let ifd = u32::from_le_bytes(data[4..8].try_into().unwrap()) as usize;
         let count = u16::from_le_bytes(data[ifd..ifd + 2].try_into().unwrap()) as usize;
@@ -1418,6 +1425,45 @@ mod tests {
         let numerator = i32::from_le_bytes(data[baseline.2 as usize..baseline.2 as usize + 4].try_into().unwrap());
         let denominator = i32::from_le_bytes(data[baseline.2 as usize + 4..baseline.2 as usize + 8].try_into().unwrap());
         assert_eq!((numerator, denominator), (6, 3));
+        assert!(!tags.contains_key(&50830) && !tags.contains_key(&50831));
+        assert_eq!(tags[&50719].0, 4);
+        assert_eq!(tags[&50719].1, 2);
+        let origin_offset = tags[&50719].2 as usize;
+        assert_eq!(
+            (
+                u32::from_le_bytes(data[origin_offset..origin_offset + 4].try_into().unwrap()),
+                u32::from_le_bytes(data[origin_offset + 4..origin_offset + 8].try_into().unwrap())
+            ),
+            (0, 0)
+        );
+        let crop_offset = tags[&50720].2 as usize;
+        assert_eq!(
+            (
+                u32::from_le_bytes(data[crop_offset..crop_offset + 4].try_into().unwrap()),
+                u32::from_le_bytes(data[crop_offset + 4..crop_offset + 8].try_into().unwrap())
+            ),
+            (4, 4)
+        );
+        let scale_offset = tags[&50718].2 as usize;
+        assert_eq!(
+            (
+                u32::from_le_bytes(data[scale_offset..scale_offset + 4].try_into().unwrap()),
+                u32::from_le_bytes(data[scale_offset + 4..scale_offset + 8].try_into().unwrap()),
+                u32::from_le_bytes(data[scale_offset + 8..scale_offset + 12].try_into().unwrap()),
+                u32::from_le_bytes(data[scale_offset + 12..scale_offset + 16].try_into().unwrap())
+            ),
+            (1, 1, 1, 1)
+        );
+        let fps = tags[&51044];
+        assert_eq!((fps.0, fps.1), (10, 1));
+        let fps_offset = fps.2 as usize;
+        assert_eq!(
+            (
+                i32::from_le_bytes(data[fps_offset..fps_offset + 4].try_into().unwrap()),
+                i32::from_le_bytes(data[fps_offset + 4..fps_offset + 8].try_into().unwrap())
+            ),
+            (30000, 1001)
+        );
         let off = tags[&273].2 as usize;
         assert_eq!(
             u16::from_le_bytes(data[off..off + 2].try_into().unwrap()),

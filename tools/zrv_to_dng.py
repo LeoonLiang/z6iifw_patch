@@ -90,7 +90,8 @@ def pack_values(kind, values):
 
 
 def write_dng(path, raw, force=False, profile=None, black_level=None, white_level=None,
-              source_bits=12, as_shot_neutral=None, baseline_exposure=None):
+              source_bits=12, as_shot_neutral=None, baseline_exposure=None,
+              frame_rate=None):
     if path.exists() and not force:
         raise FileExistsError(f'{path} exists; use --force to replace it')
     height, width = raw.shape
@@ -118,7 +119,8 @@ def write_dng(path, raw, force=False, profile=None, black_level=None, white_leve
         (50707, 1, 4, bytes((1, 1, 0, 0))), (50708, 2, 0, f'NIKON Z 6_2 RAW{source_bits}'),
         (50710, 1, 3, bytes((0, 1, 2))), (50711, 3, 1, 1), (50717, 4, 1, white_level),
         (50721, 10, 9, matrix), (50778, 3, 1, illuminant), (50829, 4, 4, (0, 0, height, width)),
-        (50830, 4, 2, (4, 4)), (50831, 4, 2, (width - 8, height - 8)),
+        (50718, 5, 2, ((1, 1), (1, 1))), (50719, 4, 2, (0, 0)),
+        (50720, 4, 2, (width, height)),
     ]
     if profile or black_level is not None:
         black_level = black_level if black_level is not None else profile['black_level']
@@ -135,6 +137,12 @@ def write_dng(path, raw, force=False, profile=None, black_level=None, white_leve
         if not isinstance(numerator, int) or not isinstance(denominator, int) or denominator <= 0:
             raise ValueError('BaselineExposure must be an integer rational')
         entries.append((50730, 10, 1, [(numerator, denominator)]))
+    if frame_rate is not None:
+        numerator, denominator = frame_rate
+        if not isinstance(numerator, int) or not isinstance(denominator, int) \
+                or numerator <= 0 or denominator <= 0:
+            raise ValueError('FrameRate must be a positive rational')
+        entries.append((51044, 10, 1, [(numerator, denominator)]))
     entries.sort(key=lambda entry: entry[0])
     prepared = []
     external = bytearray()
@@ -486,7 +494,7 @@ def main():
         baseline = ((exposure_index['offset_thirds'], 3)
                     if exposure_index is not None else None)
         write_dng(path, raw, args.force, profile, black_level, white_level, effective_bits, neutral,
-                  baseline)
+                  baseline, frame_rate=(fps_num, frame_step))
         outputs.append(path)
         ordinals.append(ordinal)
         if args.limit and len(outputs) >= args.limit:

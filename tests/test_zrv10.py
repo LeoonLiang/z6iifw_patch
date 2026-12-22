@@ -60,6 +60,26 @@ def dng_tags(path):
     return tags
 
 
+def dng_field(path, wanted):
+    data = path.read_bytes()
+    offset = struct.unpack_from('<I', data, 4)[0]
+    count = struct.unpack_from('<H', data, offset)[0]
+    sizes = {1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 10: 8}
+    for index in range(count):
+        entry = offset + 2 + index * 12
+        tag, kind, n = struct.unpack_from('<HHI', data, entry)
+        if tag != wanted:
+            continue
+        size = sizes[kind] * n
+        if size <= 4:
+            value = data[entry + 8:entry + 8 + size]
+        else:
+            pointer = struct.unpack_from('<I', data, entry + 8)[0]
+            value = data[pointer:pointer + size]
+        return kind, n, value
+    return None
+
+
 def synthetic_zrv():
     data = bytearray(PAGE_BYTES)
     header = [0] * 28
@@ -180,11 +200,22 @@ class Zrv10Tests(unittest.TestCase):
         np.testing.assert_array_equal(decoded, expected)
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / 'frame.dng'
-            write_dng(output, decoded, black_level=15, source_bits=10)
+            write_dng(output, decoded, black_level=15, source_bits=10,
+                      frame_rate=(60000, 1001))
             tags = dng_tags(output)
             self.assertEqual(tags[50714], 15)
             self.assertEqual(tags[50717], 1023)
             self.assertIn(b'NIKON Z 6_2 RAW10\0', output.read_bytes())
+            self.assertNotIn(50830, tags)
+            self.assertNotIn(50831, tags)
+            self.assertEqual(dng_field(output, 50718),
+                             (5, 2, struct.pack('<4I', 1, 1, 1, 1)))
+            self.assertEqual(dng_field(output, 50719),
+                             (4, 2, struct.pack('<2I', 0, 0)))
+            self.assertEqual(dng_field(output, 50720),
+                             (4, 2, struct.pack('<2I', 16, 16)))
+            self.assertEqual(dng_field(output, 51044),
+                             (10, 1, struct.pack('<2i', 60000, 1001)))
 
     def test_exposure_index_metadata_and_dng_baseline(self):
         data = bytearray(PAGE_BYTES)
