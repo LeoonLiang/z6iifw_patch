@@ -19,15 +19,6 @@
 #ifndef Z62_OPENGATE_PHOTO_QUIET
 #define Z62_OPENGATE_PHOTO_QUIET 1
 #endif
-#ifndef Z62_OPENGATE_BSS_PAD
-#define Z62_OPENGATE_BSS_PAD 0
-#endif
-#ifndef Z62_OPENGATE_NO_PHOTO_APPLY
-#define Z62_OPENGATE_NO_PHOTO_APPLY 0
-#endif
-#ifndef Z62_OPENGATE_MOV_PHOTO_APPLY
-#define Z62_OPENGATE_MOV_PHOTO_APPLY 0
-#endif
 
 #ifndef Z62_OPENGATE_DIAG
 #define Z62_OPENGATE_DIAG 0
@@ -338,9 +329,6 @@ static z62_u32 og_safe_for(z62_u32 tt,z62_u32 ps,z62_u32 trial)
     return mode!=8u && mode!=11u && og_safe_idle(tt,ps);
 }
 
-#if Z62_OPENGATE_BSS_PAD
-__attribute__((used)) static volatile unsigned char og_bss_pad[104u*1024u];
-#endif
 static _Alignas(64) unsigned char og_pool[OG_POOL_PAGES*4096u];
 static z62_u32 og_original_desc[OG_SECTION_COUNT];
 static z62_u32 og_alternate_desc[OG_SECTION_COUNT];
@@ -2688,25 +2676,7 @@ static void z62_opengate_step(void)
         } else og_status=OG_STATUS_ERR_RESTORE;
         return;
     }
-#if Z62_OPENGATE_MOV && !Z62_OPENGATE_MOV_PHOTO_APPLY
-    og_photo_count=0;
-    if(og_active) {
-        if(!og_photo_ok() || og_enc_handles_active()) { og_status=OG_STATUS_WAIT; return; }
-        z62_u32 ps=og_pool_state();
-        if(!ps || !og_safe_photo(tt,ps)) { og_status=OG_STATUS_WAIT; return; }
-        if(og_apply(tt,0u,ps)) {
-            og_active=0u; og_staged=og_pb_installed; og_armed=0u; og_status=OG_STATUS_OFF;
-        } else og_status=OG_STATUS_ERR_RESTORE;
-        return;
-    }
-    if(og_video_pending_action==OG_VIDEO_ACTION_OPENGATE) {
-        og_video_pending_action=OG_VIDEO_ACTION_NONE;
-        og_video_preset_switch_pending=0u;
-    }
-    og_status=(want || og_video_pending_action) ? OG_STATUS_WAIT : OG_STATUS_OFF;
-    return;
-#else
-#if Z62_OPENGATE_NO_PHOTO_APPLY
+#if Z62_OPENGATE_MOV
     og_photo_count=0;
     if(og_active) {
         if(!og_photo_ok() || og_enc_handles_active()) { og_status=OG_STATUS_WAIT; return; }
@@ -2778,7 +2748,6 @@ static void z62_opengate_step(void)
         og_video_preset_switch_pending=0u;
     }
     og_video_menu_refresh_label();
-#endif
 #endif
 }
 
