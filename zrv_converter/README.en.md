@@ -38,7 +38,7 @@ Windows executables have an `.exe` suffix. On macOS, launch the GUI with:
 ./target/release/zrv-converter-gui
 ```
 
-The GUI selects input ZRV, DNG prefix, optional WAV output and color profile, dropped-frame handling, frame limit, and overwrite permission. Selecting a file immediately parses and displays the “EI 指数” line. Conversion runs in a background thread with progress displayed. Completion shows output count, missing-frame count and percentage, inserted and skipped frames, and repeated source payloads. Select an input and click “仅分析丢帧 / 重复帧” to analyze the whole clip without converting it. Current UI labels are Chinese.
+The GUI selects input ZRV, DNG prefix, optional WAV output and color profile, dropped-frame handling, frame limit, and overwrite permission. Selecting a file immediately parses and displays the resolution, frame rate, and “EI 指数” line, and decodes the first frame into a small preview window. Conversion runs in a background thread with progress displayed. Completion shows output count, missing-frame count and percentage, inserted and skipped frames, and repeated source payloads. Select an input and click “仅分析丢帧 / 重复帧” to analyze the whole clip without converting it. Current UI labels are Chinese.
 
 ## GitHub builds and releases
 

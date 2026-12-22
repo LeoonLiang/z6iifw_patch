@@ -85,6 +85,158 @@ pub fn exposure_index_summary(value: Option<&ExposureIndex>) -> String {
     }
 }
 
+#[derive(Clone, Debug, Serialize)]
+pub struct ZrvHeaderInfo {
+    pub source: [u32; 3],
+    pub width: u32,
+    pub height: u32,
+    pub crop: [u32; 2],
+    pub code_bits: u32,
+    pub effective_bits: u32,
+    pub fps_numerator: u32,
+    pub fps_denominator: u32,
+    pub cfa: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct ZrvPreview {
+    pub info: ZrvHeaderInfo,
+    pub ordinal: u32,
+    pub width: usize,
+    pub height: usize,
+    pub rgba: Vec<u8>,
+}
+
+fn header_info_from_words(h: &[u32]) -> ZrvHeaderInfo {
+    let bits = if h[15] == 0 { 12 } else { h[15] };
+    ZrvHeaderInfo {
+        source: [h[4], h[5], h[6]],
+        width: h[11],
+        height: h[12],
+        crop: [h[13], h[14]],
+        code_bits: h[7],
+        effective_bits: bits,
+        fps_numerator: h[8],
+        fps_denominator: h[9],
+        cfa: "RGGB".into(),
+    }
+}
+
+pub fn read_header_info(input: &Path) -> Result<ZrvHeaderInfo, Error> {
+    let mut file = fs::File::open(input)?;
+    let file_len = file.metadata()?.len() as usize;
+    let header = read_header_page(&mut file, file_len)?;
+    let h = zrv_header(&header)?;
+    Ok(header_info_from_words(&h))
+}
+
+fn preview_frame_location(
+    file: &mut fs::File,
+    file_len: usize,
+    width: usize,
+    height: usize,
+) -> Result<(u32, usize, usize), Error> {
+    let max_payload = width * height * 19 / 8;
+    let mut offset = PAGE;
+    let mut block_header = [0u8; 64];
+    while offset + 64 <= file_len {
+        read_at(file, offset, &mut block_header)?;
+        let b = words(&block_header, 0, 16)?;
+        if b[1] != 64 {
+            return Err(Error::Invalid(format!("invalid block header at {offset}")));
+        }
+        if b[0] == MXIC_MAGIC {
+            if b[2] as usize != PAGE || offset + PAGE > file_len {
+                return Err(Error::Invalid("invalid MXIC block".into()));
+            }
+            offset += b[2] as usize;
+            continue;
+        }
+        if b[0] == END_MAGIC {
+            break;
+        }
+        if b[0] == AUDIO_MAGIC {
+            let size = align_page(64 + 12 * b[4] as usize + 4 * b[6] as usize);
+            if !(1..=25).contains(&b[4]) || b[2] as usize != size || offset + size > file_len {
+                return Err(Error::Invalid("invalid audio timing block".into()));
+            }
+            offset += size;
+            continue;
+        }
+        if b[0] != FRAME_MAGIC
+            || b[2] as usize > max_payload
+            || !(b[15] == 1 || b[15] == 3)
+        {
+            return Err(Error::Invalid(format!("invalid frame record at {offset}")));
+        }
+        let span = align_page(64 + b[2] as usize);
+        if offset + span > file_len {
+            break;
+        }
+        if b[15] == 1 && b[2] != 0 {
+            return Ok((b[3], offset + 64, b[2] as usize));
+        }
+        offset += span;
+    }
+    Err(Error::Invalid("ZRV contains no complete frame".into()))
+}
+
+pub fn preview_first_frame(input: &Path, max_dim: usize) -> Result<ZrvPreview, Error> {
+    let mut file = fs::File::open(input)?;
+    let file_len = file.metadata()?.len() as usize;
+    let header = read_header_page(&mut file, file_len)?;
+    let h = zrv_header(&header)?;
+    let info = header_info_from_words(&h);
+    let width = info.width as usize;
+    let height = info.height as usize;
+    let (ordinal, offset, length) = preview_frame_location(&mut file, file_len, width, height)?;
+    let mut payload = vec![0u8; length];
+    read_at(&mut file, offset, &mut payload)?;
+    let raw = decode_nef(&payload, width, height, 512, 4)?;
+    let profile = ColorProfile::liveview_default().ok();
+    let (black, white) = dng_levels(profile.as_ref(), None, info.effective_bits);
+    let black = black.unwrap_or(0);
+    let target = max_dim.max(16) as f32;
+    let scale = (width.max(height) as f32 / target).max(1.0);
+    let out_w = ((width as f32 / scale).round() as usize).max(1);
+    let out_h = ((height as f32 / scale).round() as usize).max(1);
+    let mut rgba = vec![0u8; out_w * out_h * 4];
+    let span = (white.max(black + 1) - black) as f32;
+    let tone = |v: u16| -> u8 {
+        let x = ((v as f32 - black as f32) / span).clamp(0.0, 1.0);
+        (x.sqrt() * 255.0).round() as u8
+    };
+    for oy in 0..out_h {
+        let sy = (((oy as f32 + 0.5) * height as f32 / out_h as f32) as usize)
+            .min(height.saturating_sub(1))
+            & !1usize;
+        let y = sy.min(height.saturating_sub(2));
+        for ox in 0..out_w {
+            let sx = (((ox as f32 + 0.5) * width as f32 / out_w as f32) as usize)
+                .min(width.saturating_sub(1))
+                & !1usize;
+            let x = sx.min(width.saturating_sub(2));
+            let r = raw[y * width + x];
+            let g1 = raw[y * width + x + 1];
+            let g2 = raw[(y + 1) * width + x];
+            let b = raw[(y + 1) * width + x + 1];
+            let g = ((g1 as u32 + g2 as u32) / 2) as u16;
+            let i = (oy * out_w + ox) * 4;
+            rgba[i] = tone(r);
+            rgba[i + 1] = tone(g);
+            rgba[i + 2] = tone(b);
+            rgba[i + 3] = 255;
+        }
+    }
+    Ok(ZrvPreview {
+        info,
+        ordinal,
+        width: out_w,
+        height: out_h,
+        rgba,
+    })
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, clap::ValueEnum)]
 #[serde(rename_all = "kebab-case")]
 pub enum DroppedFrameMode {

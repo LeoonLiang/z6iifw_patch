@@ -8,13 +8,33 @@ use std::{
     thread,
 };
 use zrv_converter::{
-    convert_file, exposure_index_summary, probe_file, read_header_exposure_index, ColorProfile,
-    ConvertOptions, DroppedFrameMode,
+    convert_file, exposure_index_summary, preview_first_frame, probe_file,
+    read_header_exposure_index, read_header_info, ColorProfile, ConvertOptions, DroppedFrameMode,
+    ZrvPreview,
 };
 
 enum GuiMessage {
     Progress(usize, usize),
     Finished(Result<String, String>),
+}
+
+struct PreviewResult {
+    path: PathBuf,
+    result: Result<ZrvPreview, String>,
+}
+
+fn format_frame_rate(numerator: u32, denominator: u32) -> String {
+    if numerator == 0 || denominator == 0 {
+        return "未知".into();
+    }
+    let value = numerator as f64 / denominator as f64;
+    let text = format!("{value:.3}");
+    let text = text.trim_end_matches('0').trim_end_matches('.');
+    if denominator == 1 {
+        format!("{text} fps")
+    } else {
+        format!("{text} fps ({numerator}/{denominator})")
+    }
 }
 
 struct App {
@@ -27,6 +47,11 @@ struct App {
     limit: String,
     status: String,
     ei_summary: String,
+    resolution: String,
+    frame_rate: String,
+    preview_status: String,
+    preview_texture: Option<egui::TextureHandle>,
+    preview_receiver: Option<Receiver<PreviewResult>>,
     progress: f32,
     receiver: Option<Receiver<GuiMessage>>,
 }
@@ -43,6 +68,11 @@ impl Default for App {
             limit: String::new(),
             status: "请选择 ZRV 文件".into(),
             ei_summary: "曝光指数: 未记录".into(),
+            resolution: "—".into(),
+            frame_rate: "—".into(),
+            preview_status: "选择文件后显示首帧预览".into(),
+            preview_texture: None,
+            preview_receiver: None,
             progress: 0.0,
             receiver: None,
         }
@@ -51,6 +81,39 @@ impl Default for App {
 
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        if let Some(rx) = &self.preview_receiver {
+            match rx.try_recv() {
+                Ok(message) => {
+                    self.preview_receiver = None;
+                    if self.input.as_deref() == Some(message.path.as_path()) {
+                        match message.result {
+                            Ok(preview) => {
+                                let image = egui::ColorImage::from_rgba_unmultiplied(
+                                    [preview.width, preview.height],
+                                    &preview.rgba,
+                                );
+                                self.preview_texture = Some(ctx.load_texture(
+                                    "zrv-first-frame",
+                                    image,
+                                    egui::TextureOptions::LINEAR,
+                                ));
+                                self.preview_status = format!(
+                                    "首帧 #{} · {}×{}",
+                                    preview.ordinal, preview.width, preview.height
+                                );
+                            }
+                            Err(error) => {
+                                self.preview_texture = None;
+                                self.preview_status = format!("首帧预览失败: {error}");
+                            }
+                        }
+                    }
+                    ctx.request_repaint();
+                }
+                Err(mpsc::TryRecvError::Disconnected) => self.preview_receiver = None,
+                Err(mpsc::TryRecvError::Empty) => ctx.request_repaint(),
+            }
+        }
         if let Some(rx) = &self.receiver {
             let mut finished = false;
             while let Ok(message) = rx.try_recv() {
@@ -82,6 +145,11 @@ impl eframe::App for App {
                 ui.label("输入");
                 if ui.button("选择 ZRV…").clicked() {
                     self.input = FileDialog::new().add_filter("ZRV", &["zrv"]).pick_file();
+                    self.preview_texture = None;
+                    self.preview_receiver = None;
+                    self.resolution = "—".into();
+                    self.frame_rate = "—".into();
+                    self.preview_status = "选择文件后显示首帧预览".into();
                     self.ei_summary = match &self.input {
                         Some(path) => match read_header_exposure_index(path) {
                             Ok(value) => exposure_index_summary(value.as_ref()),
@@ -89,14 +157,60 @@ impl eframe::App for App {
                         },
                         None => "曝光指数: 未记录".into(),
                     };
+                    if let Some(path) = &self.input {
+                        match read_header_info(path) {
+                            Ok(info) => {
+                                self.resolution = format!("{}×{}", info.width, info.height);
+                                self.frame_rate = format_frame_rate(
+                                    info.fps_numerator,
+                                    info.fps_denominator,
+                                );
+                                self.preview_status = "正在读取首帧…".into();
+                                let path = path.clone();
+                                let (tx, rx) = mpsc::channel();
+                                self.preview_receiver = Some(rx);
+                                thread::spawn(move || {
+                                    let message = PreviewResult {
+                                        path: path.clone(),
+                                        result: preview_first_frame(&path, 360).map_err(|e| e.to_string()),
+                                    };
+                                    let _ = tx.send(message);
+                                });
+                            }
+                            Err(error) => {
+                                self.preview_status = format!("文件头解析失败: {error}");
+                            }
+                        }
+                    }
                 }
                 if let Some(p) = &self.input {
                     ui.label(p.display().to_string());
                 }
             });
             ui.horizontal(|ui| {
+                ui.label("分辨率");
+                ui.label(&self.resolution);
+                ui.separator();
+                ui.label("帧率");
+                ui.label(&self.frame_rate);
+            });
+            ui.horizontal(|ui| {
                 ui.label("EI 指数");
                 ui.label(&self.ei_summary);
+            });
+            ui.group(|ui| {
+                ui.set_max_width(380.0);
+                ui.horizontal(|ui| {
+                    ui.strong("首帧预览");
+                    ui.label(&self.preview_status);
+                });
+                if let Some(texture) = &self.preview_texture {
+                    let size = texture.size_vec2();
+                    ui.add(egui::Image::new(egui::load::SizedTexture::new(
+                        texture.id(),
+                        size,
+                    )));
+                }
             });
             ui.horizontal(|ui| {
                 ui.label("输出");
