@@ -160,6 +160,7 @@ static z62_u32 movie_limit_capacity(z62_u32 config)
     if (!hi && lo<=reserve) return 0;
     hi-=lo<reserve;
     lo-=reserve;
+    z62_u32 raw_lo=lo,raw_hi=hi;
     if (!ML_BYTE(config+4) && ML_BYTE(config+6)<=1 && !ML_BYTE(volume+0x1c) && hi) {
         lo=0xffffffffu;
         hi=0;
@@ -171,7 +172,7 @@ static z62_u32 movie_limit_capacity(z62_u32 config)
     if(movie_limit_raw_enabled()) {
         z62_u32 entry[8];
         if(movie_limit_format(config,entry))
-            duration=movie_limit_raw_duration(config,lo,hi,volume_word,entry);
+            duration=movie_limit_raw_duration(config,raw_lo,raw_hi,volume_word,entry);
     }
 #endif
     return duration>ML_MAX_MS ? ML_MAX_MS : duration;
