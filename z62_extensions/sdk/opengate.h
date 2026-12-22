@@ -25,6 +25,9 @@
 #ifndef Z62_OPENGATE_NO_PHOTO_APPLY
 #define Z62_OPENGATE_NO_PHOTO_APPLY 0
 #endif
+#ifndef Z62_OPENGATE_MOV_PHOTO_APPLY
+#define Z62_OPENGATE_MOV_PHOTO_APPLY 0
+#endif
 
 #ifndef Z62_OPENGATE_DIAG
 #define Z62_OPENGATE_DIAG 0
@@ -2685,7 +2688,7 @@ static void z62_opengate_step(void)
         } else og_status=OG_STATUS_ERR_RESTORE;
         return;
     }
-#if Z62_OPENGATE_MOV
+#if Z62_OPENGATE_MOV && !Z62_OPENGATE_MOV_PHOTO_APPLY
     og_photo_count=0;
     if(og_active) {
         if(!og_photo_ok() || og_enc_handles_active()) { og_status=OG_STATUS_WAIT; return; }
