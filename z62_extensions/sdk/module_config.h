@@ -139,6 +139,9 @@ static z62_u32 module_config_raw_set_suppress(z62_u32 suppress)
     z62_u32 result=z62_user_config_set(Z62_RAW12_SUPPRESS_MOV_CONFIG_KEY,suppress);
 #endif
     if(result!=Z62_USER_CONFIG_OK) return result;
+#ifdef Z62_MOVIE_SINK_H
+    movie_sink_refresh();
+#endif
     z62_menu_set_label(MODULE_CONFIG_RAW_MOV_SLOT,module_config_raw_mov_labels[suppress]);
     return module_config_raw_show(&module_config_raw_page,3u);
 }

@@ -419,17 +419,28 @@ static int rv_mxic_submit_hook(void *protocol,z62_u32 ns,void *packet,void *even
     rv_mxic_win.last_bytes=bytes;
     rv_mxic_win.last_address=address;
     rv_mxic_win.last_event=(z62_u32)event;
+    z62_u32 sp=rv_mxic_sp();
+    int foreign=rv_mxic_anchor-sp>=4096u;
     if(event) {
         ++rv_mxic_win.rej_event;
+        if(foreign) {
+            z62_u32 target=rv_mxic_restore_control;
+            if(target && RH_WORD(RVM_CONTROL)==0u) rv_mxic_set(target);
+        }
         return RH_CALL(rv_mxic_orig_submit,int,void *,z62_u32,void *,void *)(protocol,ns,packet,event);
     }
     if(caller!=0x1051676au) {
         ++rv_mxic_win.rej_caller;
+        if(foreign) {
+            z62_u32 target=rv_mxic_restore_control;
+            if(target && RH_WORD(RVM_CONTROL)==0u) rv_mxic_set(target);
+        }
         return RH_CALL(rv_mxic_orig_submit,int,void *,z62_u32,void *,void *)(protocol,ns,packet,event);
     }
-    z62_u32 sp=rv_mxic_sp();
-    if(rv_mxic_anchor-sp>=4096u) {
+    if(foreign) {
         ++rv_mxic_win.rej_stack;
+        z62_u32 target=rv_mxic_restore_control;
+        if(target && RH_WORD(RVM_CONTROL)==0u) rv_mxic_set(target);
         return RH_CALL(rv_mxic_orig_submit,int,void *,z62_u32,void *,void *)(protocol,ns,packet,event);
     }
     ++rv_mxic_win.accepted;
@@ -543,8 +554,7 @@ static z62_u32 raw12_export_write(int file,void *buffer,z62_u32 size)
 #if Z62_RAW12_VIDEO_MXIC_WINDOW
         int rv_mxic_coarse=0;
         z62_u32 rv_mxic_t0=0;
-        int rv_mxic_mixed_off=z62_raw12_suppress_mov()==0u;
-        if(rv_mxic_win.probe_done && !rv_mxic_mixed_off) {
+        if(rv_mxic_win.probe_done) {
             rv_mxic_anchor=rv_mxic_sp();
             rv_mxic_buf_begin=(z62_u32)request.buffer;
             rv_mxic_buf_end=rv_mxic_buf_begin+count;
@@ -556,16 +566,12 @@ static z62_u32 raw12_export_write(int file,void *buffer,z62_u32 size)
         }
 #endif
 #if Z62_RAW12_VIDEO_DIRECT_WRITE
-        z62_u32 result;
-        if(z62_raw12_suppress_mov()==0u)
-            result=RH_CALL(0x105c17e5,z62_u32,int,void *,z62_u32,z62_u32 *)(file,&request,count,&actual);
-        else
-            result=RH_CALL(0x104739c9,z62_u32,int,const void *,z62_u32,z62_u32 *)(file,request.buffer,count,&actual);
+        z62_u32 result=RH_CALL(0x104739c9,z62_u32,int,const void *,z62_u32,z62_u32 *)(file,request.buffer,count,&actual);
 #else
         z62_u32 result=RH_CALL(0x105c17e5,z62_u32,int,void *,z62_u32,z62_u32 *)(file,&request,count,&actual);
 #endif
 #if Z62_RAW12_VIDEO_MXIC_WINDOW
-        if(rv_mxic_win.probe_done && !rv_mxic_mixed_off) {
+        if(rv_mxic_win.probe_done) {
             __atomic_store_n(&rv_mxic_active,0u,__ATOMIC_RELEASE);
             if(rv_mxic_coarse) rv_mxic_end((result || actual!=count) ? 0u : actual,RH_WORD(RH_TICK)-rv_mxic_t0);
         }

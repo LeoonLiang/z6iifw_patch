@@ -16,10 +16,16 @@ static z62_u32 ms_installed;
 static z62_u32 ms_discarded_bytes;
 static z62_u32 ms_opens;
 
+static z62_u32 ms_want(void)
+{
+    return z62_raw12_suppress_mov() &&
+           z62_user_config_get(Z62_RAW12_CONFIG_KEY,1u);
+}
+
 static int ms_open(const void *context,z62_u32 mode)
 {
     const z62_u32 caller=(z62_u32)__builtin_return_address(0)&~1u;
-    if(caller==MS_OPEN_RETURN && mode==1u && ms_enabled) {
+    if(caller==MS_OPEN_RETURN && mode==1u && ms_want()) {
         ++ms_opens;
         return (int)MS_SINK_HANDLE;
     }
@@ -72,8 +78,7 @@ static z62_u32 movie_sink_install(void)
 
 static void movie_sink_refresh(void)
 {
-    z62_u32 enabled=z62_raw12_suppress_mov() &&
-                    z62_user_config_get(Z62_RAW12_CONFIG_KEY,1u);
+    z62_u32 enabled=ms_want();
     if(enabled && !ms_installed) movie_sink_install();
     ms_enabled=enabled ? 1u : 0u;
     __asm__ volatile("dmb sy" ::: "memory");
