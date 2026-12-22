@@ -51,7 +51,6 @@ RAW 视频使用 `--raw12-video` 构建，将连续 RAW 帧保存为 ZRV v13 文
 - **1080p60 12bit：已验证可用。** 在 CFexpress A 卡、`Suppress MOV=On` 下，启用 MXIC 写窗口的直接写构建已测得约 27 秒长录：1629 条记录中 1600 有效帧（约 98.2%，58.9 fps），单帧写入中位约 3.6 ms；两段约 5 秒短片分别约 59.2 fps / 59.3 fps。剩余约 1–2% 缺帧来自采集/DMA/NEF 编码时间抖动，写槽满阻塞为 0。
 - **同时录制 MOV/MP4：尚未测试。** 上述 1080p60 结果是在关闭原厂 MOV/MP4 文件写入（`Suppress MOV=On`）下取得的；未验证关闭该选项后 RAW 与 MOV/MP4 同时录制的功能、总线带宽和稳定性。
 - **4K RAW：尚未测试，当前不可用。** 4K30 尝试会在启动内存分配阶段失败（生成 `RVSxxx.BIN`，reason `0x3002`），不会生成 4K ZRV；当前 4 槽缓冲与可用内存池无法容纳 4K 源帧。
-- **10bit：不推荐。** 10bit 存在已知性能问题；实验性快速位转换构建曾导致开始录制后预览降至约 20 fps、倒计时停滞、按键无响应。请使用 12bit。
 - 早期 1080p24 / 1080p30 可使用 SD 卡录制的记录仍保留，但不等同于当前 1080p60 CFexpress 验证结论。
 
 ### 1080p60 录制步骤
@@ -72,11 +71,11 @@ RAW 视频使用 `--raw12-video` 构建，将连续 RAW 帧保存为 ZRV v13 文
 
 ### ZRV 文件与位深
 
-ZRV v13 是相机写出的连续 RAW 容器，不是 DNG，也不是可直接播放的视频。它保留帧记录、时间/写入诊断信息以及可选的音频和白平衡元数据。相机菜单可选择 OFF、12bit 或 10bit；10bit 是先把采集到的 12bit RAW 样本右移两位，再交给原厂 12bit NEF 无损压缩路径，并非传感器原生 10bit 读出。v13 头部的有效位深字段用于让转码器按 10bit 或 12bit 解释数据范围。
+ZRV v13 是相机写出的连续 RAW 容器，不是 DNG，也不是可直接播放的视频。它保留帧记录、时间/写入诊断信息以及可选的音频和白平衡元数据。相机菜单提供 OFF、12bit、ZRV card 与 Suppress MOV；当前采集固定为 12bit。v13 头部的有效位深字段用于让转码器解释数据范围，并兼容读取旧版本实验文件。
 
 ### 使用 Rust 版本 `zrv_converter` 转码
 
-`zrv_converter/` 提供共享转换库、命令行程序 `zrv-converter` 和 egui 图形界面 `zrv-converter-gui`，不依赖 Python。它将 ZRV v13 解码为未压缩 Bayer DNG 序列，支持 12bit／10bit、逐帧白平衡元数据、WAV 音频导出和丢帧补偿；不会直接生成 MOV/MP4，也不会对画面做去马赛克或自动白平衡校正。
+`zrv_converter/` 提供共享转换库、命令行程序 `zrv-converter` 和 egui 图形界面 `zrv-converter-gui`，不依赖 Python。它将 ZRV v13 解码为未压缩 Bayer DNG 序列，支持 12bit、逐帧白平衡元数据、WAV 音频导出和丢帧补偿；不会直接生成 MOV/MP4，也不会对画面做去马赛克或自动白平衡校正。
 
 #### 获取与启动
 
@@ -141,7 +140,7 @@ python3 tools/zrv_to_dng.py /path/to/Z62V000.ZRV --output /path/to/frames.dng
 
 输出将采用 `frames-0001.dng`、`frames-0002.dng` 这样的序号文件名。输出路径指定的是文件名前缀；建议先创建独立输出目录，确保磁盘空间足够，并避免与已有帧文件重名。加 `--limit N` 可只转换前 N 个有效帧，适合先做小样本检查；加 `--force` 才会覆盖已存在的同名 DNG。
 
-转码器默认读取 `tools/z62_liveview_color_profile.json`，并在报告中记录输入哈希、帧序号、位深、色彩配置和每帧输出哈希。可以通过 `--color-profile PATH` 指定其他兼容的色彩配置；用 `--black-level N` 按 DNG 输出码值覆盖黑电平。10bit 输出使用 `WhiteLevel=1023`，并将默认 12bit 黑电平按位深缩放；12bit 输出使用对应的 12bit 范围。没有 ZRV 白平衡记录时使用色彩配置中的默认值；存在开录初始白平衡及逐帧更新记录时，转码器将其映射到对应帧的 DNG `AsShotNeutral`。这只是写入 RAW 元数据，最终颜色仍由 RAW 解码器和色彩配置决定。
+转码器默认读取 `tools/z62_liveview_color_profile.json`，并在报告中记录输入哈希、帧序号、位深、色彩配置和每帧输出哈希。可以通过 `--color-profile PATH` 指定其他兼容的色彩配置；用 `--black-level N` 按 DNG 输出码值覆盖黑电平。12bit 输出使用对应的 12bit 范围；旧版 10bit 实验文件的兼容处理保留在转换器中。没有 ZRV 白平衡记录时使用色彩配置中的默认值；存在开录初始白平衡及逐帧更新记录时，转码器将其映射到对应帧的 DNG `AsShotNeutral`。这只是写入 RAW 元数据，最终颜色仍由 RAW 解码器和色彩配置决定。
 
 可选参数：
 

@@ -51,7 +51,6 @@ RAW video uses a `--raw12-video` build and stores continuous RAW frames in ZRV v
 - **1080p60 12-bit: validated and usable.** With a CFexpress A card and `Suppress MOV=On`, the direct-write build with the MXIC write window recorded about 27 seconds: 1600 valid frames out of 1629 records (about 98.2%, 58.9 fps), with a median single-frame write time of about 3.6 ms; two ~5-second clips reached about 59.2 and 59.3 fps. The remaining ~1–2% missing frames come from capture/DMA/NEF-encode timing jitter; write-slot-full blocking was zero.
 - **Simultaneous MOV/MP4 recording: not tested.** The 1080p60 results above were obtained with native MOV/MP4 file writing disabled (`Suppress MOV=On`). RAW plus MOV/MP4 simultaneous recording with `Suppress MOV=Off` has not been validated for functionality, shared bus bandwidth, or stability.
 - **4K RAW: not tested and currently unavailable.** A 4K30 attempt fails during startup memory allocation (writes `RVSxxx.BIN`, reason `0x3002`) and produces no 4K ZRV. The current 4-slot buffers and available memory pools cannot fit 4K source frames.
-- **10-bit: not recommended.** 10-bit has known performance problems; an experimental fast bit-conversion build caused preview to drop to about 20 fps, froze the countdown, and made buttons unresponsive after recording started. Use 12-bit.
 - Earlier results showing 1080p24 / 1080p30 on SD cards remain recorded, but they do not represent the current 1080p60 CFexpress result.
 
 ### 1080p60 recording steps
@@ -72,11 +71,11 @@ RAW video uses a `--raw12-video` build and stores continuous RAW frames in ZRV v
 
 ### ZRV files and bit depth
 
-ZRV v13 is a continuous RAW container, not DNG or a directly playable video. It retains frame records, timing/write diagnostics, and optional audio and white-balance metadata. The camera menu offers OFF, 12-bit, and 10-bit. In 10-bit mode, captured 12-bit samples are shifted right by two bits before passing through Nikon's native 12-bit lossless NEF compressor; this is not native 10-bit sensor readout. The effective-depth header field tells converters which range to use.
+ZRV v13 is a continuous RAW container, not DNG or a directly playable video. It retains frame records, timing/write diagnostics, and optional audio and white-balance metadata. The camera menu offers OFF, 12-bit, ZRV card, and Suppress MOV; capture is fixed at 12-bit. The effective-depth header field tells converters which range to use and keeps old experimental files readable.
 
 ### Convert with the Rust `zrv_converter`
 
-`zrv_converter/` provides a shared library, the `zrv-converter` CLI, and the `zrv-converter-gui` egui interface, without a Python dependency. It decodes ZRV v13 to uncompressed Bayer DNG sequences, supports 12-bit/10-bit data, per-frame white balance, WAV export, and dropped-frame compensation. It does not create MOV/MP4, demosaic images, or apply automatic white-balance correction.
+`zrv_converter/` provides a shared library, the `zrv-converter` CLI, and the `zrv-converter-gui` egui interface, without a Python dependency. It decodes ZRV v13 to uncompressed Bayer DNG sequences, supports 12-bit data, per-frame white balance, WAV export, and dropped-frame compensation. It does not create MOV/MP4, demosaic images, or apply automatic white-balance correction.
 
 #### Get and launch the converter
 
@@ -143,7 +142,7 @@ python3 tools/zrv_to_dng.py /path/to/Z62V000.ZRV --output /path/to/frames.dng
 
 Outputs are named `frames-0001.dng`, `frames-0002.dng`, etc. The output argument specifies a filename prefix. Create a separate directory with sufficient space and avoid name conflicts. `--limit N` converts only the first N valid frames for sampling; `--force` allows overwriting existing DNGs.
 
-The converter reads `tools/z62_liveview_color_profile.json` by default and reports the input hash, frame ordinals, depth, profile, and output hashes. `--color-profile PATH` selects another compatible profile, while `--black-level N` overrides black level in output code values. 10-bit output uses `WhiteLevel=1023` and scales the default 12-bit black level to that depth; 12-bit uses its corresponding range. With no ZRV white-balance record, profile defaults apply. Initial and per-frame white-balance records map to each DNG's `AsShotNeutral`. These are RAW metadata; final color still depends on the decoder and profile.
+The converter reads `tools/z62_liveview_color_profile.json` by default and reports the input hash, frame ordinals, depth, profile, and output hashes. `--color-profile PATH` selects another compatible profile, while `--black-level N` overrides black level in output code values. 12-bit output uses the corresponding 12-bit range; compatibility handling for old experimental 10-bit files remains in the converter. With no ZRV white-balance record, profile defaults apply. Initial and per-frame white-balance records map to each DNG's `AsShotNeutral`. These are RAW metadata; final color still depends on the decoder and profile.
 
 Options:
 

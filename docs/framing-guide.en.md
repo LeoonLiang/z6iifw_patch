@@ -18,7 +18,7 @@ The selected aspect ratio is saved and restored after restart. Select `Off` to h
 - **2.35:1, 2:1, 3:1**: two horizontal lines mark the top and bottom crop boundaries.
 - **4:3, 1:1**: two vertical lines mark the left and right crop boundaries.
 - The lines are light gray and 2 pixels thick. Changing the aspect ratio clears the old lines and redraws the new ones immediately.
-- Photo mode fills the 720×480 (3:2) rear LCD. Movie mode shows a centered 16:9 image with black bars above and below. The guides are based on the active image area for each mode and do not treat the movie letterbox bars as part of the frame.
+- Photo mode fills the 720×480 (3:2) rear LCD. Normal movie mode shows a centered 16:9 image with black bars above and below, while OpenGate movie mode uses the full 3:2 display. The guides are based on the active image area for each mode and do not treat normal-movie letterbox bars as part of the frame.
 - The guides are drawn only on the rear LCD preview. They **do not crop photos, MOV/MP4, or ZRV RAW files and do not change recorded dimensions or metadata**.
 
 ## Scope and troubleshooting

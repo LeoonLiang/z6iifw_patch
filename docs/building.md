@@ -428,7 +428,7 @@ shasum -a 256 \
   artifacts/Z62APP.BIN
 ```
 
-README 列出了固定加载器的校验值。当前全功能模块使用 `--portrait --portrait-live-invalidate-probe-hook --movie --video-rotation --waveform --pixel-shift --raw12-video --opengate --opengate-mov`（RAW/OpenGate 性能相关参数见对应版本 artifacts README），包括 LCD 竖屏刷新、录像时长扩展、视频方向、像素位移拍摄与标定、照片/视频 LCD 波形图和画幅辅助线、ZRV v13 RAW 视频与 OpenGate RAW/MOV。RAW 视频建议使用 12bit；10bit 可选但存在性能问题。输出为 `release/Z62APP.BIN`；manifest 中的 `module_sha256` 是本地构建产物哈希。README 不固定记录模块 SHA，正式发布哈希由对应 GitHub Release 页面公布。EVF 和其他研究功能不属于该发布配置。不同源码或工具链生成的模块哈希可能不同，发布时应对实际附件重新计算 SHA-256。
+README 列出了固定加载器的校验值。当前全功能模块使用 `--portrait --portrait-live-invalidate-probe-hook --movie --video-rotation --waveform --pixel-shift --raw12-video --opengate --opengate-mov`（RAW/OpenGate 性能相关参数见对应版本 artifacts README），包括 LCD 竖屏刷新、录像时长扩展、视频方向、像素位移拍摄与标定、照片/视频 LCD 波形图和画幅辅助线、ZRV v13 RAW 视频与 OpenGate RAW/MOV。RAW 视频使用 12bit；10bit 菜单与选项已移除。输出为 `release/Z62APP.BIN`；manifest 中的 `module_sha256` 是本地构建产物哈希。README 不固定记录模块 SHA，正式发布哈希由对应 GitHub Release 页面公布。EVF 和其他研究功能不属于该发布配置。不同源码或工具链生成的模块哈希可能不同，发布时应对实际附件重新计算 SHA-256。
 
 至少确认：
 

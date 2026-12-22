@@ -2159,7 +2159,6 @@ __attribute__((unused)) static void og_diag_emit(void)
 #endif
 
 #include "opengate_menu.h"
-#include "opengate_i_menu.h"
 #include "opengate_page_hooks.h"
 
 static z62_u32 og_video_preset_code(void)
@@ -2489,9 +2488,12 @@ static z62_u32 og_external_preset_changed(void)
     return 1u;
 }
 
+#include "opengate_preset_guard.h"
+
 static void z62_opengate_step(void)
 {
     og_lv_diag_write();
+    og_preset_guard_install();
     if(*(const volatile unsigned char *)0xc1d1ae48u!=1u) {
         if(og_active && og_force_restore(og_table_base())) {
             og_active=0u; og_armed=0u; og_staged=0u;

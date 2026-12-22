@@ -22,12 +22,13 @@ Modifying firmware and running native modules can cause freezes, data loss, or f
 | Portrait UI | Rotates LCD shooting information, touch regions, and supported menus | [Module guide](docs/module-usage.en.md#portrait-ui) |
 | Recording duration limit removal | Calculates normal-movie recording time from card capacity | [Module guide](docs/module-usage.en.md#recording-duration-limit-removal) |
 | Video orientation metadata | Records camera orientation at file creation in MOV/MP4 track metadata | [Module guide](docs/module-usage.en.md#video-orientation-metadata) |
-| 12-bit / 10-bit RAW video | Records continuous RAW to ZRV v13; 12-bit 1080p60 is validated (simultaneous MOV untested, 4K untested) | [RAW video guide](docs/module-usage.en.md#raw-video) |
+| 12-bit RAW video | Records continuous RAW to ZRV v13; 12-bit 1080p60 is validated (simultaneous MOV untested, 4K untested) | [RAW video guide](docs/module-usage.en.md#raw-video) |
+| OpenGate video | OpenGate 24p/25p/30p/50p/60p video modes with 3:2 full-frame preview and 2016×1344 MOV recording; 24p-60p recording, 3:2 framing guides, and hiding the native 16:9 guide frame are validated | [Module guide](docs/module-usage.en.md) |
 | Live luminance waveform | Check brightness across the frame on the rear LCD in photo and movie modes | [Waveform guide](docs/waveform.en.md) |
 | Framing guides | Composition guide lines for 1:1, 4:3, 2:1, 2.35:1, and 3:1 on the rear LCD in photo and movie live view | [Framing guide](docs/framing-guide.en.md) |
 | Pixel shift shooting and calibration | 4/16-shot pixel shift, delay/interval, PC DNG merge, and per-body D7 calibration | [Pixel shift and calibration guide](docs/pixel-shift-guide.md#english) |
 
-The full module includes all features listed above. See the [module guide](docs/module-usage.en.md) for installation and setup. Use 12-bit RAW when possible. The [RAW video section](docs/module-usage.en.md#raw-video) covers 10-bit limitations and conversion.
+The full module includes all features listed above. See the [module guide](docs/module-usage.en.md) for installation and setup. RAW video uses 12-bit; see the [RAW video section](docs/module-usage.en.md#raw-video) for conversion.
 
 ### Live luminance waveform
 
@@ -35,7 +36,7 @@ Select **Setup menu → Histogram display → WAVE**, return to live view, and p
 
 ### Framing guides
 
-Select **Setup menu → Framing guide → 1:1 / 4:3 / 2:1 / 2.35:1 / 3:1**, then return to rear LCD live view to show the guides; select `Off` to hide them. Tested on camera. Photo mode uses the full 3:2 display, while movie mode uses the centered 16:9 image area. The guides are preview-only and do not crop photos or video files. See the [framing guide](docs/framing-guide.en.md) for details.
+Select **Setup menu → Framing guide → 1:1 / 4:3 / 2:1 / 2.35:1 / 3:1**, then return to rear LCD live view to show the guides; select `Off` to hide them. Tested on camera. Photo mode uses the full 3:2 display, normal movie mode uses the centered 16:9 image area, and OpenGate movie mode uses the full 3:2 display. The guides are preview-only and do not crop photos or video files. See the [framing guide](docs/framing-guide.en.md) for details.
 
 ### Pixel shift shooting and calibration
 
@@ -65,13 +66,12 @@ In **Setup menu → Pixel shift shooting**, select `Shots` (4/16), `Format`, `De
 - Rotating the camera during recording does not change the current file's orientation. Orientation is sampled again when native file splitting opens the next file.
 - Pixels are neither re-encoded nor rotated. Playback software must support track orientation metadata.
 
-### 10-bit / 12-bit RAW video
+### 12-bit RAW video
 
-- Continuous RAW is saved in ZRV v13. Select 10-bit or 12-bit effective depth in the camera menu; 10-bit shifts captured RAW samples right by two bits before storage.
+- Continuous RAW video is stored as 12-bit data in ZRV v13; the menu provides `Off` / `12-bit`, `ZRV card`, and `Suppress MOV`.
 - **12-bit 1080p60 is validated:** with a CFexpress A card, `Suppress MOV=On`, and the direct-write build with the MXIC write window, a ~27-second recording produced 1600 valid frames out of 1629 (about 98.2%, 58.9 fps), and card writing is no longer the bottleneck. See the [RAW video guide](docs/module-usage.en.md#raw-video) for the build command and steps.
 - **Simultaneous MOV/MP4 recording has not been tested:** the results above used `Suppress MOV=On` (native MOV/MP4 file writing disabled). RAW plus MOV/MP4 recording has not been validated for stability or bandwidth.
 - **4K RAW has not been tested and is currently unavailable:** a 4K30 attempt fails during startup memory allocation (`RVSxxx.BIN`, reason `0x3002`) and produces no 4K ZRV.
-- 10-bit has serious performance problems (an experimental build caused preview to drop to about 20 fps and buttons to stop responding after recording started); use 12-bit.
 - When both recording-duration extension and RAW video are enabled, the estimate uses the compressed 12-bit RAW rate: `Suppress MOV=On` counts ZRV data only; with suppression off the native MOV/MP4 rate is added. The compressed rate is estimated at about 58% of uncompressed 12-bit data for the target resolution and is still not a guarantee of write speed or actual compression.
 - Earlier 1080p24 and 1080p30 SD-card tests remain recorded, but higher modes and other card types still require validation and may vary by card, scene, and settings.
 - RAW video is separate from normal MOV/MP4 recording. Make a short test recording and verify readability and card speed before important use.
@@ -125,3 +125,13 @@ Skip this step if the same loader is already installed.
 - **Disable extensions:** delete `Z62APP.BIN` from the card root, shut down completely, and restart.
 - **Remove the loader:** install Nikon's original Z6II C 1.70 firmware package.
 - **Module failure:** turn the camera off, remove the card, and restart. Do not remove a card while it is being accessed.
+## Changelog
+
+### 2026-12-22
+
+- OpenGate movie mode now uses the 3:2 full-frame geometry for framing guides, while normal movie mode keeps the centered 16:9 area; validated on camera in OpenGate.
+- Fixed cold-boot Setup menu root-row values disagreeing with submenu selections; `Histogram display` now shows the current `HIST` / `WAVE` mode directly in the root row.
+- OpenGate 24p-50p recording is validated in addition to 60p; 3:2 preview, hiding the native 16:9 guide frame, and 3:2 framing guides work correctly.
+- Fixed the page-restore timing when switching from OpenGate to 4K through the i menu; removed the abandoned i-menu OpenGate option experiment.
+- Removed the 10-bit RAW menu and documentation; RAW capture is fixed at 12-bit.
+- `zrv_converter` / `tools/zrv_to_dng.py`: removed invalid tags 50830/50831, added `DefaultScale`, `DefaultCropOrigin`, `DefaultCropSize`, and `FrameRate`.
