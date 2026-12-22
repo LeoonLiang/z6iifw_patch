@@ -90,6 +90,7 @@ static void portrait_popup_export_step(void);
 z62_u32 z62_main(const struct z62_api *api)
 {
     if (!api || api->abi!=Z62_ABI || api->target!=Z62_TARGET) return 1;
+    z62_user_config_load();
 #if Z62_WITH_MOVIE
     if (!movie_limit_ready()) return 2;
 #endif

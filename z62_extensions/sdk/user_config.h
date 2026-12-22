@@ -41,7 +41,7 @@ static struct z62_user_config_record z62_user_config_data;
 static struct z62_user_config_record z62_user_config_pending;
 static _Alignas(64) z62_u32 z62_user_config_raw[
     (sizeof(struct z62_user_config_record)+4u+3u)/4u];
-static z62_u32 z62_user_config_loaded;
+static volatile z62_u32 z62_user_config_state; /* 0=unloaded, 1=loading, 2=ready */
 static z62_u32 z62_user_config_status;
 static z62_u32 z62_user_config_volume;
 
@@ -98,10 +98,8 @@ static inline z62_u32 z62_user_config_read_file(z62_u32 *file,z62_u32 size,z62_u
     return result;
 }
 
-static inline void z62_user_config_load(void)
+static inline void z62_user_config_read(void)
 {
-    if(z62_user_config_loaded) return;
-    z62_user_config_loaded=1;
     z62_user_config_status=0;
     z62_user_config_defaults();
     z62_u32 file[10],actual=0,found=0;
@@ -160,6 +158,24 @@ static inline void z62_user_config_load(void)
         ++slot;
     }
     z62_user_config_data.checksum=z62_user_config_checksum(&z62_user_config_data);
+}
+
+static inline void z62_user_config_load(void)
+{
+    for(;;) {
+        z62_u32 state=__atomic_load_n(&z62_user_config_state,__ATOMIC_ACQUIRE);
+        if(state==2u) return;
+        if(state==0u) {
+            z62_u32 expected=0u;
+            if(__atomic_compare_exchange_n(&z62_user_config_state,&expected,1u,0,
+                                           __ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE)) break;
+            continue;
+        }
+        /* Another task is still reading the file; wait until its data is visible. */
+        for(volatile z62_u32 spin=0;spin<256u;++spin) __asm__ volatile("dmb sy" ::: "memory");
+    }
+    z62_user_config_read();
+    __atomic_store_n(&z62_user_config_state,2u,__ATOMIC_RELEASE);
 }
 
 static inline z62_u32 z62_user_config_get(z62_u32 key,z62_u32 fallback)

@@ -285,11 +285,14 @@ z62_u32 histogram_set_mode(z62_u32 blank);
 #define MODULE_CONFIG_HIST_VALUE_SLOT 299u
 static struct z62_native_menu module_config_hist_page;
 static z62_u32 module_config_hist_ready;
+static z62_u32 module_config_hist_shown=0xffffffffu;
 
 static z62_u32 module_config_hist_value_text(void)
 {
-    z62_menu_dynamic_label(histogram_mode() ? "WAVE" : "HIST",
+    z62_u32 wave=histogram_mode() ? 1u : 0u;
+    z62_menu_dynamic_label(wave ? "WAVE" : "HIST",
                            MODULE_CONFIG_HIST_VALUE_SLOT,2u);
+    module_config_hist_shown=wave;
     return MODULE_CONFIG_HIST_VALUE_SLOT;
 }
 
@@ -739,7 +742,28 @@ static void module_config_worker(void *ignored)
             }
         }
 #if Z62_RAW12_VIDEO
-        if(module_config_installed) module_config_ei_refresh_labels();
+        if(module_config_installed) {
+            module_config_ei_refresh_labels();
+            z62_u32 value=module_config_raw_value();
+            if(module_config_menu.rows[MODULE_CONFIG_RAW_MENU_ROW][5]!=value)
+                z62_menu_update_row_value(&module_config_menu,MODULE_CONFIG_RAW_MENU_ROW,value);
+            z62_u32 ei=module_config_ei_value();
+            if(module_config_menu.rows[MODULE_CONFIG_EI_ROW][5]!=ei)
+                z62_menu_update_row_value(&module_config_menu,MODULE_CONFIG_EI_ROW,ei);
+        }
+#endif
+#if Z62_WITH_WAVEFORM
+        if(module_config_installed) {
+            z62_u32 wave=histogram_mode() ? 1u : 0u;
+            if(module_config_hist_shown!=wave ||
+               module_config_menu.rows[MODULE_CONFIG_HISTOGRAM_ROW][5]!=MODULE_CONFIG_HIST_VALUE_SLOT) {
+                z62_u32 value=module_config_hist_value_text();
+                z62_menu_update_row_value(&module_config_menu,MODULE_CONFIG_HISTOGRAM_ROW,value);
+            }
+            z62_u32 guide=module_config_guide_value();
+            if(module_config_menu.rows[MODULE_CONFIG_FRAME_GUIDE_ROW][5]!=guide)
+                z62_menu_update_row_value(&module_config_menu,MODULE_CONFIG_FRAME_GUIDE_ROW,guide);
+        }
 #endif
 #if Z62_WITH_PIXEL_SHIFT
         if(module_config_installed) {
