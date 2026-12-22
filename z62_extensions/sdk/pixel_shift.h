@@ -837,8 +837,12 @@ static int pxs_run_sequence(void)
     if (ok && !cancelled && captured == shots) {
         pxs_sleep(1500);
         PXS_DIAG(8u,captured,0u,0u,0u,0u,0u);
+#if Z62_PIXEL_SHIFT_DIAG
         z62_u32 tag=pxn_tag_series(base_b, base_a, shots);
         PXS_DIAG(9u,captured,0u,tag,0u,0u,0u);
+#else
+        pxn_tag_series(base_b, base_a, shots);
+#endif
     }
     return ok;
 }

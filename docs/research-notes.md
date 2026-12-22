@@ -2472,3 +2472,12 @@ python3 z62_extensions/tools/build_package.py \
   2. `pxs_run_sequence()` 删除每张拍摄前重复的 `pxn_card_newest()` 基准查询与参数传递，只在序列开始时取一次 `base_b/base_a`（末尾 `pxn_tag_series()` 使用）；删除每张释放前的 `pxs_restore_vr_context()`，仅在整段序列末尾恢复 VR 上下文（与早期可靠版本一致）。
   3. 保留标定偏移 ±8 D7 clamp、`pxs_wait_gap()` 的 Delay/Interval（默认 ASAP 不额外等待）与 `--pixel-shift-diag` 的 PSX 逐步骤日志。
 - **构建/验证：** 全功能诊断包 `artifacts/full-feature-v1/Z62APP.BIN` 95,668 字节 SHA-256 `4969bff599b0a76975854195a8ce265509ec7308cde8f13ae9931a9d2096de09`；26 项 Python 测试通过，`git diff --check` 无输出。**待真机验证：** 先删除卡根旧 `PSX*.BIN`，测 4 张（应约 4×3s 以上完成并自动打标），通过后再测 16 张。若仍卡，回传新 `PSX*.BIN`：若停在 event 4 说明释放回调未回，若停在 event 10 说明回调后固定等待也未能让相机回到可继续状态（需检查相机是否仍在写盘/黑屏），若已有 event 11 再看后续 event 6/7/8/9。固定 3s 换取稳定，16 张总时长约 50 s 以上；稳定后再评估更安全的等待方式。
+
+**4 张像素位移在诊断版仍卡住：卡在相机整体冻结，移除 PSX 诊断写卡并做无诊断隔离构建（2026-12-22，构建/测试通过，待真机验证）。** 用户刷入 `3a67646`（固定 3s 等待）诊断包（95,668 B，SHA-256 `4969bff5…`）测 4 张仍卡住。卡根新 `PSX176.BIN`–`PSX187.BIN`（12 条），仅新增 `DSC_1110.NEF` 1 张：
+- **shot 0：** 1 START → 2 SEND → 3 WAITPOS → 4 RELEASE → 10 CALLBACK（`a=1, b=0x04100046`）→ 11（`a=1`，与 event10 间隔 3021 ms，正是固定 3s 等待）→ 5 WAITDONE，完整通过。
+- **shot 1：** 1 START（grid 1，x=25,y=0）→ 2 SEND → 3 WAITPOS → 4 RELEASE → 10 CALLBACK 已到（距 release 213 ms），随后**连固定 3s 后的 event 11 都没有**，也没有 event 11 失败记录、没有第 2 张 NEF（NEF 只有第 1 张 `DSC_1110.NEF`）。相同时序的 shot0 正常，shot1 在释放回调后 3 秒内整个系统冻结/无响应，符合“预览黑屏然后无响应”的现象。
+- **排查与关键差异：** 此前成功完成 16 张的 `8f490b4` 是独立 `--pixel-shift` 构建，且当时没有 PSX 诊断写卡；12:13 全功能包（尚无 `--pixel-shift-diag`）能拍到第 15 张；而 12:45/12:46/12:50/12:53 四次失败全部是带 `--pixel-shift-diag` 的构建（每次拍 1–12 张后卡死）。诊断版在每张拍摄/释放/写卡期间通过文件服务 `0x105c17e5` 反复创建和写入 `A:\PSXnnn.BIN`，与相机自身的 NEF 写卡/文件服务并发，是当前最大的怀疑对象；另外全功能包中 raw12/OpenGate 的高优先级 worker 也只在全功能包中存在（`--raw12-hook-priority 8 --raw12-hook-core 1 --raw12-card-priority 10 --raw12-card-core 2`）。
+- **本次改动：** 修复 `pixel_shift.h` 在 `Z62_PIXEL_SHIFT_DIAG=0` 下 `tag` 未使用的 `-Werror` 编译错误；保留 `3a67646` 的固定 3s 等待逻辑不变。构建两个隔离包：
+  1. 全功能无诊断包 `artifacts/full-feature-v1/Z62APP.BIN`（94,772 字节，SHA-256 `36a129c1a09d801265a8e616dd0f214899909c7a12ca0f798b874b42e4bf65c4`），功能与上一版一致但**不再写任何 PSX 诊断文件**；
+  2. 独立像素位移包 `artifacts/pixel-shift-feature/Z62APP.BIN`（16,072 字节，SHA-256 `30d9b66a05b402d3e00d42d01092bc5415fe12af9b5dc7fb4a62fb3f36a0ccf2`），与此前 16 张成功时相同的独立构建，用于隔离全功能包中 raw12/OpenGate worker 的影响。
+- **构建/验证：** 26 项 Python 测试通过，`git diff --check` 无输出。**待真机验证：** 先刷全功能无诊断包测 4 张（预期不再因 PSX 写卡并发卡死）；若仍卡在 shot1，再刷独立 `--pixel-shift` 包测 4 张，用于区分“全功能包并发 worker 干扰”还是“像素位移代码本身回归”。如果独立包正常而全功能包失败，下一步在全功能包中关闭 `RAW video recording`（让 `raw12_capture_step()` 不再运行）复测，或降低/移除非拍摄功能 worker 来二分定位。
