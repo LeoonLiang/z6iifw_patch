@@ -8,6 +8,9 @@
 #ifndef Z62_PIXEL_SHIFT_WAIT_PROBE
 #define Z62_PIXEL_SHIFT_WAIT_PROBE 0
 #endif
+#ifndef Z62_PIXEL_SHIFT_WAIT_LEGACY
+#define Z62_PIXEL_SHIFT_WAIT_LEGACY 0
+#endif
 
 #define Z62_PIXEL_SHIFT_CONFIG_KEY 0x5a62001cu
 #define Z62_PIXEL_SHIFT_DELAY_CONFIG_KEY 0x5a62001du
@@ -654,7 +657,41 @@ static void pxs_restore_properties(struct pxs_saved_properties *saved)
             pxs_set_property(saved->ids[i], saved->values[i]);
 }
 
-static int pxs_wait_capture_done(z62_u32 gap_ms)
+#if Z62_PIXEL_SHIFT_WAIT_LEGACY
+static int pxs_capture_idle(void)
+{
+    return PXS_BYTE(PXS_CAPTURE_PHASE) == 2u &&
+           !PXS_BYTE(PXS_CAPTURE_BUSY1) &&
+           !PXS_BYTE(PXS_CAPTURE_FLAG8) &&
+           !PXS_BYTE(PXS_CAPTURE_FLAG9) &&
+           !PXS_BYTE(PXS_CAPTURE_FLAG15) &&
+           !PXS_WORD(PXS_CAPTURE_WORD4C) &&
+           !PXS_WORD(PXS_CAPTURE_WORD50);
+}
+
+static z62_u32 pxs_new_nef_size(z62_u32 base_b, z62_u32 base_a)
+{
+    z62_u32 id_b = pxn_card_newest(1u);
+    z62_u32 id_a = pxn_card_newest(0u);
+    z62_u32 id = 0;
+    if (id_b && id_b != base_b) id = id_b;
+    else if (id_a && id_a != base_a) id = id_a;
+    if (!id) return 0;
+    char path[96];
+    for (z62_u32 attempt = 0; attempt < 3u; ++attempt) {
+        if (pxn_nef_path(id, path)) break;
+        if (attempt == 2u) return 0;
+        pxs_sleep(20);
+    }
+    z62_u32 file[10];
+    if (!pxn_open(file, path)) return 0;
+    z62_u32 size = file[6];
+    pxn_close(file);
+    return size;
+}
+#endif
+
+static int pxs_wait_capture_done(z62_u32 gap_ms, z62_u32 base_b, z62_u32 base_a)
 {
     for (z62_u32 attempt = 0; attempt < 30u; ++attempt) {
         if (__atomic_load_n(&pxs_release_callbacks, __ATOMIC_ACQUIRE)) break;
@@ -665,6 +702,38 @@ static int pxs_wait_capture_done(z62_u32 gap_ms)
         PXS_DIAG(11u,0xffffffffu,0u,0,0,pxs_release_event,0u);
         return 0;
     }
+#if Z62_PIXEL_SHIFT_WAIT_LEGACY
+    (void)gap_ms;
+    z62_u32 last_size = 0, stable = 0, file_ok = 0;
+    for (z62_u32 attempt = 0; attempt < 1500u; ++attempt) {
+        if (__atomic_load_n(&pxs_cancel, __ATOMIC_ACQUIRE)) return 0;
+        if ((attempt % 5u) == 0u) {
+            z62_u32 size = pxs_new_nef_size(base_b, base_a);
+            if (size >= PXS_NEF_MIN_BYTES) {
+                if (size == last_size) {
+                    if (++stable >= 2u) file_ok = 1;
+                } else {
+                    last_size = size;
+                    stable = 1;
+                }
+            } else {
+                last_size = 0;
+                stable = 0;
+            }
+            if (file_ok && pxs_capture_idle() &&
+                !PXS_WORD(PXS_BODY_VR_STATE + 0x20u) &&
+                pxs_bus_idle()) {
+                PXS_DIAG(11u,0xffffffffu,0u,1,0,last_size,attempt);
+                return 1;
+            }
+        }
+        pxs_sleep(20);
+    }
+    PXS_DIAG(11u,0xffffffffu,0u,0,0,last_size,0u);
+    return 0;
+#else
+    (void)base_b;
+    (void)base_a;
 #if Z62_PIXEL_SHIFT_WAIT_PROBE
     z62_u32 wait_ms = gap_ms ? gap_ms : 1000u;
 #else
@@ -673,6 +742,7 @@ static int pxs_wait_capture_done(z62_u32 gap_ms)
     pxs_sleep(wait_ms);
     PXS_DIAG(11u,0xffffffffu,0u,1,0,wait_ms,0u);
     return 1;
+#endif
 }
 
 static z62_u32 pxs_cal_checksum(const unsigned char *data)
@@ -798,6 +868,12 @@ static int pxs_run_sequence(void)
             cancelled = 1;
             break;
         }
+#if Z62_PIXEL_SHIFT_WAIT_LEGACY
+        z62_u32 shot_base_b = pxn_card_newest(1u);
+        z62_u32 shot_base_a = pxn_card_newest(0u);
+#else
+        z62_u32 shot_base_b = 0, shot_base_a = 0;
+#endif
         int x, y;
         z62_u32 grid = shots == Z62_PIXEL_SHIFT_MAX_SHOTS ? pxn_grid_index(shot) : shot;
         pxs_target(grid, shots, &x, &y);
@@ -823,7 +899,7 @@ static int pxs_run_sequence(void)
             ok = 0;
             break;
         }
-        int done=pxs_wait_capture_done(gap_ms);
+        int done=pxs_wait_capture_done(gap_ms, shot_base_b, shot_base_a);
         PXS_DIAG(5u,shot,grid,x,y,(z62_u32)done,pxs_ticks_now());
         if (!done) {
             ok = 0;
