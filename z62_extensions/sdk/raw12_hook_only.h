@@ -774,7 +774,7 @@ static z62_u32 raw12_hook_only_install(void)
     if(RH_CALL(0x1035c987,int,void *)(wdb_task)) return 9;
 #endif
     if(RH_CALL(0x1035c987,int,void *)(raw12_hook_task)) return 2;
-#if Z62_WITH_OPENGATE
+#if Z62_WITH_OPENGATE && !Z62_OPENGATE_PHOTO_QUIET
     og_frame_border_install();
 #endif
     return 0;

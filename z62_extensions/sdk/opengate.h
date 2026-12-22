@@ -16,6 +16,9 @@
 #ifndef Z62_OPENGATE_MOV
 #define Z62_OPENGATE_MOV 0
 #endif
+#ifndef Z62_OPENGATE_PHOTO_QUIET
+#define Z62_OPENGATE_PHOTO_QUIET 1
+#endif
 
 #ifndef Z62_OPENGATE_DIAG
 #define Z62_OPENGATE_DIAG 0
@@ -2493,7 +2496,13 @@ static z62_u32 og_external_preset_changed(void)
 static void z62_opengate_step(void)
 {
     og_lv_diag_write();
+#if Z62_OPENGATE_PHOTO_QUIET
+    z62_u32 photo_quiet=(og_read_u32(0xc18a7694u)&255u)==11u &&
+        !og_active && !og_staged && !og_video_pending_action;
+    if(!photo_quiet) og_preset_guard_install();
+#else
     og_preset_guard_install();
+#endif
     if(*(const volatile unsigned char *)0xc1d1ae48u!=1u) {
         if(og_active && og_force_restore(og_table_base())) {
             og_active=0u; og_armed=0u; og_staged=0u;
@@ -2517,7 +2526,14 @@ static void z62_opengate_step(void)
         else if(og_status==OG_STATUS_OFF) og_status=OG_STATUS_ERR_MENU;
     }
     if(og_video_menu_installed) og_menu_hooks_install();
+#if Z62_OPENGATE_PHOTO_QUIET
+    if(!photo_quiet) {
+        og_frame_border_install();
+        og_record_install();
+    }
+#else
     og_record_install();
+#endif
     z62_u32 recording=*(const volatile unsigned char *)RH_MOVIE_ACTIVE==1u;
     og_was_recording=recording;
 #if Z62_OPENGATE_MOV && Z62_OPENGATE_DIAG
