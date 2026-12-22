@@ -110,6 +110,8 @@ static z62_u32 rv_start_tick[RV_SLOTS];
 static int rv_file;
 static volatile z62_u32 rv_open;
 static volatile z62_u32 rv_stop_requested;
+static z62_u32 rv_stop_cause;
+static z62_u32 rv_diag_start_entry,rv_diag_alloc_done,rv_diag_open_done,rv_diag_header_done,rv_diag_close_entry;
 static z62_u32 rv_capture_active;
 static z62_u32 rv_start_attempted;
 static z62_u32 rv_capture_slot;
@@ -340,7 +342,7 @@ static z62_u32 rv_preview_source(z62_u32 frame,const struct rv_frontend_snapshot
 
 static void *rv_source_trace_allocation;
 static struct rv_source_capture *rv_source_trace;
-static z62_u32 rv_source_trace_count, rv_source_trace_overflow;
+static z62_u32 rv_source_trace_count, rv_source_trace_overflow, rv_source_trace_next;
 static z62_u32 rv_trace_blocked_frame;
 static z62_u32 rv_start_alloc_failure,rv_active_slots;
 #if Z62_RAW12_VIDEO
@@ -673,11 +675,11 @@ static void rv_copy_alloc_log(z62_u32 *dest)
 static struct rv_source_capture *rv_source_capture_begin(z62_u32 frame,z62_u32 slot,z62_u32 blocked_state)
 {
     if(!rv_source_trace) return 0;
-    if(rv_source_trace_count==RV_SOURCE_TRACE_CAPACITY) {
-        ++rv_source_trace_overflow;
-        return 0;
-    }
-    struct rv_source_capture *record=&rv_source_trace[1u+rv_source_trace_count++];
+    z62_u32 index=rv_source_trace_next;
+    if(rv_source_trace_count<RV_SOURCE_TRACE_CAPACITY) ++rv_source_trace_count;
+    else ++rv_source_trace_overflow;
+    rv_source_trace_next=(index+1u)%RV_SOURCE_TRACE_CAPACITY;
+    struct rv_source_capture *record=&rv_source_trace[1u+index];
     record->stages=blocked_state ? RV_TRACE_BLOCKED : 0;
     record->slot=slot;
     record->submit_tick=record->callback_tick=record->callback_code=0;
@@ -1653,7 +1655,27 @@ static void rv_source_trace_write(void)
     extra[61]=rv_raster_ctx_ptr;
     extra[62]=rv_raster_ctx_flag;
     extra[63]=rv_raster_ctx_mask;
-    z62_u32 trace_result=raw12_export_write(file,rv_source_trace,(rv_source_trace_count+1u)*sizeof(*rv_source_trace));
+    extra[64]=rv_stop_cause;
+    extra[65]=rv_diag_start_entry;
+    extra[66]=rv_diag_alloc_done;
+    extra[67]=rv_diag_open_done;
+    extra[68]=rv_diag_header_done;
+    extra[69]=rv_diag_close_entry;
+    extra[70]=RH_WORD(RV_TICK);
+    extra[71]=rv_source_trace_next;
+    extra[72]=rv_last_frame;
+    extra[73]=RH_BYTE(RH_MOVIE_ACTIVE);
+    extra[74]=rv_writer_frames;
+    extra[75]=rv_ready_wait_max;
+    z62_u32 trace_result=raw12_export_write(file,rv_source_trace,sizeof(*rv_source_trace));
+    if(!trace_result && rv_source_trace_count) {
+        z62_u32 start=rv_source_trace_count==RV_SOURCE_TRACE_CAPACITY ? rv_source_trace_next : 0u;
+        z62_u32 first=RV_SOURCE_TRACE_CAPACITY-start;
+        if(first>rv_source_trace_count) first=rv_source_trace_count;
+        trace_result=raw12_export_write(file,&rv_source_trace[1u+start],first*sizeof(*rv_source_trace));
+        if(!trace_result && rv_source_trace_count>first)
+            trace_result=raw12_export_write(file,&rv_source_trace[1u],(rv_source_trace_count-first)*sizeof(*rv_source_trace));
+    }
 #if Z62_RAW12_VIDEO_WRITE_BENCH
     _Alignas(64) z62_u32 bench_header[16]={RV_BENCH_MAGIC,1u,16u,RV_BENCH_CASES,
         rv_open_volume,rv_file_index,RV_BENCH_BYTES,RV_BENCH_BUF_BYTES,RV_BENCH_CLEAN_CHUNK,
@@ -1758,6 +1780,7 @@ static void rv_release(void)
 static void rv_close(void)
 {
     if(__atomic_load_n(&rv_open,__ATOMIC_ACQUIRE)) {
+        rv_diag_close_entry=RH_WORD(RV_TICK);
 #if Z62_RAW12_VIDEO_WRITE_BENCH
         for(z62_u32 i=0;i<RV_BENCH_CASES;++i)
             for(z62_u32 field=0;field<16u;++field) rv_bench_records[i][field]=0;
@@ -1789,6 +1812,9 @@ static void rv_close(void)
 
 static z62_u32 rv_start(void)
 {
+    rv_diag_start_entry=RH_WORD(RV_TICK);
+    rv_diag_alloc_done=rv_diag_open_done=rv_diag_header_done=rv_diag_close_entry=0;
+    rv_stop_cause=0;
 #if Z62_RAW12_VIDEO_10BIT
     rv_bit_depth=10u;
 #else
@@ -1803,8 +1829,6 @@ static z62_u32 rv_start(void)
     rv_mxic_win.last_caller=rv_mxic_win.last_bytes=rv_mxic_win.last_address=0;
     rv_mxic_win.last_event=rv_mxic_win.last_status=0;
     for(z62_u32 i=0;i<4u;++i) rv_mxic_win.first[i]=rv_mxic_win.last[i]=0;
-    rv_mxic_foreign=0;
-    rv_mxic_anchor=0;
     rv_mxic_restore_control=0;
     rv_mxic_discover();
     rv_mxic_install();
@@ -2037,12 +2061,13 @@ static z62_u32 rv_start(void)
 #endif
     }
 #if Z62_RAW12_VIDEO
-    rv_source_trace_count=rv_source_trace_overflow=0;
+    rv_source_trace_count=rv_source_trace_overflow=rv_source_trace_next=0;
     rv_trace_blocked_frame=rv_last_frame;
 #if Z62_RAW12_VIDEO_PREVIEW_RING
     rv_preview_synced=rv_preview_run=0;
 #endif
     rv_first_written_ordinal=0;
+    rv_diag_alloc_done=RH_WORD(RV_TICK);
 #endif
 #if Z62_RAW12_VIDEO_AUDIO
     rv_pcm_start();
@@ -2052,6 +2077,7 @@ static z62_u32 rv_start(void)
         rv_release();
         return 0x3201;
     }
+    rv_diag_open_done=RH_WORD(RV_TICK);
 #if Z62_RAW12_VIDEO_HPLUS_TABLE
     z62_u32 hplus_addrs[4]={0x20012490u,0x200124a0u,0x20012618u,0x20015010u};
     z62_u32 hplus_table=0xc18a96acu+RV_HPLUS_MODE_INDEX*0x24u;
@@ -2073,6 +2099,7 @@ static z62_u32 rv_start(void)
         rv_release();
         return 0x3202;
     }
+    rv_diag_header_done=RH_WORD(RV_TICK);
     __atomic_store_n(&rv_open,1,__ATOMIC_RELEASE);
     return 0;
 }
@@ -2128,7 +2155,7 @@ static z62_u32 rv_drain_ready(void)
     if(rv_write_packet(slot)) {
         rv_error=0x3203;
 #if Z62_RAW12_VIDEO_ZRV13
-        if(rv_write_failed) __atomic_store_n(&rv_stop_requested,1,__ATOMIC_SEQ_CST);
+        if(rv_write_failed) { rv_stop_cause=2u; __atomic_store_n(&rv_stop_requested,1,__ATOMIC_SEQ_CST); }
 #endif
     }
 #if !Z62_RAW12_VIDEO_ZRV13
@@ -2216,7 +2243,7 @@ static void rv_reduce_to_10(unsigned char *base,z62_u32 row_offset)
 static void rv_capture_step(void)
 {
 #if Z62_RAW12_VIDEO_MXIC_WINDOW
-    if(rv_mxic_win.disabled) __atomic_store_n(&rv_stop_requested,1,__ATOMIC_SEQ_CST);
+    if(rv_mxic_win.disabled) { rv_stop_cause=3u; __atomic_store_n(&rv_stop_requested,1,__ATOMIC_SEQ_CST); }
 #endif
     if(__atomic_load_n(&rv_stop_requested,__ATOMIC_SEQ_CST)) return;
     z62_u32 preferred=rv_capture_slot;
@@ -2270,10 +2297,14 @@ static void rv_capture_step(void)
     if(frame-rv_last_frame>1u) rv_dropped+=frame-rv_last_frame-1u;
     rv_last_frame=frame;
 #if Z62_RAW12_VIDEO_SOURCE_TRACE
-    if(frame==rv_trace_blocked_frame && rv_source_trace_count &&
-       rv_source_trace[rv_source_trace_count].event.frame==frame &&
-       rv_source_trace[rv_source_trace_count].stages==RV_TRACE_BLOCKED) {
-        --rv_source_trace_count;
+    if(frame==rv_trace_blocked_frame && rv_source_trace_count) {
+        z62_u32 last_index=rv_source_trace_next ? rv_source_trace_next-1u : RV_SOURCE_TRACE_CAPACITY-1u;
+        if(rv_source_trace[1u+last_index].event.frame==frame &&
+           rv_source_trace[1u+last_index].stages==RV_TRACE_BLOCKED) {
+            rv_source_trace_next=last_index;
+            if(rv_source_trace_overflow) --rv_source_trace_overflow;
+            else --rv_source_trace_count;
+        }
     }
     struct rv_source_capture *trace=rv_source_capture_begin(frame,slot,0);
     rv_slot_trace[slot]=trace;
@@ -2478,6 +2509,7 @@ static void rv_capture_step(void)
         if(trace) trace->result=rc_submit;
 #endif
         rv_error=rc_submit;
+        rv_stop_cause=4u;
         __atomic_store_n(&rv_stop_requested,1,__ATOMIC_SEQ_CST);
         rv_state_set(slot,RV_FREE);
         return;
@@ -2642,6 +2674,7 @@ static void rv_step(void)
     }
 #else
     if(RH_BYTE(RH_MOVIE_ACTIVE)!=1) {
+        if(__atomic_load_n(&rv_open,__ATOMIC_ACQUIRE) && !rv_stop_cause) rv_stop_cause=1u;
         rv_start_attempted=0;
 #if Z62_RAW12_VIDEO_SOURCE_TRACE_EXPORT || Z62_RAW12_VIDEO_MXIC_TEST
         if(rv_start_seen && rv_start_result) rv_start_diag_write(rv_start_result);
