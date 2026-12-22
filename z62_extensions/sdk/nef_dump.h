@@ -39,7 +39,7 @@ static void nef_dump_menu_label(const char *label)
 static void nef_dump_menu_install(void)
 {
     if(nef_dump_menu_installed) return;
-    const struct z62_menu_row row={"NEF dump: loaded",nef_dump_menu_callback,0xd7};
+    const struct z62_menu_row row={"NEF dump: loaded",nef_dump_menu_callback,0xd7,0u};
     if(!z62_menu_prepare_rows(&nef_dump_menu,&row,1)) {
         z62_menu_publish_rows(&nef_dump_menu,1);
         nef_dump_menu_installed=1;

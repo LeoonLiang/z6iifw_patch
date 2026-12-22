@@ -81,7 +81,8 @@ static z62_u32 module_config_raw_apply(z62_u32 enabled)
     z62_u32 result=z62_user_config_set_many(keys,values,2);
 #endif
     if(result!=Z62_USER_CONFIG_OK) return result;
-    module_config_menu.rows[MODULE_CONFIG_RAW_MENU_ROW][5]=enabled ? 0xd2u : 0xd1u;
+    z62_menu_update_row_value(&module_config_menu,MODULE_CONFIG_RAW_MENU_ROW,
+                             enabled ? 0xd2u : 0xd1u);
     return 0;
 }
 
@@ -226,7 +227,8 @@ static void module_config_ei_refresh_labels(void)
 static z62_u32 module_config_ei_apply(z62_u32 step)
 {
     if(z62_ei_set_step(step)) return 1;
-    module_config_menu.rows[MODULE_CONFIG_EI_ROW][5]=step ? 0xd2u : 0xd1u;
+    z62_menu_update_row_value(&module_config_menu,MODULE_CONFIG_EI_ROW,
+                             step ? 0xd2u : 0xd1u);
     return 0;
 }
 static z62_u32 module_config_ei_off(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
@@ -280,13 +282,22 @@ z62_u32 histogram_mode(void);
 z62_u32 histogram_sample_worker(void);
 z62_u32 histogram_set_mode(z62_u32 blank);
 #define MODULE_CONFIG_HISTOGRAM_ROW ((Z62_WITH_LOADED_INDICATOR ? 1u : 0u) + 1u)
+#define MODULE_CONFIG_HIST_VALUE_SLOT 299u
 static struct z62_native_menu module_config_hist_page;
 static z62_u32 module_config_hist_ready;
+
+static z62_u32 module_config_hist_value_text(void)
+{
+    z62_menu_dynamic_label(histogram_mode() ? "WAVE" : "HIST",
+                           MODULE_CONFIG_HIST_VALUE_SLOT,2u);
+    return MODULE_CONFIG_HIST_VALUE_SLOT;
+}
 
 static z62_u32 module_config_hist_apply(z62_u32 blank)
 {
     if (histogram_set_mode(blank)) return 1;
-    module_config_menu.rows[MODULE_CONFIG_HISTOGRAM_ROW][5]=blank ? 0xd1u : 0xd2u;
+    z62_u32 value=module_config_hist_value_text();
+    z62_menu_update_row_value(&module_config_menu,MODULE_CONFIG_HISTOGRAM_ROW,value);
     return 0;
 }
 static z62_u32 module_config_hist_show(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
@@ -306,10 +317,6 @@ static z62_u32 module_config_open_hist(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
     return z62_native_menu_show(&module_config_hist_page);
 }
 
-static z62_u32 module_config_hist_value(void)
-{
-    return histogram_mode() ? 0xd1u : 0xd2u;
-}
 
 z62_u32 framing_guide_mode(void);
 z62_u32 framing_guide_set_mode(z62_u32 mode);
@@ -320,7 +327,8 @@ static z62_u32 module_config_guide_ready;
 static z62_u32 module_config_guide_apply(z62_u32 mode)
 {
     if (framing_guide_set_mode(mode)) return 1;
-    module_config_menu.rows[MODULE_CONFIG_FRAME_GUIDE_ROW][5]=mode ? 0xd2u : 0xd1u;
+    z62_menu_update_row_value(&module_config_menu,MODULE_CONFIG_FRAME_GUIDE_ROW,
+                             mode ? 0xd2u : 0xd1u);
     return 0;
 }
 static z62_u32 module_config_guide_off(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
@@ -522,7 +530,7 @@ static z62_u32 module_config_pixel_shoot(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d
 {
     (void)a;(void)b;(void)c;(void)d;
     if(pixel_shift_arm(pixel_shift_shots(),pixel_shift_format())) return 1;
-    module_config_menu.rows[MODULE_CONFIG_PIXEL_SHIFT_ROW][5]=0xd2u;
+    z62_menu_update_row_value(&module_config_menu,MODULE_CONFIG_PIXEL_SHIFT_ROW,0xd2u);
     pixel_shift_close_menu();
     return 0;
 }
@@ -530,7 +538,7 @@ static z62_u32 module_config_pixel_off(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
 {
     (void)a;(void)b;(void)c;(void)d;
     pixel_shift_cancel();
-    module_config_menu.rows[MODULE_CONFIG_PIXEL_SHIFT_ROW][5]=0xd1u;
+    z62_menu_update_row_value(&module_config_menu,MODULE_CONFIG_PIXEL_SHIFT_ROW,0xd1u);
     return module_config_pixel_show(MODULE_CONFIG_PIXEL_ROOT);
 }
 static const struct z62_native_menu_item module_config_pixel_root_items[]={
@@ -635,8 +643,8 @@ static void module_config_worker(void *ignored)
 #endif
 #if Z62_WITH_WAVEFORM
             if(!module_config_hist_ready) {
-                z62_menu_set_label(24,"Show");
-                z62_menu_set_label(25,"Wave");
+                z62_menu_set_label(24,"HIST");
+                z62_menu_set_label(25,"WAVE");
             }
             if(!module_config_hist_ready &&
                z62_native_menu_prepare(&module_config_hist_page,0,
@@ -707,22 +715,23 @@ static void module_config_worker(void *ignored)
             struct z62_menu_row rows[6];
             z62_u32 count=0;
 #if Z62_WITH_LOADED_INDICATOR
-            rows[count++]=(struct z62_menu_row){"hacked by imjiong",module_config_callback,0xd7};
+            rows[count++]=(struct z62_menu_row){"hacked by imjiong",module_config_callback,0xd7,0u};
 #endif
 #if Z62_RAW12_VIDEO
-            rows[count++]=(struct z62_menu_row){"RAW video recording",module_config_open_raw,module_config_raw_value()};
+            rows[count++]=(struct z62_menu_row){"RAW video recording",module_config_open_raw,module_config_raw_value(),0u};
 #else
-            rows[count++]=(struct z62_menu_row){"Module config: ready",module_config_callback,0xd7};
+            rows[count++]=(struct z62_menu_row){"Module config: ready",module_config_callback,0xd7,0u};
 #endif
 #if Z62_WITH_WAVEFORM
-            rows[count++]=(struct z62_menu_row){"Histogram display",module_config_open_hist,module_config_hist_value()};
-            rows[count++]=(struct z62_menu_row){"Framing guide",module_config_open_guide,module_config_guide_value()};
+            rows[count++]=(struct z62_menu_row){"Histogram display",module_config_open_hist,0xd7u,
+                                             module_config_hist_value_text()};
+            rows[count++]=(struct z62_menu_row){"Framing guide",module_config_open_guide,module_config_guide_value(),0u};
 #endif
 #if Z62_RAW12_VIDEO
-            rows[count++]=(struct z62_menu_row){"Exposure index",module_config_open_ei,module_config_ei_value()};
+            rows[count++]=(struct z62_menu_row){"Exposure index",module_config_open_ei,module_config_ei_value(),0u};
 #endif
 #if Z62_WITH_PIXEL_SHIFT
-            rows[count++]=(struct z62_menu_row){"Pixel shift shooting",module_config_open_pixel,module_config_pixel_value()};
+            rows[count++]=(struct z62_menu_row){"Pixel shift shooting",module_config_open_pixel,module_config_pixel_value(),0u};
 #endif
             if(!z62_menu_prepare_rows(&module_config_menu,rows,count)) {
                 z62_menu_publish_rows(&module_config_menu,count);
@@ -733,8 +742,11 @@ static void module_config_worker(void *ignored)
         if(module_config_installed) module_config_ei_refresh_labels();
 #endif
 #if Z62_WITH_PIXEL_SHIFT
-        if(module_config_installed)
-            module_config_menu.rows[MODULE_CONFIG_PIXEL_SHIFT_ROW][5]=pixel_shift_state() ? 0xd2u : 0xd1u;
+        if(module_config_installed) {
+            z62_u32 value=pixel_shift_state() ? 0xd2u : 0xd1u;
+            if(module_config_menu.rows[MODULE_CONFIG_PIXEL_SHIFT_ROW][5]!=value)
+                z62_menu_update_row_value(&module_config_menu,MODULE_CONFIG_PIXEL_SHIFT_ROW,value);
+        }
 #endif
         z62_u32 delay_ticks=module_config_installed ? 100u : 10u;
 #if Z62_WITH_WAVEFORM

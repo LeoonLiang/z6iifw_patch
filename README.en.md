@@ -31,7 +31,7 @@ The full module includes all features listed above. See the [module guide](docs/
 
 ### Live luminance waveform
 
-Select **Setup menu → Histogram display → Wave**, return to live view, and press **DISP** until you reach the histogram page. Horizontal position follows the image from left to right. Brighter areas appear higher on the plot. Select `Show` to restore the Nikon histogram. See the [waveform guide](docs/waveform.en.md) for examples.
+Select **Setup menu → Histogram display → WAVE**, return to live view, and press **DISP** until you reach the histogram page. Horizontal position follows the image from left to right. Brighter areas appear higher on the plot. Select `HIST` to restore the Nikon histogram. The Setup root row shows the current value as `WAVE` or `HIST`. See the [waveform guide](docs/waveform.en.md) for examples.
 
 ### Framing guides
 

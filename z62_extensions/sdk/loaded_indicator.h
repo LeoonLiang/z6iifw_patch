@@ -23,7 +23,7 @@ static void loaded_indicator_worker(void *ignored)
     (void)ignored;
     for(;;) {
         if(!loaded_indicator_installed) {
-            const struct z62_menu_row row={"hacked by imjiong",loaded_indicator_callback,0xd7};
+            const struct z62_menu_row row={"hacked by imjiong",loaded_indicator_callback,0xd7,0u};
             if(!z62_menu_prepare_rows(&loaded_indicator_menu,&row,1)) {
                 z62_menu_publish_rows(&loaded_indicator_menu,1);
                 loaded_indicator_installed=1;

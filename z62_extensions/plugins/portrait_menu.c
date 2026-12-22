@@ -2056,21 +2056,21 @@ static u32 portrait_install_menu(void)
     wifi_set_80mhz(z62_config_current.wifi_80mhz);
 #endif
     struct z62_menu_row rows[]={
-        {"Auto rotate info",open_rotation_menu,rotation_value(auto_rotate)},
+        {"Auto rotate info",open_rotation_menu,rotation_value(auto_rotate),0u},
 #ifdef Z62_PHOTO_ZEBRA
-        {"Photo shooting highlights",open_zebra_menu,rotation_value(z62_config_current.photo_zebra_pattern)},
+        {"Photo shooting highlights",open_zebra_menu,rotation_value(z62_config_current.photo_zebra_pattern),0u},
 #endif
 #ifdef Z62_CUSTOM_DISP
-        {"Custom DISP pages",open_disp_menu,rotation_value(z62_config_current.disp_enabled&Z62_DISP_CUSTOM)},
+        {"Custom DISP pages",open_disp_menu,rotation_value(z62_config_current.disp_enabled&Z62_DISP_CUSTOM),0u},
 #endif
 #ifdef Z62_WIFI_5GHZ
-        {"Wi-Fi settings",open_wifi_settings,0xd7u},
+        {"Wi-Fi settings",open_wifi_settings,0xd7u,0u},
 #endif
 #if Z62_PORTRAIT_TRACE
-        {"Portrait probe: export log",export_probe,0xd7},
+        {"Portrait probe: export log",export_probe,0xd7,0u},
 #endif
 #ifdef Z62_JPEG_PRE_CAPTURE
-        {"JPEG pre-capture",open_jpeg_menu,0xd7},
+        {"JPEG pre-capture",open_jpeg_menu,0xd7,0u},
 #endif
 #ifdef Z62_SHUTTER_SOUND
         {0},
@@ -2114,19 +2114,19 @@ static u32 portrait_install_menu(void)
 #endif
 #ifdef Z62_WIDE_AF
     const u32 wide_row=count;
-    rows[count++]=(struct z62_menu_row){"Custom wide-area AF",wide_open,0xd7};
+    rows[count++]=(struct z62_menu_row){"Custom wide-area AF",wide_open,0xd7,0u};
 #endif
 #ifdef Z62_PIXEL_SHIFT
     const u32 pixel_row=count;
     pixel_menu_available=!pixel_menu_prepare();
     /* This row is published only after assigning its localized text ID. */
     if (pixel_menu_available)
-        rows[count++]=(struct z62_menu_row){0,pixel_menu_open,0xd7};
+        rows[count++]=(struct z62_menu_row){0,pixel_menu_open,0xd7,0u};
 #endif
 #ifdef Z62_FTP_FULL
     const u32 ftp_row=count;
     ftp_menu_available=ftp_menu_ready();
-    if (ftp_menu_available) rows[count++]=(struct z62_menu_row){0,open_ftp_menu,0xd7};
+    if (ftp_menu_available) rows[count++]=(struct z62_menu_row){0,open_ftp_menu,0xd7,0u};
 #endif
     if (z62_menu_prepare_rows(&menu,rows,count)) return 1;
     if (z62_menu_locale_install()) {
