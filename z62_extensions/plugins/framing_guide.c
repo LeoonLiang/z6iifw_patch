@@ -81,6 +81,15 @@ z62_u32 framing_guide_set_mode(z62_u32 mode)
     return z62_user_config_set(FRAME_GUIDE_CONFIG_KEY,mode)==Z62_USER_CONFIG_OK ? 0u : 1u;
 }
 
+static int guide_opengate_video(void)
+{
+#if Z62_RAW12_VIDEO && Z62_WITH_OPENGATE
+    return z62_opengate_mode() && og_active;
+#else
+    return 0;
+#endif
+}
+
 static int guide_live_view(z62_u32 *video)
 {
     z62_u32 shooting=WORD(GUIDE_SHOOTING_MODE);
@@ -98,7 +107,7 @@ static int guide_live_view(z62_u32 *video)
     }
     if(GUIDE_BYTE(GUIDE_DISPLAY_SCENE)!=0u) return 0;
     if(!(WORD(GUIDE_DISPLAY_OUTPUTS)&1u) || !WORD(GUIDE_DISPLAY_ACTIVE)) return 0;
-    *video=shooting==1u;
+    *video=shooting==1u && !guide_opengate_video();
     return 1;
 }
 
