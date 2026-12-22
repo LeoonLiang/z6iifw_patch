@@ -19,7 +19,6 @@
 #define PXN_MAX_SHOTS 16u
 
 static _Alignas(64) unsigned char pxn_scan[PXN_SCAN_BYTES];
-static _Alignas(64) unsigned char pxn_note[PXN_NOTE_BUFFER];
 
 struct pxn_request {
     z62_u32 kind;
@@ -292,7 +291,8 @@ static void pxn_sleep(z62_u32 ms)
     PXN_CALL(0x103dec95u, void, z62_u32)(ms);
 }
 
-static int pxn_tag_nef(z62_u32 id, z62_u32 group, unsigned frame, unsigned shots)
+static int pxn_tag_nef(z62_u32 id, z62_u32 group, unsigned frame, unsigned shots,
+                       unsigned char *note, z62_u32 capacity)
 {
     char path[96];
     for (unsigned i = 0; !pxn_nef_path(id, path); ++i) {
@@ -304,12 +304,12 @@ static int pxn_tag_nef(z62_u32 id, z62_u32 group, unsigned frame, unsigned shots
     z62_u32 where = 0, bytes = 0, root = 0;
     int packed_raw = 0;
     z62_u32 patch = pxn_find_note(pxn_scan, file, &where, &bytes, &root, &packed_raw);
-    if (!patch || bytes + PXN_EXTRA > sizeof(pxn_note)) {
+    if (!patch || bytes + PXN_EXTRA > capacity) {
         pxn_close(file);
         return 0;
     }
-    if (!pxn_read(file, where, pxn_note, bytes) ||
-        !pxn_expand_note(pxn_note, bytes, group, frame, shots, packed_raw)) {
+    if (!pxn_read(file, where, note, bytes) ||
+        !pxn_expand_note(note, bytes, group, frame, shots, packed_raw)) {
         pxn_close(file);
         return 0;
     }
@@ -319,7 +319,7 @@ static int pxn_tag_nef(z62_u32 id, z62_u32 group, unsigned frame, unsigned shots
         unsigned char zero = 0;
         if (!pxn_write(file, end, &zero, 1)) goto finish;
     }
-    if (!pxn_write(file, offset, pxn_note, total)) goto finish;
+    if (!pxn_write(file, offset, note, total)) goto finish;
     if (!pxn_close(file)) {
         pxn_open(file, path);
         goto finish;
@@ -440,11 +440,16 @@ static __attribute__((unused)) int pxn_tag_series(z62_u32 base_b, z62_u32 base_a
         ids[shots - 1u - i] = temp;
     }
     z62_u32 group = (ids[0] & 0x3fffffe0u) | 2u;
+    void *allocation=PXN_CALL(0x1034c1f1u,void *,z62_u32,z62_u32)(PXN_NOTE_BUFFER+64u,0u);
+    if (!allocation) return 0;
+    unsigned char *note=(unsigned char *)(((z62_u32)allocation+63u)&~63u);
+    int ok=1;
     for (unsigned i = 0; i < shots; ++i) {
         unsigned frame = shots == PXN_MAX_SHOTS ? pxn_grid_index(i) + 1u : i + 1u;
-        if (!pxn_tag_nef(ids[i], group, frame, shots)) return 0;
+        if (!pxn_tag_nef(ids[i], group, frame, shots, note, PXN_NOTE_BUFFER)) { ok=0; break; }
     }
-    return 1;
+    PXN_CALL(0x1034c23fu,void,void *)(allocation);
+    return ok;
 }
 
 #endif
