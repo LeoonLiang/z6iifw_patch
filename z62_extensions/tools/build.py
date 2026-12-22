@@ -49,6 +49,8 @@ def main():
                         help='four-shot pixel-shift capture menu using BodyVR D7 shifts (Z6II)')
     parser.add_argument('--pixel-shift-diag', action='store_true',
                         help='write per-step pixel-shift diagnostic PSXxxx.BIN files')
+    parser.add_argument('--pixel-shift-wait-probe', action='store_true',
+                        help='experiment: post-capture wait follows Interval directly (ASAP=1 s, no 3 s floor, no idle polling)')
     parser.add_argument('--raw12-video-write-chunk', type=int, choices=(1048576, 2097152, 4194304), default=2097152,
                         help='maximum bytes per RAW-video file write call (default: 2097152)')
     parser.add_argument('--raw12-video-mxic-test', action='store_true',
@@ -190,7 +192,7 @@ def main():
         args.portrait_touch_hook, args.portrait_live_hook, args.portrait_live_probe_hook,
         args.portrait_live_invalidate_probe_hook, args.portrait_touch_slot_hook,
         args.portrait_page_hook, args.portrait_menu_refresh_hook, args.evf, args.movie,
-        args.video_rotation, args.waveform, args.pixel_shift, args.raw12_video, args.raw12_video_mxic_test,
+        args.video_rotation, args.waveform, args.pixel_shift, args.pixel_shift_wait_probe, args.raw12_video, args.raw12_video_mxic_test,
         args.raw12_video_hplus_table, args.raw12_video_source_trace, args.raw12_video_write_bench,
         args.raw12_video_queue_trace, args.raw12_video_direct_write, args.raw12_video_coalesce_gaps, args.raw12_video_10bit, args.raw12_video_mxic_window, args.raw12_video_standby_test, args.raw12_video_wide_dma, args.raw12_video_advance2, args.raw12_video_pool_probe, args.raw12_standby_probe, args.raw12_hook_priority, args.raw12_hook_core != 1, args.raw12_card_priority, args.raw12_card_core != 1, args.nef_dump, args.write_bench, args.write_latency_bench, args.write_zrv_bench, args.write_zrv_bench_video, args.write_zrv_bench_direct, args.write_zrv_bench_dual, args.focus_probe,
         args.menu_page_diag, args.menu_snapshot_diag, args.menu_sdk_test, args.raw_menu_test,
@@ -211,6 +213,8 @@ def main():
         parser.error('--menu-sdk-test is a standalone menu test')
     if args.pixel_shift_diag and not args.raw12_video:
         parser.error('--pixel-shift-diag requires --raw12-video (uses raw12_export_exists)')
+    if args.pixel_shift_wait_probe and not args.pixel_shift:
+        parser.error('--pixel-shift-wait-probe requires --pixel-shift')
     if args.raw_menu_test and (args.raw12_video or args.nef_dump or args.write_bench or args.write_latency_bench or args.write_zrv_bench or args.write_zrv_bench_video or args.menu_page_diag or args.menu_snapshot_diag or args.menu_sdk_test):
         parser.error('--raw-menu-test is a standalone menu test')
     if args.write_bench_volume != 'auto' and not (args.write_bench or args.write_latency_bench or args.write_zrv_bench):
@@ -348,6 +352,7 @@ def main():
                f'Z62_WITH_WAVEFORM={int(args.waveform)}',
                f'Z62_WITH_PIXEL_SHIFT={int(args.pixel_shift)}',
                f'Z62_PIXEL_SHIFT_DIAG={int(args.pixel_shift_diag)}',
+               f'Z62_PIXEL_SHIFT_WAIT_PROBE={int(args.pixel_shift_wait_probe)}',
                f'Z62_WITH_RAW12_HOOK_ONLY={int(raw12_hook)}',
                f'Z62_RAW12_SINGLE_EXPORT={int(raw12_export)}',
                f'Z62_RAW12_VIDEO={int(args.raw12_video or args.raw_menu_test)}',

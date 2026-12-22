@@ -5,6 +5,9 @@
 #ifndef Z62_PIXEL_SHIFT_DIAG
 #define Z62_PIXEL_SHIFT_DIAG 0
 #endif
+#ifndef Z62_PIXEL_SHIFT_WAIT_PROBE
+#define Z62_PIXEL_SHIFT_WAIT_PROBE 0
+#endif
 
 #define Z62_PIXEL_SHIFT_CONFIG_KEY 0x5a62001cu
 #define Z62_PIXEL_SHIFT_DELAY_CONFIG_KEY 0x5a62001du
@@ -662,7 +665,11 @@ static int pxs_wait_capture_done(z62_u32 gap_ms)
         PXS_DIAG(11u,0xffffffffu,0u,0,0,pxs_release_event,0u);
         return 0;
     }
+#if Z62_PIXEL_SHIFT_WAIT_PROBE
+    z62_u32 wait_ms = gap_ms ? gap_ms : 1000u;
+#else
     z62_u32 wait_ms = gap_ms > 3000u ? gap_ms : 3000u;
+#endif
     pxs_sleep(wait_ms);
     PXS_DIAG(11u,0xffffffffu,0u,1,0,wait_ms,0u);
     return 1;
