@@ -72,6 +72,8 @@ static volatile z62_u32 og_video_reapply_pending;
 static volatile z62_u32 og_video_reapply_running;
 static volatile z62_u32 og_video_reapply_result;
 static volatile z62_u32 og_video_preset_switch_pending;
+static z62_u32 og_preset_bypass;
+static z62_u32 og_external_preset_count;
 
 static inline z62_u32 og_video_property(z62_u32 id)
 {
@@ -165,6 +167,8 @@ static z62_u32 og_video_opengate_pick_kind(z62_u32 kind)
     if(result!=Z62_USER_CONFIG_OK) return 1;
     og_video_pending_stock=0xffffffffu;
     og_video_pending_action=OG_VIDEO_ACTION_OPENGATE;
+    og_preset_bypass=0u;
+    og_external_preset_count=0u;
     return 0;
 }
 

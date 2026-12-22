@@ -1780,6 +1780,30 @@ static z62_u32 og_force_restore(z62_u32 tt)
     return 1u;
 }
 
+static void og_external_restore(z62_u32 tt)
+{
+    for(z62_u32 i=0;i<OG_SECTION_COUNT;++i) {
+        volatile z62_u32 *entry=(volatile z62_u32 *)(tt+4u*og_sections[i]);
+        if(*entry==og_alternate_desc[i]) {
+            *entry=og_original_desc[i];
+            og_dcache_clean_range((const void *)entry,4u);
+        }
+    }
+    og_preview_set(0u);
+    og_icache_tlb_invalidate();
+    for(z62_u32 i=0;i<sizeof(og_changes)/sizeof(og_changes[0]);++i) {
+        z62_u32 address=og_changes[i][0];
+        if(og_byte_at(address)==og_changes[i][2])
+            og_write_u8(address,og_changes[i][1]);
+        if(i+1u==sizeof(og_changes)/sizeof(og_changes[0]) ||
+           (og_changes[i+1u][0]&~63u)!=(address&~63u))
+            og_dcache_clean_range((const void *)(address&~63u),64u);
+    }
+#if Z62_OPENGATE_MOV
+    og_pb_installed=0u;
+#endif
+}
+
 static z62_u32 og_status=OG_STATUS_OFF;
 static z62_u32 og_active=0u,og_staged=0u,og_armed=0u;
 static z62_u32 og_photo_count,og_photo_start,og_photo_last,og_photo_seq_start,og_photo_seq_last,og_photo_pools;
@@ -2340,7 +2364,7 @@ static void og_video_step(z62_u32 tt,z62_u32 want)
     z62_u32 mode=og_read_u32(0xc18a7694u)&255u;
     if(action==OG_VIDEO_ACTION_OPENGATE) {
         if(!og_video_preset_ok()) {
-            if(!og_video_preset_switch_pending) {
+            if(!og_video_preset_switch_pending && !og_preset_bypass) {
                 og_video_preset_switch_pending=1u;
                 og_video_call_pick(og_video_target_pick());
             }
@@ -2390,7 +2414,7 @@ static void og_video_step(z62_u32 tt,z62_u32 want)
         if(want) {
             if(mode!=8u) { og_status=OG_STATUS_WAIT; return; }
             if(!og_video_preset_ok()) {
-                if(!og_video_preset_switch_pending) {
+                if(!og_video_preset_switch_pending && !og_preset_bypass) {
                     og_video_preset_switch_pending=1u;
                     og_video_call_pick(og_video_target_pick());
                 }
@@ -2424,6 +2448,46 @@ static void og_video_step(z62_u32 tt,z62_u32 want)
     }
 }
 
+static void og_external_preset_release(z62_u32 tt)
+{
+    og_external_restore(tt);
+    og_active=0u; og_staged=0u; og_armed=0u;
+    og_video_count=0u; og_photo_count=0u; og_restore_after_record=0u;
+    og_preview_refresh=0u; og_preview_refresh_tick=0u;
+    og_video_pending_action=OG_VIDEO_ACTION_NONE;
+    og_video_pending_stock=0xffffffffu;
+    og_video_preset_switch_pending=0u;
+    og_video_reapply_pending=0u;
+    og_status=OG_STATUS_OFF;
+    og_preset_bypass=1u;
+    og_external_preset_count=0u;
+    z62_user_config_set(Z62_OPENGATE_CONFIG_KEY,0u);
+}
+
+static z62_u32 og_external_preset_changed(void)
+{
+    if(!og_active || og_video_pending_action!=OG_VIDEO_ACTION_NONE) {
+        og_external_preset_count=0u;
+        return 0u;
+    }
+    if((og_read_u32(0xc18a7694u)&255u)==11u) {
+        og_external_preset_count=0u;
+        return 0u;
+    }
+#ifdef RH_MOVIE_ACTIVE
+    if(*(const volatile unsigned char *)RH_MOVIE_ACTIVE==1u) {
+        og_external_preset_count=0u;
+        return 0u;
+    }
+#endif
+    if(og_video_preset_ok()) {
+        og_external_preset_count=0u;
+        return 0u;
+    }
+    if(++og_external_preset_count<3u) return 0u;
+    return 1u;
+}
+
 static void z62_opengate_step(void)
 {
     og_lv_diag_write();
@@ -2435,6 +2499,10 @@ static void z62_opengate_step(void)
             og_preview_refresh=0u;
             og_status=OG_STATUS_OFF;
         }
+        return;
+    }
+    if(og_external_preset_changed()) {
+        og_external_preset_release(og_table_base());
         return;
     }
     z62_u32 now=og_read_u32(0x04266008u);
@@ -2492,7 +2560,7 @@ static void z62_opengate_step(void)
     z62_u32 tt=og_table_base();
     z62_u32 mode=og_read_u32(0xc18a7694u)&255u;
     if(og_video_pending_action==OG_VIDEO_ACTION_OPENGATE && !og_video_preset_ok()) {
-        if(!og_video_preset_switch_pending) {
+        if(!og_video_preset_switch_pending && !og_preset_bypass) {
             og_video_preset_switch_pending=1u;
             og_video_call_pick(og_video_target_pick());
         }
