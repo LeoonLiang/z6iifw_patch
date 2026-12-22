@@ -49,7 +49,7 @@ RAW video uses a `--raw12-video` build and stores continuous RAW frames in ZRV v
 ### Current verification status
 
 - **1080p60 12-bit: validated and usable.** With a CFexpress A card and the direct-write build with the MXIC write window, ZRV-only recording works; an earlier ~27-second run with `Suppress MOV=On` produced 1600 valid frames out of 1629 (about 98.2%, 58.9 fps).
-- **Simultaneous MOV/MP4 recording: validated and usable.** With `Suppress MOV=Off`, a mixed recording of about 113 seconds produced `DSC_1086.MOV` at 1920×1080 60000/1001, 6774 frames, 113.013 s, decoding cleanly; ZRV contains 6662 records with 6661 valid frames and only one missing-frame placeholder. Mixed recording must use direct write + the MXIC window: routing ZRV through the file service saturates that queue and makes the native MOV writer fail. Note that ZRV may become ready about 2 seconds after MOV starts, so the first ~2 seconds have no ZRV data.
+- **Simultaneous MOV/MP4 recording: validated and usable.** With `Suppress MOV=Off`, a mixed recording of about 113 seconds produced `DSC_1086.MOV` at 1920×1080 60000/1001, 6774 frames, 113.013 s, decoding cleanly; ZRV contains 6662 records with 6661 valid frames and only one missing-frame placeholder. Mixed recording must use direct write + the MXIC window: routing ZRV through the file service saturates that queue and makes the native MOV writer fail. The ZRV file sequence is persisted in `Z62MOD.CFG`, so later recordings start directly from the next free index (~10–30 ms). Only the first run after installation or with a missing saved index scans existing ZRV files once (about 0.3 s per file, ~2.6 s for 8 files).
 - **4K RAW: not tested and currently unavailable.** A 4K30 attempt fails during startup memory allocation (writes `RVSxxx.BIN`, reason `0x3002`) and produces no 4K ZRV. The current 4-slot buffers and available memory pools cannot fit 4K source frames.
 - Earlier results showing 1080p24 / 1080p30 on SD cards remain recorded, but they do not represent the current 1080p60 CFexpress result.
 
@@ -57,7 +57,7 @@ RAW video uses a `--raw12-video` build and stores continuous RAW frames in ZRV v
 
 1. Use the verified full-feature build: `artifacts/full-feature-v1/Z62APP.BIN` (SHA-256 `92906b45e9ac5899874b6307ba738291578122ec4545da9de5aa16897bd1edfe`), which includes 12-bit RAW, the MXIC write window, OpenGate, and all other features.
 2. In the module menu confirm `RAW video = 12-bit` and `ZRV card = A (CFB)`. Use `Suppress MOV = On` for ZRV-only recording; use `Suppress MOV = Off` to record MOV simultaneously.
-3. Enter 1080p60 movie mode and press record; after stopping, ZRV (and MOV in mixed mode) are written to the CFexpress card. Do not attempt 4K RAW recording. The first ~2 seconds of mixed recording may contain MOV only, with no ZRV data.
+3. Enter 1080p60 movie mode and press record; after stopping, ZRV (and MOV in mixed mode) are written to the CFexpress card. Do not attempt 4K RAW recording. The very first recording after installation scans existing ZRV files once and may start ZRV about 2 seconds after MOV; after the sequence is saved, ZRV and MOV start essentially together.
 4. Convert or inspect with the converter below or `tools/zrv_to_dng.py`; start with a short clip and check the file and dropped-frame statistics.
 
 ### ZRV files and bit depth
