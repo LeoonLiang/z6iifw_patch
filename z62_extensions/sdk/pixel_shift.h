@@ -2,6 +2,9 @@
 #ifndef Z62_PIXEL_SHIFT_H
 #define Z62_PIXEL_SHIFT_H
 #include "z62.h"
+#ifndef Z62_PIXEL_SHIFT_DIAG
+#define Z62_PIXEL_SHIFT_DIAG 0
+#endif
 
 #define Z62_PIXEL_SHIFT_CONFIG_KEY 0x5a62001cu
 #define Z62_PIXEL_SHIFT_DELAY_CONFIG_KEY 0x5a62001du
@@ -737,6 +740,41 @@ static z62_u32 pxs_ticks_now(void)
     return PXS_WORD(0x04266008u);
 }
 
+#if Z62_PIXEL_SHIFT_DIAG
+static z62_u32 pxs_diag_next;
+static void pxs_diag_event(z62_u32 event,z62_u32 shot,z62_u32 grid,int x,int y,z62_u32 a,z62_u32 b)
+{
+    if(!pxs_diag_next) pxs_diag_next=(pxs_ticks_now()/48000u)%1000u;
+    char path[16]={'A',':','\\','P','S','X','0','0','0','.','B','I','N',0,0};
+    for(z62_u32 attempt=0;attempt<50u;++attempt) {
+        z62_u32 n=pxs_diag_next%1000u; ++pxs_diag_next;
+        path[6]=(char)('0'+n/100u);
+        path[7]=(char)('0'+(n/10u)%10u);
+        path[8]=(char)('0'+n%10u);
+        if(raw12_export_exists(path)) continue;
+        int file=PXS_CALL(0x105c1897,int,const char *,z62_u32)(path,0);
+        if(file<0) continue;
+        _Alignas(64) z62_u32 data[16];
+        for(z62_u32 i=0;i<16u;++i) data[i]=0u;
+        data[0]=0x31585350u; data[1]=event; data[2]=shot; data[3]=grid;
+        data[4]=(z62_u32)x; data[5]=(z62_u32)y; data[6]=a; data[7]=b;
+        data[8]=pxs_ticks_now(); data[9]=PXS_WORD(0x04266008u);
+        data[10]=PXS_WORD(PXS_BODY_VR_STATE); data[11]=PXS_WORD(PXS_BODY_VR_STATE+0x20u);
+        data[12]=PXS_WORD(PXS_CAPTURE_PHASE); data[13]=PXS_WORD(PXS_CAPTURE_WORD4C);
+        data[14]=PXS_WORD(PXS_CAPTURE_WORD50); data[15]=PXS_WORD(0xc1869324u);
+        struct { z62_u32 kind; void *buffer; z62_u32 capacity; } req={1,data,sizeof(data)};
+        z62_u32 actual=0;
+        PXS_CALL(0x1034bdad,void,void *,z62_u32)(data,sizeof(data));
+        PXS_CALL(0x105c17e5,z62_u32,int,void *,z62_u32,z62_u32 *)(file,&req,sizeof(data),&actual);
+        PXS_CALL(0x105c1749,z62_u32,int)(file);
+        return;
+    }
+}
+#define PXS_DIAG(event,shot,grid,x,y,a,b) pxs_diag_event(event,shot,grid,x,y,a,b)
+#else
+#define PXS_DIAG(event,shot,grid,x,y,a,b) ((void)0)
+#endif
+
 static int pxs_wait_gap(z62_u32 started, z62_u32 gap_ms)
 {
     if (!gap_ms) return 1;
@@ -758,8 +796,11 @@ static void pxs_target(z62_u32 shot, z62_u32 shots, int *x, int *y)
     *y = Z62_PIXEL_SHIFT_D7_Y * coarse[1] +
          phase[1] * Z62_PIXEL_SHIFT_HALF_Y;
     if (pxs_cal_shots == shots && shot < Z62_PIXEL_SHIFT_MAX_SHOTS) {
-        *x += pxs_cal_dx[shot];
-        *y += pxs_cal_dy[shot];
+        int dx = pxs_cal_dx[shot], dy = pxs_cal_dy[shot];
+        if (dx > 8) dx = 8; else if (dx < -8) dx = -8;
+        if (dy > 8) dy = 8; else if (dy < -8) dy = -8;
+        *x += dx;
+        *y += dy;
     }
 }
 
@@ -801,22 +842,31 @@ static int pxs_run_sequence(void)
         int x, y;
         z62_u32 grid = shots == Z62_PIXEL_SHIFT_MAX_SHOTS ? pxn_grid_index(shot) : shot;
         pxs_target(grid, shots, &x, &y);
+        PXS_DIAG(1u,shot,grid,x,y,0u,0u);
         unsigned char payload[10];
         pxs_make_payload(payload, x, y);
-        if (pxs_send_position_retry(payload)) {
+        z62_u32 send_status=pxs_send_position_retry(payload);
+        PXS_DIAG(2u,shot,grid,x,y,send_status,pxs_ticks_now());
+        if (send_status) {
             ok = 0;
             break;
         }
-        if (!pxs_wait_position(center, -4 * x, -4 * y, 0)) {
+        int settled=pxs_wait_position(center, -4 * x, -4 * y, 0);
+        PXS_DIAG(3u,shot,grid,x,y,(z62_u32)settled,pxs_ticks_now());
+        if (!settled) {
             ok = 0;
             break;
         }
         frame_started = pxs_ticks_now();
-        if (pxs_capture_release()) {
+        z62_u32 release_status=pxs_capture_release();
+        PXS_DIAG(4u,shot,grid,x,y,release_status,pxs_ticks_now());
+        if (release_status) {
             ok = 0;
             break;
         }
-        if (!pxs_wait_capture_done(shot_base_b, shot_base_a)) {
+        int done=pxs_wait_capture_done(shot_base_b, shot_base_a);
+        PXS_DIAG(5u,shot,grid,x,y,(z62_u32)done,pxs_ticks_now());
+        if (!done) {
             ok = 0;
             break;
         }
@@ -824,6 +874,7 @@ static int pxs_run_sequence(void)
     }
     if (__atomic_load_n(&pxs_cancel, __ATOMIC_ACQUIRE)) cancelled = 1;
     __atomic_store_n(&pxs_cancel, 0u, __ATOMIC_RELEASE);
+    PXS_DIAG(6u,captured,0u,ok,cancelled,shots,0u);
     pxs_send_position_retry(center_payload);
     pxs_wait_position(0, 0, 0, center);
     pxs_sleep(300);
@@ -831,9 +882,12 @@ static int pxs_run_sequence(void)
     pxs_sleep(300);
     pxs_restore_properties(&saved);
     pxs_restore_vr_context();
+    PXS_DIAG(7u,captured,0u,ok,cancelled,0u,0u);
     if (ok && !cancelled && captured == shots) {
         pxs_sleep(1500);
-        pxn_tag_series(base_b, base_a, shots);
+        PXS_DIAG(8u,captured,0u,0u,0u,0u,0u);
+        z62_u32 tag=pxn_tag_series(base_b, base_a, shots);
+        PXS_DIAG(9u,captured,0u,tag,0u,0u,0u);
     }
     return ok;
 }

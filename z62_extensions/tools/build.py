@@ -47,6 +47,8 @@ def main():
                         help='continuous RAW video: async NEF encode to ZRV v13 with audio and ten-slot cropped preview capture')
     parser.add_argument('--pixel-shift', action='store_true',
                         help='four-shot pixel-shift capture menu using BodyVR D7 shifts (Z6II)')
+    parser.add_argument('--pixel-shift-diag', action='store_true',
+                        help='write per-step pixel-shift diagnostic PSXxxx.BIN files')
     parser.add_argument('--raw12-video-write-chunk', type=int, choices=(1048576, 2097152, 4194304), default=2097152,
                         help='maximum bytes per RAW-video file write call (default: 2097152)')
     parser.add_argument('--raw12-video-mxic-test', action='store_true',
@@ -207,6 +209,8 @@ def main():
         parser.error('standalone menu tests require --no-module-config')
     if args.menu_sdk_test and (args.raw12_video or args.nef_dump or args.write_bench or args.write_latency_bench or args.write_zrv_bench or args.write_zrv_bench_video or args.menu_page_diag or args.menu_snapshot_diag):
         parser.error('--menu-sdk-test is a standalone menu test')
+    if args.pixel_shift_diag and not args.raw12_video:
+        parser.error('--pixel-shift-diag requires --raw12-video (uses raw12_export_exists)')
     if args.raw_menu_test and (args.raw12_video or args.nef_dump or args.write_bench or args.write_latency_bench or args.write_zrv_bench or args.write_zrv_bench_video or args.menu_page_diag or args.menu_snapshot_diag or args.menu_sdk_test):
         parser.error('--raw-menu-test is a standalone menu test')
     if args.write_bench_volume != 'auto' and not (args.write_bench or args.write_latency_bench or args.write_zrv_bench):
@@ -343,6 +347,7 @@ def main():
                f'Z62_WITH_MOVIE_ROTATION={int(args.video_rotation)}',
                f'Z62_WITH_WAVEFORM={int(args.waveform)}',
                f'Z62_WITH_PIXEL_SHIFT={int(args.pixel_shift)}',
+               f'Z62_PIXEL_SHIFT_DIAG={int(args.pixel_shift_diag)}',
                f'Z62_WITH_RAW12_HOOK_ONLY={int(raw12_hook)}',
                f'Z62_RAW12_SINGLE_EXPORT={int(raw12_export)}',
                f'Z62_RAW12_VIDEO={int(args.raw12_video or args.raw_menu_test)}',

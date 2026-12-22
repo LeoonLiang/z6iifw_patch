@@ -17,8 +17,11 @@ static z62_u32 og_guard_input(z62_u32 key)
     if(og_active) {
         z62_u32 state=og_read_u32(OG_GUARD_I_STATE);
         z62_u32 low=state&0xffu,high=(state>>8)&0xffu;
-        if((low==1u && high==0x33u) ||
-           (low==2u && high==0x31u && og_read_u32(OG_GUARD_SCENE)==3u &&
+        z62_u32 scene=og_read_u32(OG_GUARD_SCENE);
+        z62_u32 imenu=(high==0x31u || high==0x33u);
+        if((imenu && scene==3u) ||
+           (low==1u && high==0x33u) ||
+           (low==2u && high==0x31u &&
             (key==0x1bu || key==0x41u || key==0x42u)))
             og_external_preset_release(og_table_base());
     }
@@ -27,7 +30,6 @@ static z62_u32 og_guard_input(z62_u32 key)
 
 static void og_preset_guard_install(void)
 {
-    if(og_guard_installed) return;
     z62_u32 input=og_read_u32(OG_GUARD_INPUT_SLOT);
     if(!input || input==(z62_u32)og_guard_input) return;
     og_guard_prev_input=input;

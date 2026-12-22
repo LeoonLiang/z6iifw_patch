@@ -1968,7 +1968,7 @@ __attribute__((used,noinline)) static z62_u32 og_lv_submit_hook(z62_u32 device,z
             if(idx==0u) og_lv_diag_first_tick=r[0];
         } else idx=0xffffffffu;
     }
-    if(match) {
+    if(match && active) {
         p[8]=0u;
         p[9]=1024u|(680u<<16);
         p[10]=1u;
