@@ -231,7 +231,10 @@ static z62_u32 raw12_single_geometry(void)
     }
 #endif
     z62_u32 uhd=movie_width==3840u && movie_height==2160u;
-    if((!uhd && movie_width!=1920u) || (!uhd && movie_height!=1080u) ||
+    z62_u32 og=z62_opengate_mode()!=0u;
+    z62_u32 og_movie=og && movie_width==2016u && movie_height==1344u;
+    if((!uhd && movie_width!=1920u && !og_movie) ||
+       (!uhd && movie_height!=1080u && !og_movie) ||
        !raw12_single_fps(fps)) return 0;
     if((RH_WORD(0x20380300u)&255u)!=2 || (RH_WORD(0x203800a0u)&2u)==0) return 0;
     z62_u32 dimensions=RH_WORD(0x20380048u);
@@ -243,7 +246,6 @@ static z62_u32 raw12_single_geometry(void)
         if(raw12_single_width<3800u || raw12_single_width>4096u ||
            raw12_single_height<2136u || raw12_single_height>2304u) return 0;
     } else {
-        z62_u32 og=z62_opengate_mode()!=0u;
         if(raw12_single_width<movie_width || raw12_single_width>2100u ||
            raw12_single_height<movie_height || raw12_single_height>(og ? 1400u : 1200u)) return 0;
         if(og && (raw12_single_width!=2022u || raw12_single_height!=1346u)) return 0;
