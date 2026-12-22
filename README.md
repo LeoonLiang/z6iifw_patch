@@ -67,3 +67,7 @@ macOS 可运行 `shasum -a 256 release/Z6_2_0170_loader.bin` 核对，Linux 使�
 - **停用扩展功能**：删除存储卡根目录的 `Z62APP.BIN`，完整关机后重新启动。
 - **移除加载器**：刷回尼康原厂 Z6II C 1.70 升级包。
 - **模块异常**：关机并取出存储卡后重新启动；不要在相机仍访问存储卡时拔卡。
+
+## Star History
+
+[![Star History Chart](https://api.star-history.com/svg?repos=xioi/z6iifw_patch&type=Date)](https://star-history.com/#xioi/z6iifw_patch&Date)

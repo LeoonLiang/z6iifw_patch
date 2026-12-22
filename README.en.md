@@ -67,3 +67,7 @@ If the same loader is already installed, this step is not needed.
 - **Disable extension features**: delete `Z62APP.BIN` from the memory card root, shut down completely, and start the camera again.
 - **Remove the loader**: reinstall Nikon's original Z6II C 1.70 firmware package.
 - **Module failure**: turn the camera off, remove the memory card, and start the camera again; do not remove the card while the camera is accessing it.
+
+## Star History
+
+[![Star History Chart](https://api.star-history.com/svg?repos=xioi/z6iifw_patch&type=Date)](https://star-history.com/#xioi/z6iifw_patch&Date)
