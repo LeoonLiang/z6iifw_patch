@@ -2159,6 +2159,7 @@ __attribute__((unused)) static void og_diag_emit(void)
 #endif
 
 #include "opengate_menu.h"
+#include "opengate_i_menu.h"
 #include "opengate_page_hooks.h"
 
 static z62_u32 og_video_preset_code(void)
