@@ -2481,3 +2481,5 @@ python3 z62_extensions/tools/build_package.py \
   1. 全功能无诊断包 `artifacts/full-feature-v1/Z62APP.BIN`（94,772 字节，SHA-256 `36a129c1a09d801265a8e616dd0f214899909c7a12ca0f798b874b42e4bf65c4`），功能与上一版一致但**不再写任何 PSX 诊断文件**；
   2. 独立像素位移包 `artifacts/pixel-shift-feature/Z62APP.BIN`（16,072 字节，SHA-256 `30d9b66a05b402d3e00d42d01092bc5415fe12af9b5dc7fb4a62fb3f36a0ccf2`），与此前 16 张成功时相同的独立构建，用于隔离全功能包中 raw12/OpenGate worker 的影响。
 - **构建/验证：** 26 项 Python 测试通过，`git diff --check` 无输出。**待真机验证：** 先刷全功能无诊断包测 4 张（预期不再因 PSX 写卡并发卡死）；若仍卡在 shot1，再刷独立 `--pixel-shift` 包测 4 张，用于区分“全功能包并发 worker 干扰”还是“像素位移代码本身回归”。如果独立包正常而全功能包失败，下一步在全功能包中关闭 `RAW video recording`（让 `raw12_capture_step()` 不再运行）复测，或降低/移除非拍摄功能 worker 来二分定位。
+
+**像素位移真机验证通过：移除 PSX 诊断写卡后 4 张与 16 张均不再卡住（2026-12-22）。** 用户刷入全功能无诊断包 `936a05a`（`artifacts/full-feature-v1/Z62APP.BIN`，94,772 字节，SHA-256 `36a129c1a09d801265a8e616dd0f214899909c7a12ca0f798b874b42e4bf65c4`）后确认 4 张和 16 张都正常完成、不再卡住。结论：像素位移拍摄期间通过文件服务反复创建/写入 `PSXxxx.BIN` 与相机自身 NEF 写卡并发是导致相机冻结的根因；固定等待 3 秒 + 无诊断的像素位移流程稳定。`--pixel-shift-diag` 仅保留给离线/受控排查使用，正式包不要启用（诊断写卡会在拍摄/释放期间干扰文件服务）。后续若要缩短单张间隔，应在不写诊断文件的前提下单独验证可靠的空闲判断。
