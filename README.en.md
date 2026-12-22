@@ -26,6 +26,7 @@ Modifying firmware and running native modules can cause freezes, data loss, or f
 | OpenGate video | OpenGate 24p/25p/30p/50p/60p video modes with 3:2 full-frame preview and 2016×1344 MOV recording; 24p-60p recording, 3:2 framing guides, and hiding the native 16:9 guide frame are validated | [Module guide](docs/module-usage.en.md) |
 | Live luminance waveform | Check brightness across the frame on the rear LCD in photo and movie modes | [Waveform guide](docs/waveform.en.md) |
 | Framing guides | Composition guide lines for 1:1, 4:3, 2:1, 2.35:1, and 3:1 on the rear LCD in photo and movie live view | [Framing guide](docs/framing-guide.en.md) |
+| Exposure index (EI) | RAW-video-only ARRI-style rated EI: ISO 100 group EI 100–400, ISO 800 group EI 800–3200, 1/3-stop steps; preview gain, persistent EI indicator, and ZRV `ZEI1` metadata (DNG `BaselineExposure`) | [EI mode guide](docs/exposure-index.en.md) |
 
 The full module includes all features listed above. See the [module guide](docs/module-usage.en.md) for installation and setup. RAW video uses 12-bit; see the [RAW video section](docs/module-usage.en.md#raw-video) for conversion.
 
@@ -36,6 +37,10 @@ Select **Setup menu → Histogram display → WAVE**, return to live view, and p
 ### Framing guides
 
 Select **Setup menu → Framing guide → 1:1 / 4:3 / 2:1 / 2.35:1 / 3:1**, then return to rear LCD live view to show the guides; select `Off` to hide them. Tested on camera. Photo mode uses the full 3:2 display, normal movie mode uses the centered 16:9 image area, and OpenGate movie mode uses the full 3:2 display. The guides are preview-only and do not crop photos or video files. See the [framing guide](docs/framing-guide.en.md) for details.
+
+### Exposure index (EI)
+
+Active only while recording RAW video. Set the movie ISO to 100 or 800, then select an EI value in **Setup menu → Exposure index**: ISO 100 provides EI 100–400 and ISO 800 provides EI 800–3200 (1/3-stop steps). Choosing EI above the base ISO intentionally underexposes the RAW while brightening the preview by the same offset, preserving highlight headroom. A persistent `EI xxx` indicator appears at the top left of the movie shooting screen, with a yellow exclamation badge when the ISO is not 100/800. ZRV files carry `ZEI1` metadata, and DNG conversion writes `BaselineExposure`. See the [EI mode guide](docs/exposure-index.en.md).
 
 ### Load status indicator
 
@@ -123,6 +128,7 @@ Skip this step if the same loader is already installed.
 
 ### 2026-12-22
 
+- Added the Exposure Index (EI) mode description to the README feature list and the standalone guide `docs/exposure-index.en.md`.
 - Removed the pixel-shift shooting feature, its Setup menu entry, documentation, and PC tools due to stability issues; OpenGate runtime hooks now stay quiet in photo mode.
 - Updated `release/Z62APP.BIN` to the current full-feature build with 1080p60 12-bit RAW (MXIC write window + direct write), OpenGate, waveform/framing guides, EI, and all other released features.
 - OpenGate movie mode now uses the 3:2 full-frame geometry for framing guides, while normal movie mode keeps the centered 16:9 area; validated on camera in OpenGate.

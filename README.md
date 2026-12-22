@@ -25,6 +25,7 @@
 | 12bit RAW 视频 | 连续 RAW 录制为 ZRV v13；12bit 1080p60 已验证可用，单 ZRV 与同时录制 MOV 均正常（4K 未测试） | [RAW 视频使用说明](docs/module-usage.md#raw-视频) |
 | OpenGate 视频 | OpenGate 24p/25p/30p/50p/60p 视频档位，3:2 全画幅预览与 MOV 2016×1344 录制；实测 24p-60p 录制正常，3:2 画幅辅助线与隐藏原厂 16:9 框正常 | [模块使用说明](docs/module-usage.md) |
 | 实时亮度波形图 | 在照片和视频模式下，用后屏查看画面各位置的明暗分布 | [波形图使用说明](docs/waveform.md) |
+| 曝光指数（EI） | RAW 视频专用 ARRI 风格评级型 EI：ISO100 组 EI 100–400、ISO800 组 EI 800–3200，1/3 挡步进；预览增益、EI 常驻指示与 ZRV `ZEI1` 元数据（DNG 写入 BaselineExposure） | [EI 模式说明](docs/exposure-index.md) |
 | 画幅辅助线 | 照片和视频模式后屏实时取景叠加 1:1、4:3、2:1、2.35:1、3:1 构图辅助线 | [画幅辅助线使用说明](docs/framing-guide.md) |
 
 全功能模块包含表中所有功能。安装和设置见[模块使用说明](docs/module-usage.md)。RAW 视频使用 12bit，转码步骤见[RAW 视频章节](docs/module-usage.md#raw-视频)。
@@ -36,6 +37,10 @@
 ### 画幅辅助线
 
 在「设定菜单 → Framing guide」选择 `1:1`、`4:3`、`2:1`、`2.35:1` 或 `3:1`，返回后屏实时取景即可显示对应构图辅助线；选择 `Off` 关闭。该功能已在真机测试正常。照片模式按 3:2 全屏计算，普通视频模式按居中的 16:9 画面计算，OpenGate 视频模式按 3:2 全屏计算。辅助线只叠加在预览上，不裁切照片或录像文件。详见[画幅辅助线使用说明](docs/framing-guide.md)。
+
+### 曝光指数（EI）
+
+仅在 RAW 视频录制时生效。把视频 ISO 设为 100 或 800 后，在「设定菜单 → Exposure index」选择 EI 档位：ISO100 组提供 EI 100–400，ISO800 组提供 EI 800–3200（1/3 挡步进）。选择高于基准 ISO 的 EI 会让 RAW 有意识欠曝、预览按同档提亮并保留高光余量；视频拍摄界面左上角显示 `EI xxx` 常驻指示，非 100/800 ISO 时显示黄色感叹号警告。ZRV 文件头写入 `ZEI1` 元数据，转换 DNG 时自动写入 `BaselineExposure`。详见 [EI 模式说明](docs/exposure-index.md)。
 
 ### 加载状态提示
 
@@ -123,6 +128,7 @@ macOS 可运行 `shasum -a 256 release/Z6_2_0170_loader.bin` 核对，Linux 使�
 
 ### 2026-12-22
 
+- 补充 EI（曝光指数）模式说明：README 功能清单及独立文档 `docs/exposure-index.md`。
 - 移除像素位移拍摄功能及设定菜单入口、相关文档与电脑端工具（稳定性原因）；OpenGate 运行时钩子改为照片模式静默，避免在拍照流程中常驻。
 - 发布包 `release/Z62APP.BIN` 已更新为当前全功能构建，包含 1080p60 12bit RAW（MXIC 写窗口 + 直接写）、OpenGate、波形图/画幅辅助线、EI 等全部已发布功能。
 - 画幅辅助线在 OpenGate 视频模式下改用 3:2 全屏几何绘制，普通视频仍按居中 16:9 计算；OpenGate 下的辅助线已真机验证正常。
