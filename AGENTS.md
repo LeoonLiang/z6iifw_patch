@@ -6,7 +6,8 @@
 - commit 前运行 `git status --short` 和 `git diff --check`，检查 staged diff；只提交本任务相关文件。工作区可能包含用户已有修改，禁止顺手纳入、覆盖、回退或清理无关改动。
 - 构建产物若被 `.gitignore` 忽略，只有当它是任务交付物且需要版本化时才用 `git add -f` 明确加入；同时纳入对应 manifest 和测试说明。
 - 默认只创建本地 commit。未经用户明确要求，不执行 `git push`、创建/移动 tag、合并或重写历史。
-- commit 后核对 `git log -1 --oneline`、`git show --stat --summary HEAD` 和 `git status --short`，在交付说明中报告 commit ID、构建/测试状态和仍未提交的工作。
+- 保留用户的 SSH commit 签名配置（`commit.gpgsign=true`、`gpg.format=ssh`）；不要用 `git -c commit.gpgsign=false commit` 绕过签名。签名因 key/passphrase 不可用而失败时，停下来告知用户，不要关闭签名提交。
+- commit 后核对 `git log -1 --format='%h %G? %s'`（签名状态应为 `G`）、`git show --stat --summary HEAD` 和 `git status --short`，在交付说明中报告 commit ID、签名状态、构建/测试状态和仍未提交的工作。
 
 ## RAW 视频诊断工具
 
