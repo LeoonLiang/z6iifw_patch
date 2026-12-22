@@ -109,6 +109,10 @@ def main():
                         help='experimental OpenGate 1080p24 RAW menu option: patch stock 3x3 readout to 2022x1346 (requires --raw12-video)')
     parser.add_argument('--opengate-mov', action='store_true',
                         help='experimental OpenGate MOV path: patch stock AVC/pool/codec geometry for 2016x1344 H.264 (requires --opengate)')
+    parser.add_argument('--opengate-bss-pad', action='store_true',
+                        help='experiment: add ~104 KiB unused BSS to match OpenGate MOV build footprint')
+    parser.add_argument('--opengate-no-photo-apply', action='store_true',
+                        help='experiment: skip OpenGate photo-mode preview apply path')
     parser.add_argument('--raw12-card-priority', type=int, default=0,
                         help='override RAW card writer task priority (0 keeps template priority)')
     parser.add_argument('--raw12-card-core', type=int, choices=(1, 2), default=1,
@@ -194,7 +198,7 @@ def main():
         args.portrait_touch_hook, args.portrait_live_hook, args.portrait_live_probe_hook,
         args.portrait_live_invalidate_probe_hook, args.portrait_touch_slot_hook,
         args.portrait_page_hook, args.portrait_menu_refresh_hook, args.evf, args.movie,
-        args.video_rotation, args.waveform, args.pixel_shift, args.pixel_shift_wait_probe, args.pixel_shift_wait_legacy, args.raw12_video, args.raw12_video_mxic_test,
+        args.video_rotation, args.waveform, args.pixel_shift, args.pixel_shift_wait_probe, args.pixel_shift_wait_legacy, args.raw12_video, args.opengate_bss_pad, args.opengate_no_photo_apply, args.raw12_video_mxic_test,
         args.raw12_video_hplus_table, args.raw12_video_source_trace, args.raw12_video_write_bench,
         args.raw12_video_queue_trace, args.raw12_video_direct_write, args.raw12_video_coalesce_gaps, args.raw12_video_10bit, args.raw12_video_mxic_window, args.raw12_video_standby_test, args.raw12_video_wide_dma, args.raw12_video_advance2, args.raw12_video_pool_probe, args.raw12_standby_probe, args.raw12_hook_priority, args.raw12_hook_core != 1, args.raw12_card_priority, args.raw12_card_core != 1, args.nef_dump, args.write_bench, args.write_latency_bench, args.write_zrv_bench, args.write_zrv_bench_video, args.write_zrv_bench_direct, args.write_zrv_bench_dual, args.focus_probe,
         args.menu_page_diag, args.menu_snapshot_diag, args.menu_sdk_test, args.raw_menu_test,
@@ -253,6 +257,8 @@ def main():
         parser.error('--opengate requires --raw12-video')
     if args.opengate_mov and not args.opengate:
         parser.error('--opengate-mov requires --opengate')
+    if args.opengate_bss_pad and not args.opengate:
+        parser.error('--opengate-bss-pad requires --opengate')
     if (args.raw12_hook_priority or args.raw12_hook_core != 1 or args.raw12_card_priority or args.raw12_card_core != 1) and not (args.raw12_video or args.write_zrv_bench):
         parser.error('task priority/core options require --raw12-video or --write-zrv-bench')
     if args.raw12_video_hplus_table and (not args.raw12_video or not args.raw12_video_mxic_test):
@@ -377,6 +383,8 @@ def main():
                f'Z62_RAW12_VIDEO_POOL_PROBE={int(args.raw12_video_pool_probe)}',
                f'Z62_WITH_OPENGATE={int(args.opengate)}',
                f'Z62_OPENGATE_MOV={int(args.opengate_mov)}',
+               f'Z62_OPENGATE_BSS_PAD={int(args.opengate_bss_pad)}',
+               f'Z62_OPENGATE_NO_PHOTO_APPLY={int(args.opengate_no_photo_apply)}',
                f'Z62_RAW12_VIDEO_MXIC_WINDOW={int(args.raw12_video_mxic_window)}',
                f'Z62_RAW12_VIDEO_CLASS_POOL={int(args.raw12_video_class_pool)}',
                f'Z62_RAW12_VIDEO_LARGE_SLOTS={int(args.raw12_video_large_slots and args.raw12_video_class_pool)}',
