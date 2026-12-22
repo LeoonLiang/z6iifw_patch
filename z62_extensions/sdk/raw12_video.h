@@ -112,6 +112,7 @@ static volatile z62_u32 rv_open;
 static volatile z62_u32 rv_stop_requested;
 static z62_u32 rv_stop_cause;
 static z62_u32 rv_diag_start_entry,rv_diag_alloc_done,rv_diag_open_done,rv_diag_header_done,rv_diag_close_entry;
+static z62_u32 rv_diag_pcm_done,rv_diag_exists_ticks,rv_diag_open_ticks,rv_diag_exists_calls,rv_diag_open_calls;
 static z62_u32 rv_capture_active;
 static z62_u32 rv_start_attempted;
 static z62_u32 rv_capture_slot;
@@ -980,13 +981,23 @@ static z62_u32 rv_submit(z62_u32 slot)
 }
 
 static z62_u32 rv_file_seq;
+static z62_u32 rv_file_seq_loaded,rv_file_seq_saved;
 
 static int rv_open_unique(void)
 {
+    if(!rv_file_seq_loaded) {
+        rv_file_seq_loaded=1;
+        z62_u32 saved=z62_user_config_get(Z62_RAW12_FILE_SEQ_CONFIG_KEY,0u);
+        if(saved && saved<1000u) {
+            rv_file_seq=saved;
+            rv_file_seq_saved=saved;
+        }
+    }
     /* Mode 0: A then B (legacy), 1: A only (CFB), 2: B only (SD). */
     char path[16]={'A',':','\\','Z','6','2','V','0','0','0','.','Z','R','V',0,0};
     z62_u32 mode=z62_raw12_volume_mode();
     rv_open_a_fail=0;
+    rv_diag_exists_ticks=rv_diag_open_ticks=rv_diag_exists_calls=rv_diag_open_calls=0;
     z62_u32 n=rv_file_seq;
     for(z62_u32 attempt=0;attempt<1000;++attempt,++n) {
         path[7]=(unsigned char)('0'+n/100%10);
@@ -996,8 +1007,15 @@ static int rv_open_unique(void)
             if(mode && pass) break;
             z62_u32 volume=(mode==1u) ? 0u : (mode==2u) ? 1u : pass;
             path[0]=volume ? 'B' : 'A';
-            if(raw12_export_exists(path)) { if(!volume) rv_open_a_fail|=2u; continue; }
+            z62_u32 t0=RH_WORD(RV_TICK);
+            z62_u32 exists=raw12_export_exists(path);
+            rv_diag_exists_ticks+=RH_WORD(RV_TICK)-t0;
+            ++rv_diag_exists_calls;
+            if(exists) { if(!volume) rv_open_a_fail|=2u; continue; }
+            t0=RH_WORD(RV_TICK);
             int file=RH_CALL(0x105c1897,int,const char *,z62_u32)(path,0);
+            rv_diag_open_ticks+=RH_WORD(RV_TICK)-t0;
+            ++rv_diag_open_calls;
             if(file>=0) { rv_open_volume=volume; rv_file_index=n%1000u; rv_file_seq=n+1; return file; }
             if(!volume) rv_open_a_fail|=1u;
         }
@@ -1649,9 +1667,9 @@ static void rv_source_trace_write(void)
     extra[56]=0;
     extra[57]=0;
 #endif
-    extra[58]=0;
-    extra[59]=0;
-    extra[60]=0;
+    extra[58]=rv_diag_pcm_done;
+    extra[59]=rv_diag_exists_ticks;
+    extra[60]=rv_diag_open_ticks;
     extra[61]=rv_raster_ctx_ptr;
     extra[62]=rv_raster_ctx_flag;
     extra[63]=rv_raster_ctx_mask;
@@ -1665,8 +1683,8 @@ static void rv_source_trace_write(void)
     extra[71]=rv_source_trace_next;
     extra[72]=rv_last_frame;
     extra[73]=RH_BYTE(RH_MOVIE_ACTIVE);
-    extra[74]=rv_writer_frames;
-    extra[75]=rv_ready_wait_max;
+    extra[74]=rv_diag_exists_calls;
+    extra[75]=rv_diag_open_calls;
     z62_u32 trace_result=raw12_export_write(file,rv_source_trace,sizeof(*rv_source_trace));
     if(!trace_result && rv_source_trace_count) {
         z62_u32 start=rv_source_trace_count==RV_SOURCE_TRACE_CAPACITY ? rv_source_trace_next : 0u;
@@ -1802,6 +1820,11 @@ static void rv_close(void)
 #endif
     }
     rv_file=-1;
+#if Z62_RAW12_VIDEO
+    if(rv_file_seq && rv_file_seq!=rv_file_seq_saved &&
+       z62_user_config_set(Z62_RAW12_FILE_SEQ_CONFIG_KEY,rv_file_seq)==Z62_USER_CONFIG_OK)
+        rv_file_seq_saved=rv_file_seq;
+#endif
 #if Z62_RAW12_VIDEO_MXIC_WINDOW
     rv_mxic_remove();
 #endif
@@ -1814,6 +1837,7 @@ static z62_u32 rv_start(void)
 {
     rv_diag_start_entry=RH_WORD(RV_TICK);
     rv_diag_alloc_done=rv_diag_open_done=rv_diag_header_done=rv_diag_close_entry=0;
+    rv_diag_pcm_done=rv_diag_exists_ticks=rv_diag_open_ticks=rv_diag_exists_calls=rv_diag_open_calls=0;
     rv_stop_cause=0;
 #if Z62_RAW12_VIDEO_10BIT
     rv_bit_depth=10u;
@@ -2072,6 +2096,7 @@ static z62_u32 rv_start(void)
 #if Z62_RAW12_VIDEO_AUDIO
     rv_pcm_start();
 #endif
+    rv_diag_pcm_done=RH_WORD(RV_TICK);
     rv_file=rv_open_unique();
     if(rv_file<0) {
         rv_release();
