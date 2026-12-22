@@ -556,7 +556,11 @@ static z62_u32 raw12_export_write(int file,void *buffer,z62_u32 size)
         }
 #endif
 #if Z62_RAW12_VIDEO_DIRECT_WRITE
-        z62_u32 result=RH_CALL(0x104739c9,z62_u32,int,const void *,z62_u32,z62_u32 *)(file,request.buffer,count,&actual);
+        z62_u32 result;
+        if(z62_raw12_suppress_mov()==0u)
+            result=RH_CALL(0x105c17e5,z62_u32,int,void *,z62_u32,z62_u32 *)(file,&request,count,&actual);
+        else
+            result=RH_CALL(0x104739c9,z62_u32,int,const void *,z62_u32,z62_u32 *)(file,request.buffer,count,&actual);
 #else
         z62_u32 result=RH_CALL(0x105c17e5,z62_u32,int,void *,z62_u32,z62_u32 *)(file,&request,count,&actual);
 #endif
