@@ -22,7 +22,7 @@
 | 竖屏 UI | 旋转 LCD 拍摄信息、触控区域和已适配菜单 | [模块使用说明](docs/module-usage.md#竖屏-ui) |
 | 解除录像时长限制 | 按存储卡容量计算普通录像可用时长 | [模块使用说明](docs/module-usage.md#解除录像时长限制) |
 | 固化视频方向 | 将开档时的机身姿态写入 MOV/MP4 视频轨元数据 | [模块使用说明](docs/module-usage.md#固化视频方向) |
-| 12bit RAW 视频 | 连续 RAW 录制为 ZRV v13；12bit 1080p60 已验证可用（未测同时录 MOV，4K 未测试） | [RAW 视频使用说明](docs/module-usage.md#raw-视频) |
+| 12bit RAW 视频 | 连续 RAW 录制为 ZRV v13；12bit 1080p60 已验证可用，单 ZRV 与同时录制 MOV 均正常（4K 未测试） | [RAW 视频使用说明](docs/module-usage.md#raw-视频) |
 | OpenGate 视频 | OpenGate 24p/25p/30p/50p/60p 视频档位，3:2 全画幅预览与 MOV 2016×1344 录制；实测 24p-60p 录制正常，3:2 画幅辅助线与隐藏原厂 16:9 框正常 | [模块使用说明](docs/module-usage.md) |
 | 实时亮度波形图 | 在照片和视频模式下，用后屏查看画面各位置的明暗分布 | [波形图使用说明](docs/waveform.md) |
 | 画幅辅助线 | 照片和视频模式后屏实时取景叠加 1:1、4:3、2:1、2.35:1、3:1 构图辅助线 | [画幅辅助线使用说明](docs/framing-guide.md) |
@@ -69,8 +69,7 @@
 ### 12bit RAW 视频
 
 - 连续 RAW 视频以 12bit 写入 ZRV v13 文件，菜单提供 `Off` / `12-bit`、`ZRV card` 与 `Suppress MOV`。
-- **12bit 1080p60 已验证可用**：在 CFexpress A 卡、`Suppress MOV=On`、启用 MXIC 写窗口的直接写构建下，约 27 秒长录得到 1600/1629 有效帧（约 98.2%，58.9 fps），写卡不再是瓶颈；构建命令和操作步骤见 [RAW 视频使用说明](docs/module-usage.md#raw-视频)。
-- **同时录制 MOV/MP4 尚未测试**：上述结果是在关闭原厂 MOV/MP4 写入（`Suppress MOV=On`）时取得；未验证同时写入 MOV/MP4 的稳定性与带宽。
+- **12bit 1080p60 已验证可用**：在 CFexpress A 卡、启用 MXIC 写窗口的直接写构建下，单 ZRV 长录正常；`Suppress MOV=On` 只写 ZRV，`Suppress MOV=Off` 同时录制 MOV 也已验证可用。混合录制实测约 113 秒：`DSC_1086.MOV` 为 1920×1080 60000/1001、6774 帧、113.013 秒且完整解码通过；ZRV 为 6662 条记录、6661 帧有效（仅 1 个缺帧占位）。注意混合录制开始后 ZRV 可能比 MOV 晚约 2 秒就绪，开头约 2 秒无 ZRV 数据。构建命令和操作步骤见 [RAW 视频使用说明](docs/module-usage.md#raw-视频)。
 - **4K RAW 尚未测试，当前不可用**：4K30 启动会在内存分配阶段失败（`RVSxxx.BIN`，reason `0x3002`），不会生成 4K ZRV。
 - 同时启用录像时长扩展和 RAW 视频时，可录时长按压缩 12bit RAW 码率估算：`Suppress MOV=On` 只计 ZRV 数据，关闭时再叠加原厂 MOV/MP4 码率；压缩率按目标分辨率未压缩 12bit 的约 58% 估算，仍不能替代实际写入速度或压缩率验证。
 - 早期 1080p24、1080p30 可使用 SD 卡录制；更高规格与不同卡型仍需逐项验证，实际表现可能因卡、场景和录像设置而异。
@@ -135,3 +134,4 @@ macOS 可运行 `shasum -a 256 release/Z6_2_0170_loader.bin` 核对，Linux 使�
 - 修复 OpenGate 激活时经 i 菜单切换 4K 的档位恢复时机，在切换前恢复原厂页；移除未采用的 i 菜单 OpenGate 选项实验代码。
 - 移除 10bit RAW 菜单与文档说明，RAW 采集固定为 12bit。
 - `zrv_converter` / `tools/zrv_to_dng.py` 修正 DNG 标签：移除误用的 50830/50831，补写 `DefaultScale`、`DefaultCropOrigin`、`DefaultCropSize`，并写入 `FrameRate`。
+- 12bit RAW 1080p60 同时录制 ZRV 与 MOV 已在真机验证：混合录制约 113 秒，MOV 6774 帧完整可解码，ZRV 6661 个有效帧仅 1 个缺帧占位；修复了混合模式下 ZRV 写卡占用文件服务导致原生 MOV 写入饿死的问题，以及 Suppress MOV 切换后状态刷新延迟的竞态。

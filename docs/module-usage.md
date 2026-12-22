@@ -48,25 +48,16 @@ RAW 视频使用 `--raw12-video` 构建，将连续 RAW 帧保存为 ZRV v13 文
 
 ### 当前验证状态
 
-- **1080p60 12bit：已验证可用。** 在 CFexpress A 卡、`Suppress MOV=On` 下，启用 MXIC 写窗口的直接写构建已测得约 27 秒长录：1629 条记录中 1600 有效帧（约 98.2%，58.9 fps），单帧写入中位约 3.6 ms；两段约 5 秒短片分别约 59.2 fps / 59.3 fps。剩余约 1–2% 缺帧来自采集/DMA/NEF 编码时间抖动，写槽满阻塞为 0。
-- **同时录制 MOV/MP4：尚未测试。** 上述 1080p60 结果是在关闭原厂 MOV/MP4 文件写入（`Suppress MOV=On`）下取得的；未验证关闭该选项后 RAW 与 MOV/MP4 同时录制的功能、总线带宽和稳定性。
+- **1080p60 12bit：已验证可用。** 在 CFexpress A 卡、启用 MXIC 写窗口的直接写构建下，单 ZRV 长录正常；`Suppress MOV=On` 只写 ZRV，较早约 27 秒长录为 1600/1629 有效帧（约 98.2%，58.9 fps）。
+- **同时录制 MOV/MP4：已验证可用。** `Suppress MOV=Off` 下混合录制约 113 秒：`DSC_1086.MOV` 为 1920×1080 60000/1001、6774 帧、113.013 秒，完整解码通过；ZRV 为 6662 条记录、6661 个有效帧，仅 1 个缺帧占位。混合录制必须使用 direct write + MXIC 窗口；ZRV 若走文件服务会占满文件服务队列并导致原生 MOV 写入异常。注意混合录制开始后 ZRV 可能比 MOV 晚约 2 秒就绪，开头约 2 秒无 ZRV 数据。
 - **4K RAW：尚未测试，当前不可用。** 4K30 尝试会在启动内存分配阶段失败（生成 `RVSxxx.BIN`，reason `0x3002`），不会生成 4K ZRV；当前 4 槽缓冲与可用内存池无法容纳 4K 源帧。
 - 早期 1080p24 / 1080p30 可使用 SD 卡录制的记录仍保留，但不等同于当前 1080p60 CFexpress 验证结论。
 
 ### 1080p60 录制步骤
 
-1. 使用当前已验证的 MXIC 写窗口构建：`artifacts/raw12-1080p60-mxic-window-v4-trace/Z62APP.BIN`（SHA-256 `eb50c411e2b6874150d4199bd7d0d14d221ef834bfacca529389301ae8f425f1`），或按以下命令自行构建：
-
-   ```sh
-   python3 z62_extensions/tools/build.py --raw12-video \
-     --raw12-video-source-trace --raw12-video-queue-trace \
-     --raw12-video-direct-write --raw12-video-mxic-test \
-     --raw12-video-mxic-window --raw12-card-priority 10 --raw12-card-core 2 \
-     --output artifacts/raw12-1080p60-mxic-window-v4-trace/Z62APP.BIN --force
-   ```
-
-2. 在模块菜单确认 `RAW video = 12-bit`、`ZRV card = A (CFB)`、`Suppress MOV = On`。
-3. 进入 1080p60 视频模式并按录像键录制；停止后 ZRV 写入 CFexpress 卡根目录。不要使用 4K 模式尝试 RAW 录制。
+1. 使用当前已验证的全功能构建：`artifacts/full-feature-v1/Z62APP.BIN`（SHA-256 `92906b45e9ac5899874b6307ba738291578122ec4545da9de5aa16897bd1edfe`），其中包含 12bit RAW、MXIC 写窗口、OpenGate 等全部功能。
+2. 在模块菜单确认 `RAW video = 12-bit`、`ZRV card = A (CFB)`。只录 ZRV 选 `Suppress MOV = On`；同时录制 MOV 选 `Suppress MOV = Off`。
+3. 进入 1080p60 视频模式并按录像键录制；停止后 ZRV 和（混合模式下的）MOV 写入 CFexpress 卡。不要使用 4K 模式尝试 RAW 录制。混合模式开头约 2 秒可能只有 MOV，没有 ZRV 数据。
 4. 使用下方转换器或 `tools/zrv_to_dng.py` 检查 DNG/音频；首次使用先短录并确认文件与丢帧统计。
 
 ### ZRV 文件与位深

@@ -22,7 +22,7 @@ Modifying firmware and running native modules can cause freezes, data loss, or f
 | Portrait UI | Rotates LCD shooting information, touch regions, and supported menus | [Module guide](docs/module-usage.en.md#portrait-ui) |
 | Recording duration limit removal | Calculates normal-movie recording time from card capacity | [Module guide](docs/module-usage.en.md#recording-duration-limit-removal) |
 | Video orientation metadata | Records camera orientation at file creation in MOV/MP4 track metadata | [Module guide](docs/module-usage.en.md#video-orientation-metadata) |
-| 12-bit RAW video | Records continuous RAW to ZRV v13; 12-bit 1080p60 is validated (simultaneous MOV untested, 4K untested) | [RAW video guide](docs/module-usage.en.md#raw-video) |
+| 12-bit RAW video | Records continuous RAW to ZRV v13; 12-bit 1080p60 is validated for both ZRV-only and simultaneous MOV recording (4K untested) | [RAW video guide](docs/module-usage.en.md#raw-video) |
 | OpenGate video | OpenGate 24p/25p/30p/50p/60p video modes with 3:2 full-frame preview and 2016×1344 MOV recording; 24p-60p recording, 3:2 framing guides, and hiding the native 16:9 guide frame are validated | [Module guide](docs/module-usage.en.md) |
 | Live luminance waveform | Check brightness across the frame on the rear LCD in photo and movie modes | [Waveform guide](docs/waveform.en.md) |
 | Framing guides | Composition guide lines for 1:1, 4:3, 2:1, 2.35:1, and 3:1 on the rear LCD in photo and movie live view | [Framing guide](docs/framing-guide.en.md) |
@@ -69,8 +69,7 @@ In **Setup menu → Pixel shift shooting**, select `Shots` (4/16), `Format`, `De
 ### 12-bit RAW video
 
 - Continuous RAW video is stored as 12-bit data in ZRV v13; the menu provides `Off` / `12-bit`, `ZRV card`, and `Suppress MOV`.
-- **12-bit 1080p60 is validated:** with a CFexpress A card, `Suppress MOV=On`, and the direct-write build with the MXIC write window, a ~27-second recording produced 1600 valid frames out of 1629 (about 98.2%, 58.9 fps), and card writing is no longer the bottleneck. See the [RAW video guide](docs/module-usage.en.md#raw-video) for the build command and steps.
-- **Simultaneous MOV/MP4 recording has not been tested:** the results above used `Suppress MOV=On` (native MOV/MP4 file writing disabled). RAW plus MOV/MP4 recording has not been validated for stability or bandwidth.
+- **12-bit 1080p60 is validated:** with a CFexpress A card and the direct-write build with the MXIC write window, both ZRV-only (`Suppress MOV=On`) and simultaneous MOV recording (`Suppress MOV=Off`) work. The mixed test recorded about 113 seconds: `DSC_1086.MOV` is 1920×1080 at 60000/1001, 6774 frames, 113.013 s, and decodes cleanly; ZRV contains 6662 records with 6661 valid frames and only one missing-frame placeholder. Note that in mixed mode ZRV may become ready about 2 seconds after MOV starts, so the first ~2 seconds have no ZRV data. See the [RAW video guide](docs/module-usage.en.md#raw-video) for the build command and steps.
 - **4K RAW has not been tested and is currently unavailable:** a 4K30 attempt fails during startup memory allocation (`RVSxxx.BIN`, reason `0x3002`) and produces no 4K ZRV.
 - When both recording-duration extension and RAW video are enabled, the estimate uses the compressed 12-bit RAW rate: `Suppress MOV=On` counts ZRV data only; with suppression off the native MOV/MP4 rate is added. The compressed rate is estimated at about 58% of uncompressed 12-bit data for the target resolution and is still not a guarantee of write speed or actual compression.
 - Earlier 1080p24 and 1080p30 SD-card tests remain recorded, but higher modes and other card types still require validation and may vary by card, scene, and settings.
@@ -135,3 +134,4 @@ Skip this step if the same loader is already installed.
 - Fixed the page-restore timing when switching from OpenGate to 4K through the i menu; removed the abandoned i-menu OpenGate option experiment.
 - Removed the 10-bit RAW menu and documentation; RAW capture is fixed at 12-bit.
 - `zrv_converter` / `tools/zrv_to_dng.py`: removed invalid tags 50830/50831, added `DefaultScale`, `DefaultCropOrigin`, `DefaultCropSize`, and `FrameRate`.
+- 12-bit RAW 1080p60 simultaneous ZRV + MOV recording is validated on camera: about 113 seconds of mixed recording with a 6774-frame MOV that decodes cleanly and 6661 valid ZRV frames with only one missing-frame placeholder. Fixed mixed-mode ZRV file-service writes starving the native MOV writer and the delayed Suppress MOV state refresh race.
