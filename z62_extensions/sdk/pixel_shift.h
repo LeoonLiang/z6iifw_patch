@@ -756,6 +756,10 @@ static void pxs_target(z62_u32 shot, z62_u32 shots, int *x, int *y)
         *x += dx;
         *y += dy;
     }
+    int max_x = Z62_PIXEL_SHIFT_D7_X + (shots >= Z62_PIXEL_SHIFT_MAX_SHOTS ? Z62_PIXEL_SHIFT_HALF_X - 1 : 0);
+    int max_y = Z62_PIXEL_SHIFT_D7_Y + (shots >= Z62_PIXEL_SHIFT_MAX_SHOTS ? Z62_PIXEL_SHIFT_HALF_Y : 0);
+    if (*x < 0) *x = 0; else if (*x > max_x) *x = max_x;
+    if (*y < 0) *y = 0; else if (*y > max_y) *y = max_y;
 }
 
 static int pxs_run_sequence(void)

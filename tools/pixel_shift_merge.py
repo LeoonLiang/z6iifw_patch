@@ -784,6 +784,12 @@ def command_calibrate(args):
         response.append(float(slope))
     desired = -static_error / np.array(response, dtype=np.float64)[None, :]
     offsets = quantize_calibration(desired, shots)
+    offsets[0] = 0
+    max_x = int(d7[:, 0].max())
+    max_y = int(d7[:, 1].max())
+    for grid in range(shots):
+        offsets[grid, 0] = np.clip(offsets[grid, 0], -int(d7[grid, 0]), max_x - int(d7[grid, 0]))
+        offsets[grid, 1] = np.clip(offsets[grid, 1], -int(d7[grid, 1]), max_y - int(d7[grid, 1]))
     output = args.output or Path("Z62PXCAL.BIN")
     profile = load_pxcal(output) or {
         "mask": 0,
