@@ -104,11 +104,6 @@ llvm-nm --version
 | `--write-zrv-bench-dual` | 普通录像期间两任务并发运行直接写（`WZD`）与文件服务写（`WZF`），状态写 `WDSxxx.BIN` | 隐含 `--write-zrv-bench-video`；每路 240×1,900,000 B，约 912 MB；尚未真机验证 |
 | `--write-bench-volume {auto,A,B}` | 限制基准输出卷；延迟/4K24 模式 `auto` 先 A 后 B，标准模式先 B 后 A，日志记录实际卷 | 只能与写速基准选项一起使用，默认 `auto` |
 | `--focus-probe` | 对焦属性和原生绘制诊断，生成 `FOCUSPROP.BIN` | 自动启用 `--portrait` |
-| `--pixel-shift-probe` | 独立只读 BodyVR/拍照属性探针，采样 10 次并写 `PSPxxx.BIN` | 独立构建，不能与其它功能组合；不发移动命令、不拍 NEF |
-| `--pixel-shift-probe-safe` | 同上的排障版：不发送 BodyVR F040、不写 VR 内存 | 独立构建，与 `--pixel-shift-probe`/`--pixel-shift-move-probe` 互斥 |
-| `--pixel-shift-move-probe` | 移动/准备探针：基线 F040、D7 移动、回中、D2 恢复正常 VR、设置并恢复 14-bit 未压缩/静音属性、上下文恢复 | 独立构建，互斥；会短暂移动机身防抖机构并临时修改属性，尚未真机验证 |
-| `--pixel-shift-capture-probe` | 单张拍摄探针：设置 14-bit 未压缩/静音，调用 Z6II 原厂释放函数拍一张 NEF，恢复属性并写报告 | 独立构建，互斥；会触发一次快门并写 NEF，尚未真机验证 |
-| `--pixel-shift-sequence-probe` | 四张序列探针：设置 14-bit 未压缩/静音，D7 四角移动并各拍一张 NEF，回中、D2 恢复、恢复属性 | 独立构建，互斥；会移动传感器并拍四张 NEF，尚未真机验证 |
 | `--no-loaded-indicator` | 关闭非竖屏配置服务中的 `hacked by imjiong` 设定菜单行 | 默认开启 |
 | `--no-module-config` | 关闭非竖屏配置服务菜单行/初始化；SDK 配置读写 API 仍可由其他功能使用 | 默认开启 |
 | `--output PATH` | 指定模块输出路径 | 默认 `artifacts/Z62APP.BIN` |
@@ -220,54 +215,6 @@ python3 tools/analyze_write_bench.py L12S006.BIN --calls   # 额外列出每次�
 解析器自动识别旧的 `B12S`（v2/v3）和新的 `L12S`（v1）状态格式。新格式头 `data[0]=0x4232314C`、`data[1]=1`、`data[2]` 阶段、`data[3]` 成功档数、`data[4]` 失败档数、`data[5]=7`、`data[6]=64`（最多保存调用数）、`data[7]=48`（每档记录字数）、`data[8]=48,000,000`、`data[10]` 请求卷、`data[11..16]` 总计字节/调用/缓存/写耗时、`data[17..18]` 起止 ticks、`data[19]=1,601,600` 定速周期。每档记录 48 字：`0` 档索引、`1` 模式（0 突发/1 定速）、`2` 写块字节、`3` 计划次数、`4` 实际次数、`5` 写入字节、`6` 卷、`7` 打开返回/句柄、`8` 打开 ticks、`9` 关闭返回、`10` 关闭 ticks、`11` 数据墙钟 ticks（含定速等待）、`12` 写调用总 ticks、`13` 缓存维护总 ticks、`14` 最小写 ticks、`15` 最大写 ticks、`16` 最大写调用序号、`17` 首次写 ticks、`18` 写调用数、`19` 缓存调用数、`20` 定速周期、`21` 超期次数、`22` 最大迟到 ticks、`23` 总 ticks、`24` 开始 tick、`25` 结束 tick、`26` 最大缓存 ticks、`27` 最大缓存序号、`28` 写返回码、`32..43` 12 个直方图计数。记录区之后是 `7×64` 个 u32 的逐次写调用 ticks，全零表示未使用。
 
 真机 A 卷 CFExpress 七档全部成功：2 MiB 突发平均 10.209 ms、中位 6.344 ms、最大 37.806 ms；2 MiB 定速 29.97 fps 的 32 次调用最大 20.788 ms、无周期超期；缓存维护单次最大 4.546 ms，打开/关闭分别不超过 4.7/23 ms。独立空闲基准没有复现此前录像中的 123/131 ms 长尾，推测与录像期原厂 MOV 并发写同一卷或较少见的后台刷新/控制器竞争有关。完整结果见[研究笔记](research-notes.md#写入延迟与长尾分布基准)。
-
-### 像素位移 BodyVR 只读探针
-
-```sh
-python3 z62_extensions/tools/build.py --pixel-shift-probe \
-  --output artifacts/pixel-shift-probe-v1/Z62APP.BIN --force
-```
-
-排障用安全构建不发送 F040、不写任何 VR 内存，也不查询 VR 模式能力，只读属性/内存快照并写报告（样本 `vr_status=0x202`）：
-
-```sh
-python3 z62_extensions/tools/build.py --pixel-shift-probe-safe \
-  --output artifacts/pixel-shift-probe-safe/Z62APP.BIN --force
-```
-
-D7 移动/准备探针会先读取 F040 基线，发送 x=5、y=5 的 F1F1/D7 命令，回读 F040，再发送回中命令，调用 D2 恢复链路把 VR 状态恢复为 `VR_NORMAL`，随后临时设置 14-bit、未压缩、静音并读取验证，最后恢复原始属性与 VR 上下文；报告新增 `move_status[8]`（包含基线读状态、移动命令状态、移动后读状态、回中命令状态、D2 restore 返回值、恢复后读状态/report 和属性设置/恢复位掩码）。该模式会短暂移动传感器并临时修改属性，尚未真机验证：
-
-```sh
-python3 z62_extensions/tools/build.py --pixel-shift-move-probe \
-  --output artifacts/pixel-shift-probe-move/Z62APP.BIN --force
-```
-
-单张拍摄探针会设置 14-bit 未压缩 + 静音，调用 Z6II 原厂释放候选 `0x103bcb0b` 拍一张 NEF，3 秒后恢复属性并写报告。`move_status[8]` 在拍摄模式下记录释放返回值、回调次数、设置/恢复位掩码、设置后属性值和最后回调事件；上机请使用测试卡并检查 DCIM 新 NEF。尚未真机验证：
-
-```sh
-python3 z62_extensions/tools/build.py --pixel-shift-capture-probe \
-  --output artifacts/pixel-shift-probe-capture/Z62APP.BIN --force
-```
-
-四张序列探针启动后先等待约 10 秒用于取景和对焦，再发送 D7 回中并等待真正的中心 `VR_HOLD` 作为原点，随后按 Z7II 4-shot 网格位置 `(0,0)(21,0)(21,18)(0,18)` 依次 D7 移动、等待目标稳定、各调用一次原厂释放拍照，随后回中、D2 恢复 `VR_NORMAL`、恢复原始属性并写报告。报告包含 `sequence_data[64]`（`move_status[8]` 之后），解析脚本会打印每张的释放/回调/移动/稳定状态及中心/D2/属性结果，并显示 `[31]` 组前回中命令、`[32]` 组前中心 settle、`[33..56]` 四张拍摄后的 F040 report/target/measured/读状态；会拍四张 NEF。拍照后用 `tools/measure_pixel_shift.py` 配准 NEF 检查实际位移，尚未真机验证：
-
-```sh
-python3 z62_extensions/tools/build.py --pixel-shift-sequence-probe \
-  --output artifacts/pixel-shift-probe-sequence/Z62APP.BIN --force
-```
-
-```sh
-python3 z62_extensions/tools/build.py --pixel-shift-move-probe \
-  --output artifacts/pixel-shift-probe-move/Z62APP.BIN --force
-```
-
-该配置为独立诊断模块，不与其它功能组合。将输出复制到卡根目录的 `Z62APP.BIN`；开机进入照片模式并保持实时取景；启动延迟约 1.5 秒、随后每秒采样一次，共 10 次。F040 正常时约 12 秒完成；若遥测持续超时，每个样本最多等待约 2 秒，最多约 30 秒后写完，请等写卡指示灯结束再关机取卡。模块在 B 或 A 卡优先选择未占用的 `PSP000.BIN` 至 `PSP999.BIN` 写出报告；用下面的命令读取：
-
-```sh
-python3 tools/analyze_pixel_shift_probe.py /path/to/PSP000.BIN
-```
-
-报告包含 13 项拍照相关属性、VR 模式可选能力、BodyVR 队列/状态/VR 参数原始字，以及 F040 只读遥测（发送前后校验队列，仅在服务空闲时尝试）。采样结束后会保存/恢复 BodyVR 的 state+0x28、command+0x78、write_context+8，避免遗留上下文影响原厂 VR/显示。探针不发送 D7 位置移动命令，不修改相机属性，不触发拍照，也不生成 NEF。真机结果尚未验证；若 `vr_status=0` 且 telemetry 中位置字段合理，才说明 BodyVR 读取链可用。
 
 ### 默认发布组合
 
@@ -428,7 +375,7 @@ shasum -a 256 \
   artifacts/Z62APP.BIN
 ```
 
-README 列出了固定加载器的校验值。当前全功能模块使用 `--portrait --portrait-live-invalidate-probe-hook --movie --video-rotation --waveform --pixel-shift --raw12-video --opengate --opengate-mov`（RAW/OpenGate 性能相关参数见对应版本 artifacts README），包括 LCD 竖屏刷新、录像时长扩展、视频方向、像素位移拍摄与标定、照片/视频 LCD 波形图和画幅辅助线、ZRV v13 RAW 视频与 OpenGate RAW/MOV。RAW 视频使用 12bit；10bit 菜单与选项已移除。输出为 `release/Z62APP.BIN`；manifest 中的 `module_sha256` 是本地构建产物哈希。README 不固定记录模块 SHA，正式发布哈希由对应 GitHub Release 页面公布。EVF 和其他研究功能不属于该发布配置。不同源码或工具链生成的模块哈希可能不同，发布时应对实际附件重新计算 SHA-256。
+README 列出了固定加载器的校验值。当前全功能模块使用 `--portrait --portrait-live-invalidate-probe-hook --movie --video-rotation --waveform --raw12-video --opengate --opengate-mov`（RAW/OpenGate 性能相关参数见对应版本 artifacts README），包括 LCD 竖屏刷新、录像时长扩展、视频方向、照片/视频 LCD 波形图和画幅辅助线、ZRV v13 RAW 视频与 OpenGate RAW/MOV。RAW 视频使用 12bit；10bit 菜单与选项已移除。输出为 `release/Z62APP.BIN`；manifest 中的 `module_sha256` 是本地构建产物哈希。README 不固定记录模块 SHA，正式发布哈希由对应 GitHub Release 页面公布。EVF 和其他研究功能不属于该发布配置。不同源码或工具链生成的模块哈希可能不同，发布时应对实际附件重新计算 SHA-256。
 
 至少确认：
 
@@ -513,12 +460,3 @@ shasum -a 256 "artifacts/z62fw_patch-$VERSION.zip" \
 任何真机失败都应保留构建参数、模块哈希、操作步骤和恢复结果。QEMU 成功或模块返回 0 不能替代这些检查，一个配置通过也不能推导其他组合全部通过。
 
 **所有成功或失败的复现流程细节统一写入[研究笔记](research-notes.md#可复现验证的记录规范)，包括准确的按键、等待时间、状态读取和文件验收方法；不能只留在对话或终端历史中。** 普通录像的 QEMU 基线流程也已记录在该章节。
-
-正式像素位移功能使用 `--pixel-shift` 编译（可与其它功能组合；单独构建用于首次真机测试）：
-
-```sh
-python3 z62_extensions/tools/build.py --pixel-shift \
-  --output artifacts/pixel-shift-feature/Z62APP.BIN --force
-```
-
-该功能在设定菜单加入 `Pixel shift shooting`，子页提供 `Shoot 4 shots` 和 `Off`。选择 `Shoot 4 shots` 后返回照片实时取景，探针在实时取景持续约 5 秒后自动：临时设置 14-bit 未压缩/静音/单张释放，必要时临时开启 VR；按 `(0,0)/(25,0)/(25,24)/(0,24)` 的 D7 目标拍摄四张 NEF；回中并恢复 D2、VR 和全部原属性。拍摄后模块通过目录接口查找本次新增的四张 NEF，并自动追加 Nikon MakerNote `0x51/0x56/0x5e` 像素位移标签，供 NX Studio 识别；电脑端 `tools/pixel_shift_merge.py merge` 可用于 DNG 合成。相机端自动打标尚未真机验证；`--pixel-shift` 与波形图/EI/RAW 视频组合只做编译检查（菜单标签槽位已错开）。

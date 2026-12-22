@@ -45,10 +45,6 @@ def main():
                         help='photo and movie LCD histogram/waveform menu toggle and video framing guide (1:1, 4:3, 2:1, 2.35:1, 3:1)')
     parser.add_argument('--raw12-video', action='store_true',
                         help='continuous RAW video: async NEF encode to ZRV v13 with audio and ten-slot cropped preview capture')
-    parser.add_argument('--pixel-shift', action='store_true',
-                        help='four-shot pixel-shift capture menu using BodyVR D7 shifts (Z6II)')
-    parser.add_argument('--pixel-shift-diag', action='store_true',
-                        help='write per-step pixel-shift diagnostic PSXxxx.BIN files')
     parser.add_argument('--raw12-video-write-chunk', type=int, choices=(1048576, 2097152, 4194304), default=2097152,
                         help='maximum bytes per RAW-video file write call (default: 2097152)')
     parser.add_argument('--raw12-video-mxic-test', action='store_true',
@@ -131,18 +127,6 @@ def main():
                         help='restrict write-bench output to a volume (default: latency/4K24 tries A then B, standard tries B then A)')
     parser.add_argument('--focus-probe', action='store_true',
                         help='enable focus diagnostics; implies --portrait')
-    parser.add_argument('--pixel-shift-probe', action='store_true',
-                        help='standalone read-only pixel-shift BodyVR/property diagnostic; writes PSPxxx.BIN')
-    parser.add_argument('--pixel-shift-probe-safe', action='store_true',
-                        help='standalone pixel-shift diagnostic without BodyVR queue requests or VR writes')
-    parser.add_argument('--pixel-shift-move-probe', action='store_true',
-                        help='standalone pixel-shift D7 small-move/center and D2/property diagnostic')
-    parser.add_argument('--pixel-shift-capture-probe', action='store_true',
-                        help='standalone pixel-shift single 14-bit uncompressed silent NEF capture probe')
-    parser.add_argument('--pixel-shift-sequence-probe', action='store_true',
-                        help='standalone pixel-shift four-shot D7 sequence NEF capture probe')
-    parser.add_argument('--pixel-shift-tag-probe', action='store_true',
-                        help='standalone read-only probe of NEF catalog/path parsing for auto tagging')
     parser.add_argument('--output', type=Path, default=Path('artifacts/Z62APP.BIN'),
                         help='module output path (default: %(default)s)')
     parser.add_argument('--menu-page-diag', action='store_true',
@@ -179,27 +163,10 @@ def main():
     if args.portrait_popup_diag and not (args.raw12_video and args.portrait_live_invalidate_probe_hook):
         parser.error('--portrait-popup-diag requires RAW video and the live invalidation probe')
 
-    if not (args.portrait or args.evf or args.movie or args.video_rotation or args.waveform or args.pixel_shift or args.nef_dump or args.write_bench or args.write_latency_bench or args.write_zrv_bench or args.write_zrv_bench_video or args.write_zrv_bench_direct or args.focus_probe or args.pixel_shift_probe or args.pixel_shift_probe_safe or args.pixel_shift_move_probe or args.pixel_shift_capture_probe or args.pixel_shift_sequence_probe or args.pixel_shift_tag_probe or args.raw12_video or args.raw12_standby_probe or args.raw_menu_test or args.menu_page_diag or args.menu_snapshot_diag or args.menu_sdk_test or not args.no_module_config):
+    if not (args.portrait or args.evf or args.movie or args.video_rotation or args.waveform or args.nef_dump or args.write_bench or args.write_latency_bench or args.write_zrv_bench or args.write_zrv_bench_video or args.write_zrv_bench_direct or args.focus_probe or args.raw12_video or args.raw12_standby_probe or args.raw_menu_test or args.menu_page_diag or args.menu_snapshot_diag or args.menu_sdk_test or not args.no_module_config):
         parser.error('select at least one feature')
-    probe_modes = (args.pixel_shift_probe, args.pixel_shift_probe_safe, args.pixel_shift_move_probe, args.pixel_shift_capture_probe, args.pixel_shift_sequence_probe, args.pixel_shift_tag_probe)
-    if sum(probe_modes) > 1:
-        parser.error('pixel-shift probe modes are mutually exclusive')
-    standalone_probe = any(probe_modes)
-    other_features = (
-        args.portrait, args.portrait_no_hooks, args.portrait_draw_hook, args.portrait_nav_hook,
-        args.portrait_touch_hook, args.portrait_live_hook, args.portrait_live_probe_hook,
-        args.portrait_live_invalidate_probe_hook, args.portrait_touch_slot_hook,
-        args.portrait_page_hook, args.portrait_menu_refresh_hook, args.evf, args.movie,
-        args.video_rotation, args.waveform, args.pixel_shift, args.raw12_video, args.raw12_video_mxic_test,
-        args.raw12_video_hplus_table, args.raw12_video_source_trace, args.raw12_video_write_bench,
-        args.raw12_video_queue_trace, args.raw12_video_direct_write, args.raw12_video_coalesce_gaps, args.raw12_video_10bit, args.raw12_video_mxic_window, args.raw12_video_standby_test, args.raw12_video_wide_dma, args.raw12_video_advance2, args.raw12_video_pool_probe, args.raw12_standby_probe, args.raw12_hook_priority, args.raw12_hook_core != 1, args.raw12_card_priority, args.raw12_card_core != 1, args.nef_dump, args.write_bench, args.write_latency_bench, args.write_zrv_bench, args.write_zrv_bench_video, args.write_zrv_bench_direct, args.write_zrv_bench_dual, args.focus_probe,
-        args.menu_page_diag, args.menu_snapshot_diag, args.menu_sdk_test, args.raw_menu_test,
-        args.portrait_popup_diag, args.portrait_video_ui_diag,
-    )
-    if standalone_probe and any(other_features):
-        parser.error('pixel-shift probe options are standalone diagnostics and cannot be combined with other features')
-    source = (ROOT / 'plugins/pixel_shift_tag_probe.c' if args.pixel_shift_tag_probe else ROOT / 'plugins/pixel_shift_probe.c') if standalone_probe else SOURCE
-    module_config_enabled = not args.no_module_config and not standalone_probe
+    source = SOURCE
+    module_config_enabled = not args.no_module_config
     loaded_indicator_enabled = not args.no_loaded_indicator and module_config_enabled
     if (args.nef_dump+args.write_bench+args.write_latency_bench+args.write_zrv_bench+args.raw12_video+args.menu_page_diag+args.menu_snapshot_diag)>1:
         parser.error('RAW12 video, NEF dump, write-bench/latency-bench and menu diagnostics are mutually exclusive')
@@ -209,8 +176,6 @@ def main():
         parser.error('standalone menu tests require --no-module-config')
     if args.menu_sdk_test and (args.raw12_video or args.nef_dump or args.write_bench or args.write_latency_bench or args.write_zrv_bench or args.write_zrv_bench_video or args.menu_page_diag or args.menu_snapshot_diag):
         parser.error('--menu-sdk-test is a standalone menu test')
-    if args.pixel_shift_diag and not args.raw12_video:
-        parser.error('--pixel-shift-diag requires --raw12-video (uses raw12_export_exists)')
     if args.raw_menu_test and (args.raw12_video or args.nef_dump or args.write_bench or args.write_latency_bench or args.write_zrv_bench or args.write_zrv_bench_video or args.menu_page_diag or args.menu_snapshot_diag or args.menu_sdk_test):
         parser.error('--raw-menu-test is a standalone menu test')
     if args.write_bench_volume != 'auto' and not (args.write_bench or args.write_latency_bench or args.write_zrv_bench):
@@ -279,7 +244,6 @@ def main():
                          evf=args.evf, movie=args.movie,
                          video_rotation=args.video_rotation,
                          waveform=args.waveform,
-                         pixel_shift=args.pixel_shift,
                          raw12_video=args.raw12_video, raw_menu_test=args.raw_menu_test,
                          raw12_video_source_trace=args.raw12_video_source_trace,
                          raw12_video_write_bench=args.raw12_video_write_bench,
@@ -315,12 +279,7 @@ def main():
                          write_zrv_bench_video=args.write_zrv_bench_video,
                          write_zrv_bench_direct=args.write_zrv_bench_direct,
                          write_zrv_bench_dual=args.write_zrv_bench_dual,
-                         focus_probe=args.focus_probe, pixel_shift_probe=args.pixel_shift_probe,
-                         pixel_shift_probe_safe=args.pixel_shift_probe_safe,
-                         pixel_shift_move_probe=args.pixel_shift_move_probe,
-                         pixel_shift_capture_probe=args.pixel_shift_capture_probe,
-                         pixel_shift_sequence_probe=args.pixel_shift_sequence_probe,
-                         pixel_shift_tag_probe=args.pixel_shift_tag_probe,
+                         focus_probe=args.focus_probe,
                          menu_page_diag=args.menu_page_diag,
                          menu_snapshot_diag=args.menu_snapshot_diag,
                          menu_sdk_test=args.menu_sdk_test, histogram=False,
@@ -333,12 +292,6 @@ def main():
                'Z62_PORTRAIT_NO_MENU=1',
                f'Z62_WITH_LOADED_INDICATOR={int(loaded_indicator_enabled)}',
                f'Z62_WITH_MODULE_CONFIG={int(module_config_enabled)}',
-               f'Z62_PIXEL_SHIFT_PROBE={int(standalone_probe)}',
-               f'Z62_PIXEL_SHIFT_PROBE_SAFE={int(args.pixel_shift_probe_safe)}',
-               f'Z62_PIXEL_SHIFT_PROBE_MOVE={int(args.pixel_shift_move_probe)}',
-               f'Z62_PIXEL_SHIFT_PROBE_CAPTURE={int(args.pixel_shift_capture_probe)}',
-               f'Z62_PIXEL_SHIFT_PROBE_SEQUENCE={int(args.pixel_shift_sequence_probe)}',
-               f'Z62_PIXEL_SHIFT_TAG_PROBE={int(args.pixel_shift_tag_probe)}',
                f'Z62_MENU_PAGE_DIAG={int(args.menu_page_diag)}',
                f'Z62_MENU_SNAPSHOT_DIAG={int(args.menu_snapshot_diag)}',
                f'Z62_MENU_SDK_TEST={int(args.menu_sdk_test)}',
@@ -346,8 +299,6 @@ def main():
                f'Z62_WITH_MOVIE={int(args.movie)}',
                f'Z62_WITH_MOVIE_ROTATION={int(args.video_rotation)}',
                f'Z62_WITH_WAVEFORM={int(args.waveform)}',
-               f'Z62_WITH_PIXEL_SHIFT={int(args.pixel_shift)}',
-               f'Z62_PIXEL_SHIFT_DIAG={int(args.pixel_shift_diag)}',
                f'Z62_WITH_RAW12_HOOK_ONLY={int(raw12_hook)}',
                f'Z62_RAW12_SINGLE_EXPORT={int(raw12_export)}',
                f'Z62_RAW12_VIDEO={int(args.raw12_video or args.raw_menu_test)}',
@@ -435,26 +386,6 @@ def main():
             'fixed_addresses': ['0xC181C598', '0xB2BBC6C8', '0xC1853E24', '0xC2033520'],
             'dereferences_runtime_pointers': False,
             'writes_menu_memory': False, 'calls_page_navigation': False,
-        }
-    if standalone_probe:
-        description = ('NEF catalog/path/MakerNote read-only probe for pixel-shift tagging'
-                       if args.pixel_shift_tag_probe else
-                       'sequence probe: 4-shot D7 positions, NEF capture, center, D2 restore, property restore'
-                       if args.pixel_shift_sequence_probe else
-                       'capture probe: set 14-bit uncompressed + silent, call native release once, restore'
-                       if args.pixel_shift_capture_probe else
-                       'move/prep probe: D7 small move, F040 readback, center, D2 restore, property set/restore'
-                       if args.pixel_shift_move_probe else
-                       'safe mode: no BodyVR requests/writes' if args.pixel_shift_probe_safe
-                       else 'read-only property and BodyVR F040 telemetry probe')
-        report['diagnostic'] = {
-            'file': 'PSPxxx.BIN', 'magic': '0x31505350', 'version': 1,
-            'samples': 10, 'sample_interval_ms': 1000,
-            'description': description,
-            'writes_sensor_position': args.pixel_shift_move_probe or args.pixel_shift_sequence_probe,
-            'triggers_capture': args.pixel_shift_capture_probe or args.pixel_shift_sequence_probe,
-            'writes_camera_properties': args.pixel_shift_move_probe or args.pixel_shift_capture_probe,
-            'bodyvr_requests': not args.pixel_shift_probe_safe,
         }
     manifest.write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
     print(json.dumps(dict(output=str(args.output), configuration=configuration,

@@ -52,7 +52,7 @@
 #define Z62_RAW12_VIDEO 0
 #endif
 #ifndef Z62_MENU_EXTRA_ROWS
-#define Z62_MENU_EXTRA_ROWS ((Z62_WITH_WAVEFORM ? 4 : 2) + (Z62_RAW12_VIDEO ? 1 : 0) + (Z62_WITH_PIXEL_SHIFT ? 1 : 0))
+#define Z62_MENU_EXTRA_ROWS ((Z62_WITH_WAVEFORM ? 4 : 2) + (Z62_RAW12_VIDEO ? 1 : 0))
 #endif
 #if Z62_WITH_MOVIE
 #include "movie_limit.h"
@@ -68,9 +68,6 @@ static void portrait_popup_export_step(void);
 #endif
 #if Z62_WITH_RAW12_HOOK_ONLY
 #include "raw12_hook_only.h"
-#endif
-#if Z62_WITH_PIXEL_SHIFT
-#include "pixel_shift.h"
 #endif
 #include "module_config.h"
 #if Z62_MENU_SDK_TEST
@@ -117,10 +114,6 @@ z62_u32 z62_main(const struct z62_api *api)
 #if Z62_WITH_RAW12_HOOK_ONLY
     z62_u32 raw12_hook_result=raw12_hook_only_install();
     if (raw12_hook_result) return 8+raw12_hook_result;
-#endif
-#if Z62_WITH_PIXEL_SHIFT
-    z62_u32 pixel_shift_result=pixel_shift_install();
-    if (pixel_shift_result) return 0x18u+pixel_shift_result;
 #endif
 #if Z62_WITH_MOVIE
     movie_limit_install();

@@ -26,7 +26,6 @@ Modifying firmware and running native modules can cause freezes, data loss, or f
 | OpenGate video | OpenGate 24p/25p/30p/50p/60p video modes with 3:2 full-frame preview and 2016×1344 MOV recording; 24p-60p recording, 3:2 framing guides, and hiding the native 16:9 guide frame are validated | [Module guide](docs/module-usage.en.md) |
 | Live luminance waveform | Check brightness across the frame on the rear LCD in photo and movie modes | [Waveform guide](docs/waveform.en.md) |
 | Framing guides | Composition guide lines for 1:1, 4:3, 2:1, 2.35:1, and 3:1 on the rear LCD in photo and movie live view | [Framing guide](docs/framing-guide.en.md) |
-| Pixel shift shooting and calibration | 4/16-shot pixel shift, delay/interval, PC DNG merge, and per-body D7 calibration | [Pixel shift and calibration guide](docs/pixel-shift-guide.md#english) |
 
 The full module includes all features listed above. See the [module guide](docs/module-usage.en.md) for installation and setup. RAW video uses 12-bit; see the [RAW video section](docs/module-usage.en.md#raw-video) for conversion.
 
@@ -37,10 +36,6 @@ Select **Setup menu → Histogram display → WAVE**, return to live view, and p
 ### Framing guides
 
 Select **Setup menu → Framing guide → 1:1 / 4:3 / 2:1 / 2.35:1 / 3:1**, then return to rear LCD live view to show the guides; select `Off` to hide them. Tested on camera. Photo mode uses the full 3:2 display, normal movie mode uses the centered 16:9 image area, and OpenGate movie mode uses the full 3:2 display. The guides are preview-only and do not crop photos or video files. See the [framing guide](docs/framing-guide.en.md) for details.
-
-### Pixel shift shooting and calibration
-
-In **Setup menu → Pixel shift shooting**, select `Shots` (4/16), `Format`, `Delay`, and `Interval`, then run `Shoot`. `Interval: ASAP` (the child item reads `As Soon As Possible`) adds no extra fixed interval, and each shot still waits about 3 seconds after the release callback for card write and camera recovery (a safety floor; 5 s/10 s extend it); other values set a minimum interval between exposure starts. The PC tools merge tagged NEFs into content-aligned DNG and write per-body D7 calibration offsets to `Z62PXCAL.BIN`. See the [pixel shift and calibration guide](docs/pixel-shift-guide.md#english) for complete steps and troubleshooting.
 
 ### Load status indicator
 
