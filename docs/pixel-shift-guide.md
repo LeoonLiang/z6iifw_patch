@@ -119,7 +119,7 @@ Enter photo live view and open **Setup menu → Pixel shift shooting**. The six-
 - `Shots`: `4 shots` / `16 shots`.
 - `Format`: `Camera setting` / `Uncompressed` / `Lossless`.
 - `Delay`: `Off` / `1 s` / `2 s` / `3 s` / `5 s` / `10 s` (default `2 s`).
-- `Interval`: `ASAP` / `1 s` / `2 s` / `3 s` / `5 s` / `10 s` (default `ASAP`; the child page's first item reads `As Soon As Possible`). The next shot still waits for the previous card write and camera idle.
+- `Interval`: `ASAP` / `1 s` / `2 s` / `3 s` / `5 s` / `10 s` (default `ASAP`; the child page's first item reads `As Soon As Possible`). Each shot still waits about 3 seconds after the release callback for card write and camera recovery.
 - `Shoot`: closes the menu to live view and starts the sequence after `Delay`.
 - `Off`: cancels an armed/running sequence before the next shot and restores settings.
 

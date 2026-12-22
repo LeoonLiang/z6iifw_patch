@@ -40,7 +40,7 @@ Select **Setup menu → Framing guide → 1:1 / 4:3 / 2:1 / 2.35:1 / 3:1**, then
 
 ### Pixel shift shooting and calibration
 
-In **Setup menu → Pixel shift shooting**, select `Shots` (4/16), `Format`, `Delay`, and `Interval`, then run `Shoot`. `Interval: ASAP` (the child item reads `As Soon As Possible`) takes the next shot as soon as card write and camera idle complete; other values set a minimum interval between exposure starts. The PC tools merge tagged NEFs into content-aligned DNG and write per-body D7 calibration offsets to `Z62PXCAL.BIN`. See the [pixel shift and calibration guide](docs/pixel-shift-guide.md#english) for complete steps and troubleshooting.
+In **Setup menu → Pixel shift shooting**, select `Shots` (4/16), `Format`, `Delay`, and `Interval`, then run `Shoot`. `Interval: ASAP` (the child item reads `As Soon As Possible`) adds no extra fixed interval, and each shot still waits about 3 seconds after the release callback for card write and camera recovery; other values set a minimum interval between exposure starts. The PC tools merge tagged NEFs into content-aligned DNG and write per-body D7 calibration offsets to `Z62PXCAL.BIN`. See the [pixel shift and calibration guide](docs/pixel-shift-guide.md#english) for complete steps and troubleshooting.
 
 ### Load status indicator
 
