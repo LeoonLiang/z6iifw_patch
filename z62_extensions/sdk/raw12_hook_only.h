@@ -297,6 +297,8 @@ static volatile z62_u32 rv_mxic_active;
 static z62_u32 rv_mxic_anchor;
 static z62_u32 rv_mxic_buf_begin,rv_mxic_buf_end;
 static z62_u32 rv_mxic_restore_control;
+static volatile z62_u32 rv_mxic_gate;
+static z62_u32 rv_mxic_foreign;
 
 static z62_u32 rv_mxic_sp(void)
 {
@@ -405,12 +407,43 @@ static int rv_mxic_begin(void)
     return 0;
 }
 
+static z62_u32 rv_mxic_gate_take(void)
+{
+    for(z62_u32 i=0;i<4096u;++i) {
+        if(!__atomic_exchange_n(&rv_mxic_gate,1u,__ATOMIC_ACQUIRE)) return 1;
+    }
+    return 0;
+}
+
+static void rv_mxic_gate_give(void)
+{
+    __atomic_store_n(&rv_mxic_gate,0u,__ATOMIC_RELEASE);
+}
+
+static int rv_mxic_foreign_submit(void *protocol,z62_u32 ns,void *packet,void *event)
+{
+    int gated=rv_mxic_gate_take();
+    ++rv_mxic_foreign;
+    z62_u32 target=rv_mxic_active ? rv_mxic_restore_control : 0u;
+    if(target && RH_WORD(RVM_CONTROL)==0u) rv_mxic_set(target);
+    if(gated) rv_mxic_gate_give();
+    int status=RH_CALL(rv_mxic_orig_submit,int,void *,z62_u32,void *,void *)(protocol,ns,packet,event);
+    gated=rv_mxic_gate_take();
+    if(rv_mxic_foreign) --rv_mxic_foreign;
+    if(gated) rv_mxic_gate_give();
+    return status;
+}
+
 static int rv_mxic_submit_hook(void *protocol,z62_u32 ns,void *packet,void *event)
 {
     if(!rv_mxic_orig_submit)
         return 0;
-    if(!rv_mxic_active)
+    if(!rv_mxic_active) {
+        z62_u32 sp=rv_mxic_sp();
+        if(rv_mxic_anchor-sp>=4096u)
+            return rv_mxic_foreign_submit(protocol,ns,packet,event);
         return RH_CALL(rv_mxic_orig_submit,int,void *,z62_u32,void *,void *)(protocol,ns,packet,event);
+    }
     ++rv_mxic_win.active_calls;
     z62_u32 caller=(z62_u32)__builtin_return_address(0)&~1u;
     z62_u32 bytes=packet ? RH_WORD((z62_u32)packet+0x0cu) : 0;
@@ -419,24 +452,42 @@ static int rv_mxic_submit_hook(void *protocol,z62_u32 ns,void *packet,void *even
     rv_mxic_win.last_bytes=bytes;
     rv_mxic_win.last_address=address;
     rv_mxic_win.last_event=(z62_u32)event;
+    z62_u32 sp=rv_mxic_sp();
+    int foreign=rv_mxic_anchor-sp>=4096u;
     if(event) {
         ++rv_mxic_win.rej_event;
-        return RH_CALL(rv_mxic_orig_submit,int,void *,z62_u32,void *,void *)(protocol,ns,packet,event);
+        return foreign ? rv_mxic_foreign_submit(protocol,ns,packet,event) :
+            RH_CALL(rv_mxic_orig_submit,int,void *,z62_u32,void *,void *)(protocol,ns,packet,event);
     }
     if(caller!=0x1051676au) {
         ++rv_mxic_win.rej_caller;
-        return RH_CALL(rv_mxic_orig_submit,int,void *,z62_u32,void *,void *)(protocol,ns,packet,event);
+        return foreign ? rv_mxic_foreign_submit(protocol,ns,packet,event) :
+            RH_CALL(rv_mxic_orig_submit,int,void *,z62_u32,void *,void *)(protocol,ns,packet,event);
     }
-    z62_u32 sp=rv_mxic_sp();
-    if(rv_mxic_anchor-sp>=4096u) {
+    if(foreign) {
         ++rv_mxic_win.rej_stack;
-        return RH_CALL(rv_mxic_orig_submit,int,void *,z62_u32,void *,void *)(protocol,ns,packet,event);
+        return rv_mxic_foreign_submit(protocol,ns,packet,event);
     }
     ++rv_mxic_win.accepted;
     if(rv_mxic_buf_end>rv_mxic_buf_begin && address>=rv_mxic_buf_begin &&
        address<=rv_mxic_buf_end && bytes && bytes<=rv_mxic_buf_end-address)
         ++rv_mxic_win.inside;
-    int window=rv_mxic_begin();
+    int window=0;
+    int gated=rv_mxic_gate_take();
+    if(gated) {
+        if(!rv_mxic_foreign) {
+            window=rv_mxic_begin();
+        } else {
+            z62_u32 target=rv_mxic_restore_control;
+            if(target && RH_WORD(RVM_CONTROL)==0u) rv_mxic_set(target);
+            ++rv_mxic_win.handoffs;
+        }
+        rv_mxic_gate_give();
+    } else {
+        z62_u32 target=rv_mxic_restore_control;
+        if(target && RH_WORD(RVM_CONTROL)==0u) rv_mxic_set(target);
+        ++rv_mxic_win.handoffs;
+    }
     z62_u32 start=RH_WORD(RH_TICK);
     int status=RH_CALL(rv_mxic_orig_submit,int,void *,z62_u32,void *,void *)(protocol,ns,packet,event);
     z62_u32 elapsed=RH_WORD(RH_TICK)-start;

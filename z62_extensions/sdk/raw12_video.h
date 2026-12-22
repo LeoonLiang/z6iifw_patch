@@ -1803,6 +1803,9 @@ static z62_u32 rv_start(void)
     rv_mxic_win.last_caller=rv_mxic_win.last_bytes=rv_mxic_win.last_address=0;
     rv_mxic_win.last_event=rv_mxic_win.last_status=0;
     for(z62_u32 i=0;i<4u;++i) rv_mxic_win.first[i]=rv_mxic_win.last[i]=0;
+    rv_mxic_foreign=0;
+    rv_mxic_anchor=0;
+    rv_mxic_restore_control=0;
     rv_mxic_discover();
     rv_mxic_install();
 #endif
