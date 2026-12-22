@@ -27,7 +27,7 @@
 | `Shots` | `4 shots` / `16 shots` | 拍摄张数；16 张使用 4×4 半像素网格 |
 | `Format` | `Camera setting` / `Uncompressed` / `Lossless` | `Camera setting` 保留相机当前 RAW 位数和压缩；另外两项在拍摄期间临时设为 14-bit 未压缩/无损并恢复 |
 | `Delay` | `Off` / `1 s` / `2 s` / `3 s` / `5 s` / `10 s` | 菜单关闭回到实时取景后的开始延迟，默认 `2 s`；离开实时取景会重新计时 |
-| `Interval` | `ASAP` / `1 s` / `2 s` / `3 s` / `5 s` / `10 s` | 相邻曝光开始之间的最小间隔，默认 `ASAP`。内页首项显示 `As Soon As Possible`；仍会等待上一张写卡完成和相机空闲 |
+| `Interval` | `ASAP` / `1 s` / `2 s` / `3 s` / `5 s` / `10 s` | 相邻曝光开始之间的最小间隔，默认 `ASAP`。内页首项显示 `As Soon As Possible`；每张释放回调后仍固定等待约 3 秒完成写卡与恢复 |
 | `Shoot` | — | 按当前设置开始序列，自动关闭菜单回到实时取景 |
 | `Off` | — | 取消已准备或正在进行的序列；当前曝光/写卡结束后恢复原设置 |
 
@@ -42,7 +42,7 @@
 延迟/间隔说明：
 
 - `Delay: Off` 表示没有额外的开始倒计时；进入序列准备后立即拍摄。
-- `Interval: ASAP`（`As Soon As Possible`）表示不额外等待固定间隔；下一张仍要等上一张 D7 定位、曝光、写卡和相机空闲完成后尽快拍。
+- `Interval: ASAP`（`As Soon As Possible`）表示不额外等待固定间隔；下一张仍要等上一张 D7 定位、曝光、释放回调后的约 3 秒固定等待完成后才拍。
 - 设置为 `1 s` 等值时，下一张 D7 移动至少要等上一张曝光开始后经过该时间；如果写卡更慢，则继续等写卡完成，不会叠加超过必要时间。
 
 ### 三、电脑端合并（推荐内容对齐 DNG）
@@ -123,7 +123,7 @@ Enter photo live view and open **Setup menu → Pixel shift shooting**. The six-
 - `Shoot`: closes the menu to live view and starts the sequence after `Delay`.
 - `Off`: cancels an armed/running sequence before the next shot and restores settings.
 
-Keep the camera and subject still until all shots finish. The module appends Nikon pixel-shift MakerNote tags to the new NEFs. `Delay: Off` starts immediately after entering live-view preparation; `Interval: ASAP` adds no fixed wait but still waits for capture/write/idle completion.
+Keep the camera and subject still until all shots finish. The module appends Nikon pixel-shift MakerNote tags to the new NEFs. `Delay: Off` starts immediately after entering live-view preparation; `Interval: ASAP` adds no extra wait, but each shot still waits about 3 seconds after the release callback for card write and camera recovery.
 
 ### 3. PC Merge
 
