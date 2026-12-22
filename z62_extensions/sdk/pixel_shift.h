@@ -651,73 +651,20 @@ static void pxs_restore_properties(struct pxs_saved_properties *saved)
             pxs_set_property(saved->ids[i], saved->values[i]);
 }
 
-static int pxs_capture_idle(void)
+static int pxs_wait_capture_done(void)
 {
-    return PXS_BYTE(PXS_CAPTURE_PHASE) == 2u &&
-           !PXS_BYTE(PXS_CAPTURE_BUSY1) &&
-           !PXS_BYTE(PXS_CAPTURE_FLAG8) &&
-           !PXS_BYTE(PXS_CAPTURE_FLAG9) &&
-           !PXS_BYTE(PXS_CAPTURE_FLAG15) &&
-           !PXS_WORD(PXS_CAPTURE_WORD4C) &&
-           !PXS_WORD(PXS_CAPTURE_WORD50);
-}
-
-static z62_u32 pxs_new_nef_size(z62_u32 base_b, z62_u32 base_a)
-{
-    z62_u32 id_b = pxn_card_newest(1u);
-    z62_u32 id_a = pxn_card_newest(0u);
-    z62_u32 id = 0;
-    if (id_b && id_b != base_b) id = id_b;
-    else if (id_a && id_a != base_a) id = id_a;
-    if (!id) return 0;
-    char path[96];
-    for (z62_u32 attempt = 0; attempt < 3u; ++attempt) {
-        if (pxn_nef_path(id, path)) break;
-        if (attempt == 2u) return 0;
-        pxs_sleep(20);
-    }
-    z62_u32 file[10];
-    if (!pxn_open(file, path)) return 0;
-    z62_u32 size = file[6];
-    pxn_close(file);
-    return size;
-}
-
-static int pxs_wait_capture_done(z62_u32 base_b, z62_u32 base_a)
-{
-    for (z62_u32 attempt = 0; attempt < 150u; ++attempt) {
+    for (z62_u32 attempt = 0; attempt < 30u; ++attempt) {
         if (__atomic_load_n(&pxs_release_callbacks, __ATOMIC_ACQUIRE)) break;
-        pxs_sleep(20);
+        pxs_sleep(100);
     }
     PXS_DIAG(10u,0xffffffffu,0u,0,0,pxs_release_callbacks,pxs_release_event);
-    if (!__atomic_load_n(&pxs_release_callbacks, __ATOMIC_ACQUIRE)) return 0;
-    z62_u32 last_size = 0, stable = 0, file_ok = 0;
-    for (z62_u32 attempt = 0; attempt < 1500u; ++attempt) {
-        if (__atomic_load_n(&pxs_cancel, __ATOMIC_ACQUIRE)) return 0;
-        if ((attempt % 5u) == 0u) {
-            z62_u32 size = pxs_new_nef_size(base_b, base_a);
-            if (size >= PXS_NEF_MIN_BYTES) {
-                if (size == last_size) {
-                    if (++stable >= 2u) file_ok = 1;
-                } else {
-                    last_size = size;
-                    stable = 1;
-                }
-            } else {
-                last_size = 0;
-                stable = 0;
-            }
-            if (file_ok && pxs_capture_idle() &&
-                !PXS_WORD(PXS_BODY_VR_STATE + 0x20u) &&
-                pxs_bus_idle()) {
-                PXS_DIAG(11u,0xffffffffu,0u,1,0,last_size,attempt);
-                return 1;
-            }
-        }
-        pxs_sleep(20);
+    if (!__atomic_load_n(&pxs_release_callbacks, __ATOMIC_ACQUIRE)) {
+        PXS_DIAG(11u,0xffffffffu,0u,0,0,pxs_release_event,0u);
+        return 0;
     }
-    PXS_DIAG(11u,0xffffffffu,0u,0,0,last_size,0u);
-    return 0;
+    pxs_sleep(3000);
+    PXS_DIAG(11u,0xffffffffu,0u,1,0,pxs_release_event,0u);
+    return 1;
 }
 
 static z62_u32 pxs_cal_checksum(const unsigned char *data)
@@ -843,8 +790,6 @@ static int pxs_run_sequence(void)
             cancelled = 1;
             break;
         }
-        z62_u32 shot_base_b = pxn_card_newest(1u);
-        z62_u32 shot_base_a = pxn_card_newest(0u);
         int x, y;
         z62_u32 grid = shots == Z62_PIXEL_SHIFT_MAX_SHOTS ? pxn_grid_index(shot) : shot;
         pxs_target(grid, shots, &x, &y);
@@ -863,7 +808,6 @@ static int pxs_run_sequence(void)
             ok = 0;
             break;
         }
-        pxs_restore_vr_context();
         frame_started = pxs_ticks_now();
         z62_u32 release_status=pxs_capture_release();
         PXS_DIAG(4u,shot,grid,x,y,release_status,pxs_ticks_now());
@@ -871,7 +815,7 @@ static int pxs_run_sequence(void)
             ok = 0;
             break;
         }
-        int done=pxs_wait_capture_done(shot_base_b, shot_base_a);
+        int done=pxs_wait_capture_done();
         PXS_DIAG(5u,shot,grid,x,y,(z62_u32)done,pxs_ticks_now());
         if (!done) {
             ok = 0;
