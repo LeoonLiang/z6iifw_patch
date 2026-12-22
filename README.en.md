@@ -123,6 +123,8 @@ Skip this step if the same loader is already installed.
 
 ### 2026-12-22
 
+- Removed the pixel-shift shooting feature, its Setup menu entry, documentation, and PC tools due to stability issues; OpenGate runtime hooks now stay quiet in photo mode.
+- Updated `release/Z62APP.BIN` to the current full-feature build with 1080p60 12-bit RAW (MXIC write window + direct write), OpenGate, waveform/framing guides, EI, and all other released features.
 - OpenGate movie mode now uses the 3:2 full-frame geometry for framing guides, while normal movie mode keeps the centered 16:9 area; validated on camera in OpenGate.
 - Fixed cold-boot Setup menu root-row values disagreeing with submenu selections; `Histogram display` now shows the current `HIST` / `WAVE` mode directly in the root row.
 - OpenGate 24p-50p recording is validated in addition to 60p; 3:2 preview, hiding the native 16:9 guide frame, and 3:2 framing guides work correctly.

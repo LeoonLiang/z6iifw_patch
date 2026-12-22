@@ -2,7 +2,7 @@
 
 # Module usage guide
 
-This guide covers the `release/Z62APP.BIN` bundle: load status indication, portrait UI, normal-movie duration limit removal, MOV/MP4 orientation metadata, and ZRV v13 RAW video. It targets the Nikon Z 6II running C 1.70 only.
+This guide covers the `release/Z62APP.BIN` bundle: load status indication, portrait UI, normal-movie duration limit removal, MOV/MP4 orientation metadata, ZRV v13 RAW video with EI, waveform/framing guides, and OpenGate RAW/MOV recording. It targets the Nikon Z 6II running C 1.70 only.
 
 Native firmware modifications can cause freezes, startup failure, or data loss. Back up your memory card, charge the battery, and keep a copy of the original C 1.70 firmware for recovery.
 
@@ -11,7 +11,7 @@ Native firmware modifications can cause freezes, startup failure, or data loss. 
 1. Install the SD module loader using the [README instructions](../README.en.md#installation).
 2. Copy `release/Z62APP.BIN` to the card root, keeping its filename. Do not copy the `.json` manifest to the camera.
 3. Wait for card activity to finish, then turn the camera off and on.
-4. With the camera in landscape orientation, check the native Setup menu for `hacked by imjiong` and `Module config: ready`. These indicate that the configuration service is attached, not that every feature has been verified.
+4. With the camera in landscape orientation, check the native Setup menu for `hacked by imjiong` and the enabled feature rows (`RAW video recording`, `Histogram display`, `Framing guide`, `Exposure index`). These indicate that the configuration service is attached, not that every feature has been verified.
 5. Test with nonessential footage and inspect the resulting photos and videos on a computer.
 
 Before replacing or disabling a module, wait for card access to finish and shut down. Removing `Z62APP.BIN` and restarting disables extensions; reinstalling Nikon's stock Z6II C 1.70 update removes the loader.
@@ -44,7 +44,7 @@ Record short landscape and portrait MOV/MP4 clips and inspect their orientation 
 
 ## RAW video
 
-RAW video uses a `--raw12-video` build and stores continuous RAW frames in ZRV v13. Select 12-bit in the camera menu and use the MXIC write-window build that has been validated for 1080p60 (see the steps below); the current `release/Z62APP.BIN` does not yet include this 1080p60-validated build. When recording-duration extension (`--movie`) is also enabled, the remaining-time estimate uses the compressed 12-bit RAW rate and adds the native MOV rate according to `Suppress MOV`; without `--movie` the remaining time is not adjusted for RAW. Compression varies with the scene, so make a short test and inspect the files before important use.
+RAW video uses a `--raw12-video` build and stores continuous RAW frames in ZRV v13. Select 12-bit in the camera menu and use the MXIC write-window build that has been validated for 1080p60 (see the steps below); the current `release/Z62APP.BIN` includes this 1080p60-validated build. When recording-duration extension (`--movie`) is also enabled, the remaining-time estimate uses the compressed 12-bit RAW rate and adds the native MOV rate according to `Suppress MOV`; without `--movie` the remaining time is not adjusted for RAW. Compression varies with the scene, so make a short test and inspect the files before important use.
 
 ### Current verification status
 
@@ -55,7 +55,7 @@ RAW video uses a `--raw12-video` build and stores continuous RAW frames in ZRV v
 
 ### 1080p60 recording steps
 
-1. Use the verified full-feature build: `artifacts/full-feature-v1/Z62APP.BIN` (SHA-256 `92906b45e9ac5899874b6307ba738291578122ec4545da9de5aa16897bd1edfe`), which includes 12-bit RAW, the MXIC write window, OpenGate, and all other features.
+1. Use the current release: `release/Z62APP.BIN` (SHA-256 `bdde5537ac030575a14df5125800fa5cf13a2d826f2400439cd1788486351381`), which includes 12-bit RAW, the MXIC write window, OpenGate, and all other features.
 2. In the module menu confirm `RAW video = 12-bit` and `ZRV card = A (CFB)`. Use `Suppress MOV = On` for ZRV-only recording; use `Suppress MOV = Off` to record MOV simultaneously.
 3. Enter 1080p60 movie mode and press record; after stopping, ZRV (and MOV in mixed mode) are written to the CFexpress card. Do not attempt 4K RAW recording. The very first recording after installation scans existing ZRV files once and may start ZRV about 2 seconds after MOV; after the sequence is saved, ZRV and MOV start essentially together.
 4. Convert or inspect with the converter below or `tools/zrv_to_dng.py`; start with a short clip and check the file and dropped-frame statistics.

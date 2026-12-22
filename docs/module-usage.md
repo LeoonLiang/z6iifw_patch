@@ -2,7 +2,7 @@
 
 # 模块使用说明
 
-本文对应 `release/Z62APP.BIN` 的发布组合：加载状态提示、竖屏 UI、解除普通录像时长限制、固化 MOV/MP4 视频方向，以及 ZRV v13 RAW 视频。该模块面向 Nikon Z 6II C 1.70；不要用于其他机型或固件版本。
+本文对应 `release/Z62APP.BIN` 的发布组合：加载状态提示、竖屏 UI、解除普通录像时长限制、固化 MOV/MP4 视频方向、ZRV v13 RAW 视频与 EI、波形图/画幅辅助线、OpenGate RAW/MOV 录制。该模块面向 Nikon Z 6II C 1.70；不要用于其他机型或固件版本。
 
 刷写原生模块有死机、无法启动和数据丢失风险。先备份存储卡数据，确认电量充足，并保留可恢复的原厂 C 1.70 固件包。
 
@@ -11,7 +11,7 @@
 1. 使用 README 安装教程安装 SD 模块加载器。
 2. 将 `release/Z62APP.BIN` 复制到已加载器 SD 卡根目录，保持文件名为 `Z62APP.BIN`。不要把 `.json` 清单复制到相机。
 3. 等待卡访问结束，关机后重新开机。
-4. 在横屏构图下进入相机「设定」根菜单，确认显示 `hacked by imjiong` 和 `Module config: ready`。这两行仅表示模块配置服务已挂接，不代表其余功能均已逐项验证。
+4. 在横屏构图下进入相机「设定」根菜单，确认显示 `hacked by imjiong` 以及各已启用功能行（`RAW video recording`、`Histogram display`、`Framing guide`、`Exposure index`）。这两行仅表示模块配置服务已挂接，不代表其余功能均已逐项验证。
 5. 测试各功能前先使用非重要拍摄内容，并在电脑端检查照片和视频文件。
 
 更换或停用模块时，先等待存储卡访问结束，再关机。删除 `Z62APP.BIN` 后重新启动可停用扩展；刷回尼康官方 Z6II C 1.70 升级包可移除加载器。
@@ -44,7 +44,7 @@
 
 ## RAW 视频
 
-RAW 视频使用 `--raw12-video` 构建，将连续 RAW 帧保存为 ZRV v13 文件。推荐在相机菜单中选择 12bit，并优先使用已通过 1080p60 真机验证的 MXIC 写窗口构建（见下方步骤）；当前 `release/Z62APP.BIN` 尚未合入这个 1080p60 验证构建。同时启用录像时长扩展（`--movie`）时，剩余录制时间会按压缩 12bit RAW 码率估算，并按 `Suppress MOV` 决定是否叠加原厂 MOV 码率；若构建未包含 `--movie`，剩余时间不会据此调整。压缩率随画面变化，正式拍摄前仍应短时试录并检查文件。
+RAW 视频使用 `--raw12-video` 构建，将连续 RAW 帧保存为 ZRV v13 文件。推荐在相机菜单中选择 12bit，并优先使用已通过 1080p60 真机验证的 MXIC 写窗口构建（见下方步骤）；当前 `release/Z62APP.BIN` 已包含这个 1080p60 验证构建。同时启用录像时长扩展（`--movie`）时，剩余录制时间会按压缩 12bit RAW 码率估算，并按 `Suppress MOV` 决定是否叠加原厂 MOV 码率；若构建未包含 `--movie`，剩余时间不会据此调整。压缩率随画面变化，正式拍摄前仍应短时试录并检查文件。
 
 ### 当前验证状态
 
@@ -55,7 +55,7 @@ RAW 视频使用 `--raw12-video` 构建，将连续 RAW 帧保存为 ZRV v13 文
 
 ### 1080p60 录制步骤
 
-1. 使用当前已验证的全功能构建：`artifacts/full-feature-v1/Z62APP.BIN`（SHA-256 `92906b45e9ac5899874b6307ba738291578122ec4545da9de5aa16897bd1edfe`），其中包含 12bit RAW、MXIC 写窗口、OpenGate 等全部功能。
+1. 使用当前发布包：`release/Z62APP.BIN`（SHA-256 `bdde5537ac030575a14df5125800fa5cf13a2d826f2400439cd1788486351381`），其中包含 12bit RAW、MXIC 写窗口、OpenGate 等全部功能。
 2. 在模块菜单确认 `RAW video = 12-bit`、`ZRV card = A (CFB)`。只录 ZRV 选 `Suppress MOV = On`；同时录制 MOV 选 `Suppress MOV = Off`。
 3. 进入 1080p60 视频模式并按录像键录制；停止后 ZRV 和（混合模式下的）MOV 写入 CFexpress 卡。不要使用 4K 模式尝试 RAW 录制。首次升级后的第一次录制会扫描一次已有 ZRV 文件，可能比 MOV 晚约 2 秒开始；之后序号持久化，ZRV 与 MOV 基本同时启动。
 4. 使用下方转换器或 `tools/zrv_to_dng.py` 检查 DNG/音频；首次使用先短录并确认文件与丢帧统计。
