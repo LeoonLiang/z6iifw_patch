@@ -127,6 +127,21 @@ def main():
                         help='restrict write-bench output to a volume (default: latency/4K24 tries A then B, standard tries B then A)')
     parser.add_argument('--focus-probe', action='store_true',
                         help='enable focus diagnostics; implies --portrait')
+    parser.add_argument('--grid', action='store_true',
+                        help='rewrite the native framing-grid page into a style selector and draw the grid overlay')
+    parser.add_argument('--grid-2x2', action='store_true',
+                        help='add the 2x2 style to the grid page (5 rows; requires --grid)')
+    parser.add_argument('--grid-qemu-test', action='store_true',
+                        help='QEMU isolated grid test: skip card config I/O, in-memory only (requires --grid)')
+    parser.add_argument('--grid-probe', action='store_true',
+                        help='add QEMU capture-path diagnostics to the grid overlay (diagnostic; requires --grid)')
+    parser.add_argument('--grid-direct-test', action='store_true',
+                        help='QEMU diagnostic: bypass the menu and enable the native grid directly at install (requires --grid --grid-probe)')
+    parser.add_argument('--grid-direct-off', action='store_true',
+                        help='QEMU diagnostic baseline: force the native grid OFF at install so a screendump diff isolates the grid layer (requires --grid --grid-probe)')
+    parser.add_argument('--grid-direct-style', type=int, default=None, metavar='N',
+                        help='style constant forced by --grid-direct-test for the style sweep '
+                             '(0=off 1=4x4 2=3x3 3=golden 4=2x2; default 1; requires --grid-direct-test)')
     parser.add_argument('--output', type=Path, default=Path('artifacts/Z62APP.BIN'),
                         help='module output path (default: %(default)s)')
     parser.add_argument('--menu-page-diag', action='store_true',
@@ -162,16 +177,32 @@ def main():
         args.portrait_popup_diag = True
     if args.portrait_popup_diag and not (args.raw12_video and args.portrait_live_invalidate_probe_hook):
         parser.error('--portrait-popup-diag requires RAW video and the live invalidation probe')
+    if args.grid_2x2 and not args.grid:
+        parser.error('--grid-2x2 requires --grid')
+    if args.grid_qemu_test and not args.grid:
+        parser.error('--grid-qemu-test requires --grid')
+    if args.grid_probe and not args.grid:
+        parser.error('--grid-probe requires --grid')
+    if args.grid_direct_test and not (args.grid and args.grid_probe):
+        parser.error('--grid-direct-test requires --grid and --grid-probe')
+    if args.grid_direct_off and not (args.grid and args.grid_probe):
+        parser.error('--grid-direct-off requires --grid and --grid-probe')
+    if args.grid_direct_test and args.grid_direct_off:
+        parser.error('--grid-direct-test and --grid-direct-off are mutually exclusive')
+    if args.grid_direct_style is not None and not args.grid_direct_test:
+        parser.error('--grid-direct-style requires --grid-direct-test')
+    if args.grid_direct_style is not None and not 0 <= args.grid_direct_style <= 4:
+        parser.error('--grid-direct-style must be 0..4 (off/4x4/3x3/golden/2x2)')
 
-    if not (args.portrait or args.evf or args.movie or args.video_rotation or args.waveform or args.nef_dump or args.write_bench or args.write_latency_bench or args.write_zrv_bench or args.write_zrv_bench_video or args.write_zrv_bench_direct or args.focus_probe or args.raw12_video or args.raw12_standby_probe or args.raw_menu_test or args.menu_page_diag or args.menu_snapshot_diag or args.menu_sdk_test or not args.no_module_config):
+    if not (args.portrait or args.evf or args.movie or args.video_rotation or args.waveform or args.nef_dump or args.write_bench or args.write_latency_bench or args.write_zrv_bench or args.write_zrv_bench_video or args.write_zrv_bench_direct or args.focus_probe or args.raw12_video or args.raw12_standby_probe or args.raw_menu_test or args.grid or args.menu_page_diag or args.menu_snapshot_diag or args.menu_sdk_test or not args.no_module_config):
         parser.error('select at least one feature')
     source = SOURCE
     module_config_enabled = not args.no_module_config
     loaded_indicator_enabled = not args.no_loaded_indicator and module_config_enabled
     if (args.nef_dump+args.write_bench+args.write_latency_bench+args.write_zrv_bench+args.raw12_video+args.menu_page_diag+args.menu_snapshot_diag)>1:
         parser.error('RAW12 video, NEF dump, write-bench/latency-bench and menu diagnostics are mutually exclusive')
-    if (args.menu_page_diag or args.menu_snapshot_diag or args.menu_sdk_test) and (args.portrait or args.evf or args.movie or args.video_rotation or args.focus_probe):
-        parser.error('menu diagnostics must be built without UI, movie or focus hooks')
+    if (args.menu_page_diag or args.menu_snapshot_diag or args.menu_sdk_test) and (args.portrait or args.evf or args.movie or args.video_rotation or args.focus_probe or args.grid):
+        parser.error('menu diagnostics must be built without UI, movie, grid or focus hooks')
     if (args.menu_snapshot_diag or args.menu_sdk_test) and not args.no_module_config:
         parser.error('standalone menu tests require --no-module-config')
     if args.menu_sdk_test and (args.raw12_video or args.nef_dump or args.write_bench or args.write_latency_bench or args.write_zrv_bench or args.write_zrv_bench_video or args.menu_page_diag or args.menu_snapshot_diag):
@@ -281,6 +312,10 @@ def main():
                          write_zrv_bench_direct=args.write_zrv_bench_direct,
                          write_zrv_bench_dual=args.write_zrv_bench_dual,
                          focus_probe=args.focus_probe,
+                         grid=args.grid,
+                         grid_2x2=args.grid and args.grid_2x2,
+                         grid_qemu_test=args.grid and args.grid_qemu_test,
+                         grid_probe=args.grid and args.grid_probe,
                          menu_page_diag=args.menu_page_diag,
                          menu_snapshot_diag=args.menu_snapshot_diag,
                          menu_sdk_test=args.menu_sdk_test, histogram=False,
@@ -300,6 +335,9 @@ def main():
                f'Z62_WITH_MOVIE={int(args.movie)}',
                f'Z62_WITH_MOVIE_ROTATION={int(args.video_rotation)}',
                f'Z62_WITH_WAVEFORM={int(args.waveform)}',
+               f'Z62_WITH_GRID={int(args.grid)}',
+               f'Z62_GRID_2X2={int(args.grid and args.grid_2x2)}',
+               f'Z62_GRID_QEMU_TEST={int(args.grid and args.grid_qemu_test)}',
                f'Z62_WITH_RAW12_HOOK_ONLY={int(raw12_hook)}',
                f'Z62_RAW12_SINGLE_EXPORT={int(raw12_export)}',
                f'Z62_RAW12_VIDEO={int(args.raw12_video or args.raw_menu_test)}',
@@ -354,6 +392,14 @@ def main():
                f'Z62_PORTRAIT_MENU_REFRESH_HOOK={int(args.portrait_menu_refresh_hook)}']
     if args.focus_probe:
         defines.append('Z62_FOCUS_PROBE=1')
+    if args.grid_probe:
+        defines.append('Z62_GRID_PROBE=1')
+    if args.grid_direct_test:
+        defines.append('Z62_GRID_DIRECT_TEST=1')
+    if args.grid_direct_off:
+        defines.append('Z62_GRID_DIRECT_OFF=1')
+    if args.grid_direct_style is not None:
+        defines.append(f'Z62_GRID_DIRECT_STYLE={args.grid_direct_style}')
 
     configuration['portrait_video_ui_diag'] = args.portrait_video_ui_diag
     defines.append(f'Z62_PORTRAIT_VIDEO_UI_DIAG={int(args.portrait_video_ui_diag)}')

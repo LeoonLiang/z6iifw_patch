@@ -74,6 +74,7 @@ llvm-nm --version
 | `--portrait` | LCD 拍摄信息、触控和已适配菜单的竖屏路径 | 无 |
 | `--evf` | 实验性 EVF 竖屏拍摄信息 | 自动启用 `--portrait` |
 | `--waveform` | 照片和视频模式的 LCD [实时亮度波形图](waveform.md)；照片和视频模式另含[画幅辅助线](framing-guide.md)（1:1、4:3、2:1、2.35:1、3:1） | 保留默认配置菜单，以便切换 HIST / WAVE 与 Framing guide |
+| `--grid` | 把原生[取景网格](grid-guide.md)页改写为样式选择器（Off/4x4/3x3/Golden ratio，`--grid-2x2` 追加 2×2 行）并在实时取景叠加网格线 | 无，可独立构建；QEMU 不合成叠加层；真机验证已通过（2026-12-22，见[研究笔记](research-notes.md)） |
 | `--movie` | 实验性普通录像时长扩展 | 无，可独立构建 |
 | `--video-rotation` | 普通内录 MOV/MP4 开档锁姿并写入视频轨方向矩阵 | 无，可独立构建 |
 | `--raw12-video` | 连续 RAW 视频，默认使用 ZRV v13、音频、preview-ring、十槽裁剪区复制和 class-pool 槽缓冲 | 无需另加 ZRV13、音频或 preview-ring 子选项；`--raw12-video-generic-pool` 可回退通用池；真机稳定性以对应测试结果为准 |
@@ -435,7 +436,7 @@ shasum -a 256 "artifacts/z6ii-cinematic-$VERSION.zip" \
 
 | 错误 | 原因与处理 |
 | --- | --- |
-| `select at least one feature` | 没有选功能；添加 `--portrait`、`--evf`、`--movie`、`--video-rotation` 或 `--focus-probe`。 |
+| `select at least one feature` | 没有选功能；添加 `--portrait`、`--evf`、`--movie`、`--video-rotation`、`--focus-probe` 或 `--grid`。 |
 | `ModuleNotFoundError: No module named 'numpy'` | 构建升级包前尚未激活虚拟环境或安装 NumPy；仅构建 SD 模块不需要 NumPy。 |
 | `Missing build tool: ...` | 工具未安装或不在 `PATH`；macOS 检查 `export PATH="$PATH:$(brew --prefix llvm)/bin"`，并确认 `clang` 仍是已验证的系统版本。 |
 | `-Wunterminated-string-initialization` 被 `-Werror` 提升为错误 | Homebrew Clang 23 与当前固定宽度字符串数组的已知兼容性问题；改用已验证的 Apple Clang 17，不要通过扩大数组来改变数据布局。 |

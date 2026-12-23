@@ -20,6 +20,7 @@
 | 实时亮度波形图 | 在照片和视频模式下，用后屏查看画面各位置的明暗分布 | [波形图使用说明](docs/waveform.md) |
 | 曝光指数（EI） | RAW 视频专用 ARRI 风格评级型 EI：ISO100 组 EI 100–400、ISO800 组 EI 800–3200，1/3 挡步进；预览增益、EI 常驻指示与 ZRV `ZEI1` 元数据（DNG 写入 BaselineExposure） | [EI 模式说明](docs/exposure-index.md) |
 | 画幅辅助线 | 照片和视频模式后屏实时取景叠加 1:1、4:3、2:1、2.35:1、3:1 构图辅助线 | [画幅辅助线使用说明](docs/framing-guide.md) |
+| 取景网格 | 把原生「取景网格」页改写为样式选择器（Off/4x4/3x3/Golden ratio，可选 2×2）并在实时取景叠加网格线；移植自 z6iifw_patch，真机验证已通过（2026-12-22） | [取景网格使用说明](docs/grid-guide.md) |
 
 ## 安装教程
 

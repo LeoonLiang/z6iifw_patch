@@ -1,5 +1,11 @@
 /* SPDX-License-Identifier: MIT */
 #define Z62_GRID_WITH_PORTRAIT 1
+#ifndef Z62_WITH_GRID
+#define Z62_WITH_GRID 0
+#endif
+#ifndef Z62_GRID_2X2
+#define Z62_GRID_2X2 0
+#endif
 #define Z62_PORTRAIT_TRACE 0
 #define Z62_PORTRAIT_NO_MENU 1
 #define Z62_DISABLE_HISTOGRAM 1
@@ -83,10 +89,16 @@ static void portrait_popup_export_step(void);
 #endif
 #include "waveform_monitor.c"
 #endif
+#if Z62_WITH_GRID
+#include "grid_trace.c"
+#endif
 
 z62_u32 z62_main(const struct z62_api *api)
 {
     if (!api || api->abi!=Z62_ABI || api->target!=Z62_TARGET) return 1;
+#if Z62_WITH_GRID
+    if (!grid_ready(api) || !z62_grid_menu_ready()) return 5;
+#endif
     z62_user_config_load();
 #if Z62_WITH_MOVIE
     if (!movie_limit_ready()) return 2;
@@ -97,7 +109,19 @@ z62_u32 z62_main(const struct z62_api *api)
 #if Z62_WITH_PORTRAIT
     if (!histogram_horizon_ready(api)) return 3;
     z62_u32 result=portrait_init(api);
-    if (result) return result;
+    if (result) {
+#if Z62_WITH_GRID
+        if (*PRIMARY_SLOT==(z62_u32)grid_primary) *PRIMARY_SLOT=PRIMARY_HANDLER;
+        if (*SECONDARY_SLOT==(z62_u32)grid_secondary) *SECONDARY_SLOT=SECONDARY_HANDLER;
+#endif
+        return result;
+    }
+#endif
+#if Z62_WITH_GRID
+    /* Z62_PORTRAIT_NO_MENU compiles out the portrait-menu locale path, so
+     * golden_text stays 0 and the golden-ratio row keeps its dynamic ASCII
+     * label ("Golden ratio") -- the original port's non-localized fallback. */
+    grid_install(0);
 #endif
 #if Z62_WITH_WAVEFORM
 #if Z62_WITH_PORTRAIT && !Z62_PORTRAIT_NO_HOOKS && !Z62_PORTRAIT_LIVE_HOOK && (Z62_PORTRAIT_LIVE_PROBE_HOOK || Z62_PORTRAIT_LIVE_INVALIDATE_PROBE_HOOK)

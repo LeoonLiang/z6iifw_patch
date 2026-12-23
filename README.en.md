@@ -20,6 +20,7 @@ A native SD module loader and extension module for the **Nikon Z 6II running C f
 | Live luminance waveform | View brightness distribution across the frame on the rear LCD in photo and movie modes | [Waveform guide](docs/waveform.md#english) |
 | Exposure index (EI) | RAW-video-only ARRI-style rated EI: ISO 100 group EI 100–400, ISO 800 group EI 800–3200, 1/3-stop steps; preview gain, persistent EI indicator, and ZRV `ZEI1` metadata (DNG writes BaselineExposure) | [EI mode guide](docs/exposure-index.md#english) |
 | Framing guides | Composition guide lines for 1:1, 4:3, 2:1, 2.35:1, and 3:1 on the rear LCD live view in photo and movie modes | [Framing guide](docs/framing-guide.md#english) |
+| Framing grid | Rewrites the native framing-grid page into a style selector (Off/4x4/3x3/Golden ratio, optional 2×2) and overlays grid lines on live view; ported from z6iifw_patch, verified on camera (2026-12-22) | [Framing grid guide](docs/grid-guide.md#english) |
 
 ## Installation tutorial
 
