@@ -2523,3 +2523,5 @@ python3 z62_extensions/tools/build_package.py \
 **原厂隐藏路径。** 在 qemu-expeed-app 中从项目根目录执行 python3 tests/check_battery_qemu.py /work/qemu-expeed battery_sync_full02。预置内存开关并使用原厂图层，按 d@19,v@23,r@27,r@33 切换。18、22、26、29、32、36 秒均有 GUI 回调进展，29、32 秒为录像状态 2，36 秒回到 0。十个图层均未激活，始终未分配百分比对象。此测试未覆盖物理按键和卡配置。早期未预置配置的模拟器入口调用在下一次采样前未返回，原因未确定。电池查询 0x103fc16f 返回的 80 字节快照 +0x18 在模拟器为 30，手柄槽位按 Z7 逻辑推断。
 
 **真机反馈。** 用户确认 Z6II 电量百分比同步版真机测试通过。未提供具体构建哈希或逐场景记录，不能据此确认手柄、低电量、竖屏及配置持久化等所有场景。
+
+**发布包同步（2026-12-23）。** 用户合并 PR #3（取景网格）与 PR #4（电池百分比）后，从最新 master 重新构建全功能包并同步 `release/Z62APP.BIN`、`release/Z62APP.BIN.json` 与 `sd/` 副本：90,164 字节，SHA-256 `d079b2785d6d21ac0c39e1d6e9b659b840adaf102a0de1d8fe04688dba0e1ba7`；`docs/raw-video.md` 中发布哈希同步更新。19 项 Python 测试通过，`git diff --check` 无输出。

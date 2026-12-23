@@ -13,7 +13,7 @@ RAW 视频使用 `--raw12-video` 构建，将连续 RAW 帧保存为 ZRV v13 文
 
 ## 1080p60 录制步骤
 
-1. 安装[全功能模块](../README.md#第三步安装全功能模块)并使用当前发布包：`release/Z62APP.BIN`（SHA-256 `bdde5537ac030575a14df5125800fa5cf13a2d826f2400439cd1788486351381`），其中包含 12bit RAW、MXIC 写窗口、OpenGate 等全部功能。
+1. 安装[全功能模块](../README.md#第三步安装全功能模块)并使用当前发布包：`release/Z62APP.BIN`（SHA-256 `d079b2785d6d21ac0c39e1d6e9b659b840adaf102a0de1d8fe04688dba0e1ba7`），其中包含 12bit RAW、MXIC 写窗口、OpenGate 等全部功能。
 2. 在模块菜单确认 `RAW video = 12-bit`、`ZRV card = A (CFB)`。只录 ZRV 选 `Suppress MOV = On`；同时录制 MOV 选 `Suppress MOV = Off`。
 3. 进入 1080p60 视频模式并按录像键录制；停止后 ZRV 和（混合模式下的）MOV 写入 CFexpress 卡。不要使用 4K 模式尝试 RAW 录制。首次升级后的第一次录制会扫描一次已有 ZRV 文件，可能比 MOV 晚约 2 秒开始；之后序号持久化，ZRV 与 MOV 基本同时启动。
 4. 使用下方转换器或 `tools/zrv_to_dng.py` 检查 DNG/音频；首次使用先短录并确认文件与丢帧统计。
@@ -143,7 +143,7 @@ RAW video uses a `--raw12-video` build and stores continuous RAW frames in ZRV v
 
 ## 1080p60 recording steps
 
-1. Install the [full-feature module](../README.en.md#step-3-install-the-full-feature-module) and use the current release: `release/Z62APP.BIN` (SHA-256 `bdde5537ac030575a14df5125800fa5cf13a2d826f2400439cd1788486351381`), which includes 12-bit RAW, the MXIC write window, OpenGate, and all other features.
+1. Install the [full-feature module](../README.en.md#step-3-install-the-full-feature-module) and use the current release: `release/Z62APP.BIN` (SHA-256 `d079b2785d6d21ac0c39e1d6e9b659b840adaf102a0de1d8fe04688dba0e1ba7`), which includes 12-bit RAW, the MXIC write window, OpenGate, and all other features.
 2. In the module menu confirm `RAW video = 12-bit` and `ZRV card = A (CFB)`. Use `Suppress MOV = On` for ZRV-only recording; use `Suppress MOV = Off` to record MOV simultaneously.
 3. Enter 1080p60 movie mode and press record; after stopping, ZRV (and MOV in mixed mode) are written to the CFexpress card. Do not attempt 4K RAW recording. The very first recording after installation scans existing ZRV files once and may start ZRV about 2 seconds after MOV; after the sequence is saved, ZRV and MOV start essentially together.
 4. Convert or inspect with the converter below or `tools/zrv_to_dng.py`; start with a short clip and check the file and dropped-frame statistics.
