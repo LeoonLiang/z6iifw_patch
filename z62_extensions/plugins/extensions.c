@@ -58,7 +58,12 @@
 #define Z62_RAW12_VIDEO 0
 #endif
 #ifndef Z62_MENU_EXTRA_ROWS
-#define Z62_MENU_EXTRA_ROWS ((Z62_WITH_WAVEFORM ? 4 : 2) + (Z62_RAW12_VIDEO ? 1 : 0))
+#ifdef Z62_BATTERY_PERCENT
+#define Z62_BATTERY_ROWS 1
+#else
+#define Z62_BATTERY_ROWS 0
+#endif
+#define Z62_MENU_EXTRA_ROWS ((Z62_WITH_WAVEFORM ? 4 : 2) + (Z62_RAW12_VIDEO ? 1 : 0) + Z62_BATTERY_ROWS)
 #endif
 #if Z62_WITH_MOVIE
 #include "movie_limit.h"

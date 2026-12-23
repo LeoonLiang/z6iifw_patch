@@ -1779,8 +1779,14 @@ static u32 color_detail_update(u32 a,u32 b,u32 c,u32 d)
 #if Z62_WITH_WAVEFORM
 static u32 hist_gui_update(u32 a,u32 b,u32 c,u32 d);
 #endif
+#ifdef Z62_BATTERY_PERCENT
+#include "battery_percent.c"
+#endif
 static u32 portrait_live_probe(u32 a,u32 b,u32 c,u32 d)
 {
+#ifdef Z62_BATTERY_PERCENT
+    battery_before_live();
+#endif
 #if Z62_WITH_WAVEFORM
     u32 result=hist_gui_update(a,b,c,d);
 #else
@@ -1793,6 +1799,9 @@ static u32 portrait_live_probe(u32 a,u32 b,u32 c,u32 d)
     u32 old_output=__atomic_exchange_n(&portrait_live_probe_output,output,__ATOMIC_ACQ_REL);
     u32 old_orientation=__atomic_exchange_n(&portrait_live_probe_orientation,orientation,__ATOMIC_ACQ_REL);
     __atomic_add_fetch(&portrait_live_probe_calls,1,__ATOMIC_RELAXED);
+#ifdef Z62_BATTERY_PERCENT
+    battery_after_live();
+#endif
 #if Z62_PORTRAIT_LIVE_INVALIDATE_PROBE_HOOK
     if (output==1 && (output!=old_output || orientation!=old_orientation) &&
         !CALL(0x106387f5,u32,void)())

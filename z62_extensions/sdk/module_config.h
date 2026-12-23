@@ -13,7 +13,7 @@
 #endif
 #define MODULE_CONFIG_CALL(a,r,...) ((r (*)(__VA_ARGS__))(a))
 
-#if Z62_WITH_MODULE_CONFIG && (Z62_RAW12_VIDEO || Z62_WITH_WAVEFORM)
+#if Z62_WITH_MODULE_CONFIG && (Z62_RAW12_VIDEO || Z62_WITH_WAVEFORM || defined(Z62_BATTERY_PERCENT))
 #include "native_menu.h"
 #endif
 #if Z62_RAW12_VIDEO
@@ -33,6 +33,43 @@
 #if Z62_WITH_MODULE_CONFIG
 static struct z62_menu_storage module_config_menu;
 static z62_u32 module_config_installed;
+#ifdef Z62_BATTERY_PERCENT
+#define BATTERY_CONFIG_KEY 0x42505431u /* BPT1 */
+static z62_u32 battery_on, battery_row;
+static struct z62_native_menu battery_page;
+
+static z62_u32 battery_enabled(void)
+{
+    return __atomic_load_n(&battery_on,__ATOMIC_ACQUIRE);
+}
+
+static z62_u32 battery_apply(z62_u32 enabled)
+{
+    if(z62_user_config_set(BATTERY_CONFIG_KEY,enabled)!=Z62_USER_CONFIG_OK) return 1;
+    __atomic_store_n(&battery_on,enabled,__ATOMIC_RELEASE);
+    z62_menu_update_row_value(&module_config_menu,battery_row,enabled ? 0xd2u : 0xd1u);
+    return 0;
+}
+
+static z62_u32 battery_off_select(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
+{ (void)a;(void)b;(void)c;(void)d;return battery_apply(0); }
+static z62_u32 battery_on_select(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
+{ (void)a;(void)b;(void)c;(void)d;return battery_apply(1); }
+
+static const struct z62_native_menu_item battery_items[]={
+    {Z62_MENU_SLOT+15u,0x2f91u,battery_off_select,0u},
+    {Z62_MENU_SLOT+37u,0x2f92u,battery_on_select,0u}
+};
+
+static z62_u32 battery_open(z62_u32 a,z62_u32 b,z62_u32 c,z62_u32 d)
+{
+    (void)a;(void)b;(void)c;(void)d;
+    z62_menu_set_label(15,"Off");
+    z62_menu_set_label(37,"On");
+    battery_page.selected=battery_enabled();
+    return z62_native_menu_show(&battery_page);
+}
+#endif
 #if Z62_RAW12_VIDEO
 static struct z62_native_menu module_config_raw_page;
 static struct z62_native_menu module_config_raw_volume_page;
@@ -475,7 +512,14 @@ static void module_config_worker(void *ignored)
             }
             module_config_guide_ready=1;
 #endif
-            struct z62_menu_row rows[6];
+#ifdef Z62_BATTERY_PERCENT
+            if(!battery_page.ready && z62_native_menu_prepare(&battery_page,0,battery_items,2)) {
+                MODULE_CONFIG_CALL(0x103dec95u,void,z62_u32)(10u);
+                continue;
+            }
+            __atomic_store_n(&battery_on,z62_user_config_get(BATTERY_CONFIG_KEY,0)==1,__ATOMIC_RELEASE);
+#endif
+            struct z62_menu_row rows[Z62_MENU_EXTRA_ROWS];
             z62_u32 count=0;
 #if Z62_WITH_LOADED_INDICATOR
             rows[count++]=(struct z62_menu_row){"hacked by imjiong",module_config_callback,0xd7,0u};
@@ -492,6 +536,10 @@ static void module_config_worker(void *ignored)
 #endif
 #if Z62_RAW12_VIDEO
             rows[count++]=(struct z62_menu_row){"Exposure index",module_config_open_ei,module_config_ei_value(),0u};
+#endif
+#ifdef Z62_BATTERY_PERCENT
+            battery_row=count;
+            rows[count++]=(struct z62_menu_row){"Battery percent",battery_open,battery_enabled()?0xd2u:0xd1u,0u};
 #endif
             if(!z62_menu_prepare_rows(&module_config_menu,rows,count)) {
                 z62_menu_publish_rows(&module_config_menu,count);
